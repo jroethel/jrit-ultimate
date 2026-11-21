@@ -23,7 +23,6 @@
     "checks": [
       { "command": "pnpm check", "timeout": 120 },
       { "command": "pnpm test:affected", "timeout": 600 }
-    ],
-    "push": "origin"
+    ]
   }
 }
