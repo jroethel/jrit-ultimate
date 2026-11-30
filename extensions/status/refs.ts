@@ -48,8 +48,10 @@ export type Status = {
     count: number
     first?: { text: string; conversation: ConversationId; message: number }
   }
-  /** Conversations running a turn now. */
+  /** Lineage branches (coordinators), standing agents and ownerless chats configured from a resident definition running a turn now, themselves or through any conversation they own at any depth; one count each, and side chats and subagents don't count on their own. */
   busy: number
+  /** Lineage branches (coordinators) neither concluded nor running a turn, themselves or through a conversation they own; no standing agents, roots, side chats or subagents. */
+  idle: number
   /** Every discovered extension; `error` is why its server facet failed to load. */
   extensions: {
     name: string

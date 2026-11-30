@@ -27,6 +27,7 @@ import { setup } from './setup.ts'
 import { addCheckout, treePath } from './tree.ts'
 import type { Landed, LanderEntry, LanderOutcome, QueueEntry, WorkspaceIndex } from './types.ts'
 import { LanderLog } from './entries.shared.ts'
+import { restartBadge, restartLine } from './restart.shared.ts'
 import { LanderReportEntry } from './refs.ts'
 
 const recentSubmitCardOutcomeLimit = 50
@@ -102,7 +103,7 @@ const starterLine = (
     `#${branch}${outcome.subject?.title ? ` ${outcome.subject.title}` : ''} ${outcome.commits?.length ? `landed as ${sha.slice(0, 7)} on ${outcome.target}` : `had nothing new to land on ${outcome.target}`}`,
     ...(outcome.pushed ? [`pushed`] : []),
     ...(outcome.reason ? [outcome.reason] : []),
-    ...(outcome.needsRestart ? ['needs restart'] : []),
+    ...(outcome.needsRestart ? [restartBadge(outcome)] : []),
     ...(outcome.flaky?.length ? [`flaky: ${outcome.flaky.join(', ')}`] : []),
   ]
     .join(' · ')
@@ -110,7 +111,15 @@ const starterLine = (
 
 type Host = Pick<
   ExtensionHost,
-  'home' | 'ultimateRoot' | 'harness' | 'projectSettings' | 'doc' | 'metadata' | 'notice' | 'emit'
+  | 'home'
+  | 'ultimateRoot'
+  | 'harness'
+  | 'projectSettings'
+  | 'doc'
+  | 'metadata'
+  | 'notice'
+  | 'emit'
+  | 'extensions'
 >
 type Seconds = number
 type Check = { command: string; timeout?: Seconds }
@@ -573,14 +582,21 @@ export function createLander(
           const needsRestart =
             (await realpath(source)) === (await realpath(host.ultimateRoot)) &&
             restartNeeded(landed.paths)
+          const restartsItself =
+            needsRestart &&
+            !process.env.ULTIMATE_INSTANCE_OWNER &&
+            host.extensions().some((extension) => extension.name === 'update' && extension.enabled)
           return commitLandingOutcome(
-            [summary(landed, sha), pushed.text, ...(needsRestart ? ['Needs restart.'] : [])].join(
-              '\n',
-            ),
+            [
+              summary(landed, sha),
+              pushed.text,
+              ...(needsRestart ? [restartLine(restartsItself)] : []),
+            ].join('\n'),
             {
               ...landedOutcome(landed),
               ...(pushed.remote ? { pushed: pushed.remote } : {}),
               ...(needsRestart ? { needsRestart } : {}),
+              ...(restartsItself ? { restartsItself } : {}),
             },
             sha,
           )
@@ -865,7 +881,12 @@ export function createLander(
         const starter = await after.starter(branch, context)
         await runtime.commit(async (tx) => {
           let concludedInThisCommit = false
-          if (!(await after.working(tx, branch)))
+          const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+          const newerSubmissionQueued = index.queue.some((item) => item.conversationId === branch)
+          if (newerSubmissionQueued) delete index.items[String(branch)].landedOpen
+          else if (await after.working(tx, branch))
+            index.items[String(branch)].landedOpen = { submission: id }
+          else
             try {
               await after.conclude(tx, branch)
               concludedInThisCommit = true
@@ -898,7 +919,7 @@ export function createLander(
           starter,
         } = task.state.checkpoint
         const entry = { kind: LanderReportEntry.kind, data: { id, outcome } }
-        const content = `${headline}\nDiverged: ${outcome.divergence}\n${conclusionCommitted ? `#${conversationId} is concluded.` : `#${conversationId} still has work under way; it reports when it stops.`}`
+        const content = `${headline}\nDiverged: ${outcome.divergence}\n${conclusionCommitted ? `#${conversationId} is concluded.` : `#${conversationId} still has work under way; it reports when it stops and is concluded once a run ends with nothing under way.`}`
         try {
           const to =
             starter === undefined ? undefined : await runtime.conversation(starter, context)
@@ -912,7 +933,7 @@ export function createLander(
                 id,
               )
             else if (to)
-              await to.submit(tx, {
+              await to.admit(tx, {
                 type: 'write',
                 requestId: `lander:${id}`,
                 entry: { ...entry, model: [{ role: 'user', content, timestamp: Date.now() }] },

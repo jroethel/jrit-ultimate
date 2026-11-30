@@ -17,9 +17,10 @@ import { git, isolatable } from '../../lib/git.ts'
 import { meansNone, overshadowed, settled } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { BackgroundGroups } from '../coding-tools/api.ts'
 import { ConversationsApi, ExternalSessions } from '../conversations/api.ts'
 import { Branches } from './api.ts'
-import { WorkspacesDoc } from './refs.ts'
+import { StillOpenEntry, WorkspacesDoc } from './refs.ts'
 import { setup } from './setup.ts'
 import {
   addCheckout,
@@ -190,12 +191,21 @@ async function onlyIgnored(workspace: WorkspaceIndex['items'][string]) {
   const matched = new Set(ignored.split('\n'))
   return paths.every((path) => matched.has(path))
 }
-async function registeredCheckout(workspace: WorkspaceIndex['items'][string]) {
-  if (!(await onDisk(workspace.path))) return false
-  const listed = await git(workspace.path, 'worktree', 'list', '--porcelain').catch(() => '')
-  return listed
-    .split('\n\n')
-    .some((entry) => entry.split('\n').includes(`worktree ${workspace.path}`))
+async function registeredCheckout(
+  workspace: WorkspaceIndex['items'][string],
+): Promise<{ registered: boolean; error?: string }> {
+  if (!(await onDisk(workspace.path))) return { registered: false }
+  try {
+    const listed = await git(workspace.path, 'worktree', 'list', '--porcelain')
+    return {
+      registered: listed
+        .split('\n\n')
+        .some((entry) => entry.split('\n').includes(`worktree ${workspace.path}`)),
+    }
+  } catch (error) {
+    const { stderr } = error as Error & { stderr?: string }
+    return { registered: false, error: stderr?.trim() || failure(error) }
+  }
 }
 export function workspaces(host: Host) {
   const sourceWriteQueues = host.resource(
@@ -215,9 +225,12 @@ export function workspaces(host: Host) {
     'workspaces.disk',
     (): { last?: WorkspaceDisk; running?: Promise<WorkspaceDisk> } => ({}),
   )
+  const working = async (tx: Tx, id: ConversationId) =>
+    Boolean((await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[id]?.length) ||
+    ((await host.want(Branches)?.working(tx, id)) ?? false)
   const Lander = createLander(host, Workspaces, serializeSourceWrites, {
     starter: async (id, context) => host.want(Branches)?.starter(id, context),
-    working: async (tx, id) => (await host.want(Branches)?.working(tx, id)) ?? false,
+    working,
     conclude: async (tx, id) =>
       void (await host.need(ConversationsApi).concludeIn(tx, [id], 'landing')),
     reserveLanding: async (tx, id, result) => {
@@ -229,10 +242,53 @@ export function workspaces(host: Host) {
     submitLanding: async (tx, to, input, id, result) => {
       const messages = host.want(Branches)
       if (messages) await messages.submitLanding(tx, to, input, id, result)
-      else await to.submit(tx, input)
+      else await to.admit(tx, input)
     },
     release: (id, context) => release([id], context),
   })
+  async function settleLanded(
+    id: ConversationId,
+    context: Context,
+    current: (tx: Tx) => Promise<boolean>,
+  ) {
+    if (!(await get(id, context))?.landedOpen) return
+    const starter = await host.want(Branches)?.starter(id, context)
+    const to =
+      starter === undefined || starter === id
+        ? undefined
+        : await host.harness().conversation(starter, context)
+    const concluded = await host.harness().commit(async (tx) => {
+      const open = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)]?.landedOpen
+      if (!open) return false
+      if ((await host.need(ConversationsApi).concludedIn(tx)).has(id)) {
+        delete (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)].landedOpen
+        return true
+      }
+      if (!(await current(tx))) return false
+      if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return false
+      if (await working(tx, id)) {
+        if (open.escalated || !to) return false
+        await to.admit(tx, {
+          type: 'input',
+          requestId: `landed-open:${open.submission}`,
+          whenBusy: 'followUp',
+          entry: { kind: StillOpenEntry.kind, data: { id, submission: open.submission } },
+          content: `Landed branch #${id} is still open: its submission ${open.submission} landed, and its run ended with work still under way (a subagent, a reply it waits for, a pending notify or a background command). It concludes itself if a later run ends with nothing under way; conclude it now if that work no longer matters.`,
+        })
+        open.escalated = true
+        return false
+      }
+      delete (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)].landedOpen
+      try {
+        await host.need(ConversationsApi).concludeIn(tx, [id], id)
+        return true
+      } catch (error) {
+        host.notice(`Not concluding landed #${id}: ${String(error)}`)
+        return false
+      }
+    }, context)
+    if (concluded) await release([id], context)
+  }
   type IdleReadBeforeWrites = string
   const startIdleLander = async (tx: Tx, index: WorkspaceIndex, source: IdleReadBeforeWrites) => {
     index.landers[source] = await tx.createTask(
@@ -556,7 +612,7 @@ export function workspaces(host: Host) {
       return undefined
     } catch (error) {
       const reason = failure(error)
-      const present = await registeredCheckout(workspace)
+      const present = (await registeredCheckout(workspace)).registered
       await host.harness().commit(async (tx) => {
         const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)]
         saved.state = present ? 'ready' : 'removed'
@@ -597,6 +653,7 @@ export function workspaces(host: Host) {
           const live = await tx.doc(LiveDoc, id)
           const inbox = await tx.doc(InboxDoc, id)
           const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+          delete index.items[String(id)].landedOpen
           if (live.run) return 'Conversation is running; wait or stop it before removal'
           if (inbox.items.length) return 'Conversation has queued input; wait or cancel it first'
           const sources = new Set([workspace.path])
@@ -815,6 +872,7 @@ export function workspaces(host: Host) {
       if (!queued) {
         await log(tx, lander, entry, { step: 'queued' })
         index.queue.push(entry)
+        delete index.items[String(id)].landedOpen
       }
       if (idleReadBeforeWrites) await startIdleLander(tx, index, source)
       const position = index.queue
@@ -847,7 +905,9 @@ export function workspaces(host: Host) {
     }
     if (workspace.state !== 'ready')
       return `Workspace is ${workspace.state}: ${workspace.error ?? 'checkout is not ready; send a new input to retry'}`
-    if (!(await registeredCheckout(workspace)))
+    const checkout = await registeredCheckout(workspace)
+    if (checkout.error) return `Workspace check failed: git worktree list: ${checkout.error}`
+    if (!checkout.registered)
       return `Workspace checkout is missing or unregistered: ${workspace.path}${workspace.error ? `; ${workspace.error}` : ''}`
     return undefined
   }
@@ -970,6 +1030,7 @@ export function workspaces(host: Host) {
     pending,
     progress,
     release,
+    settleLanded,
     sweep,
     async create(tx: Tx, id: ConversationId, cwd: string) {
       if (

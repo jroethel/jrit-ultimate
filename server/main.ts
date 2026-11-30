@@ -22,6 +22,7 @@ import { realpath } from 'node:fs/promises'
 import { extensionModules } from './vite-extensions.ts'
 import { createWeb } from './web.ts'
 import { admit, createAccess } from './request-security.ts'
+import { createViewers } from './viewers.ts'
 import { reportCore, settleReacquiredSwap } from './supervisor-protocol.ts'
 import { viteLogger } from './vite-logger.ts'
 import type { Notice } from '../shared/protocol.ts'
@@ -119,6 +120,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     customLogger: viteLogger(),
     clearScreen: false,
     configFile: resolvePath(ultimateRoot, 'vite.config.ts'),
+    configLoader: 'native',
     root: resolvePath(ultimateRoot, 'web'),
     server: { middlewareMode: true, hmr: false, ws: false },
     appType: 'custom',
@@ -169,12 +171,18 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     )
     return next
   }
+  const viewers = createViewers(
+    () => api?.viewersChanged(),
+    (error) =>
+      notice({ level: 'error', message: `Naming this page's viewer failed: ${String(error)}` }),
+  )
   const extensions = await loadExtensions(
     vite,
     host,
     () => system?.changed(),
     {
       access,
+      viewers,
       harness: () => {
         if (!opened) throw new Error('Harness is not open')
         return opened.harness
@@ -234,7 +242,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     )
     await extensions.opened()
     await system.changed()
-    api = await createApi(host, harness, events, system, extensions, access, () =>
+    api = await createApi(host, harness, events, system, extensions, access, viewers, () =>
       web.pageConnected(),
     )
     harness.harness.resume()
@@ -283,6 +291,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
         await web?.close()
         await system?.close()
         await vite.close()
+        await host.closeTelemetry()
         reportCore({ type: 'web', state: 'stopped' })
         http.closeAllConnections()
         await stopped
@@ -360,7 +369,7 @@ if (process.argv[1] && resolvePath(process.argv[1]) === fileURLToPath(import.met
             }
             if (message.type === 'release') {
               await server!.release()
-              send({ type: 'released' })
+              send({ type: 'released', requestId: message.requestId })
             }
             if (message.type === 'exit') {
               await close()
