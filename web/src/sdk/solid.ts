@@ -24,6 +24,7 @@ export {
   closePanel,
   composerDraft,
   covered,
+  dismissMissingConversation,
   fillComposer,
   focusComposer,
   getConversation,
@@ -54,6 +55,7 @@ export {
   useExtensions,
   useModels,
   useNotices,
+  usePages,
   usePanels,
   useRegionOpen,
   useRestart,
@@ -62,6 +64,7 @@ export {
   useSystem,
   useTasks,
   useUiState,
+  perViewerUiState,
   useViewport,
 } from './hooks.ts'
 export {
@@ -93,6 +96,8 @@ export {
   toolLine,
   toolRenderers,
   Transcript,
+  TranscriptMark,
+  TranscriptMarks,
   useCompact,
   useTranscript,
   useTranscriptElements,
@@ -224,6 +229,8 @@ export { useToolDuration } from '../app/tool-call.solid.tsx'
  * in `failures`, an element the caller places, when given.
  */
 export { useAllProvided } from './contribution.solid.tsx'
+/** Point values with their providing extension and version, for rendering them in the provider's scope. */
+export { useAllProvidedEntries } from './contribution.solid.tsx'
 /** The value the last provider in discovery order gives for `point`; `failures` as above. */
 export { useProvided } from './contribution.solid.tsx'
 /** Building blocks of surfaces; see docs/extensions/surfaces.md. */

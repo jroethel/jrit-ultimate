@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { readJson, writeJson } from './json-file.ts'
 
@@ -39,6 +39,13 @@ export function chapterFiles(home: string, name: string) {
   return { dir, database: join(dir, 'state.sqlite'), trace: join(dir, 'trace.sqlite') }
 }
 
+export const chapterScriptsRoot = (userHome: string, home: string, name: string) =>
+  join(
+    userHome,
+    '.ultimate/automations',
+    name === FIRST_CHAPTER ? basename(home) : `${basename(home)}@${name}`,
+  )
+
 function describeChapter(home: string, { active, chapters }: Chapters) {
   return {
     name: active,
@@ -66,9 +73,28 @@ export function prepareChapterRequest(home: string, to: string, by?: number) {
     } satisfies PendingChapter)
 }
 
+export async function chapterHolding(home: string, active: string, id: number) {
+  for (const chapter of (await readChapters(home)).chapters) {
+    if (chapter.name === active) continue
+    const database = chapterFiles(home, chapter.name).database
+    if (!existsSync(database)) continue
+    const db = new DatabaseSync(database, { readOnly: true })
+    try {
+      const hasConversations = db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'conversations'")
+        .get()
+      if (hasConversations && db.prepare('SELECT 1 FROM conversations WHERE id = ?').get(id))
+        return chapter.name
+    } finally {
+      db.close()
+    }
+  }
+  return undefined
+}
+
 export function inFlight(database: string): number[] {
   if (!existsSync(database)) return []
-  // Pi upstream: @earendil-works/pi-durable@1.6.0 src/storage/sqlite/migrations.ts — tasks.status is terminal once a task ended; background tasks (schedules, watchers) always live. Drop when Pi Durable reads a closed store's task graph.
+  // Pi upstream: @earendil-works/pi-durable@1.7.0 src/storage/sqlite/migrations.ts — tasks.status is terminal once a task ended; background tasks (schedules, watchers) always live. Drop when Pi Durable reads a closed store's task graph.
   const db = new DatabaseSync(database, { readOnly: true })
   try {
     const hasTaskSchema = db
@@ -134,7 +160,7 @@ export async function continueChapterIds(home: string, name: string) {
 }
 
 function raiseNextIdPastOtherChapters(from: string[], to: string) {
-  // Pi upstream: @earendil-works/pi-durable@1.6.0 src/storage/sqlite/migrations.ts — durable_metadata.next_id (TEXT) is the next record id; storage reads it on open. Drop when Pi Durable takes a first record id when it creates storage.
+  // Pi upstream: @earendil-works/pi-durable@1.7.0 src/storage/sqlite/migrations.ts — durable_metadata.next_id (TEXT) is the next record id; storage reads it on open. Drop when Pi Durable takes a first record id when it creates storage.
   let next = 0
   for (const file of from) {
     if (!existsSync(file)) continue

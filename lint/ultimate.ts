@@ -136,6 +136,27 @@ const localModule = (filename: string, source: string) => {
     .find((file) => existsSync(file) && statSync(file).isFile())
   return found ?? base
 }
+function trackNamedImports(context: Context, modules: string[], names: string[]) {
+  const imports = new Map<string, string>()
+  return {
+    imports,
+    Program: (node: Node) => {
+      for (const statement of (node.body as Node[] | undefined) ?? []) {
+        if (statement.type !== 'ImportDeclaration' || statement.importKind === 'type') continue
+        const source = statement.source?.value
+        if (typeof source !== 'string') continue
+        for (const specifier of statement.specifiers ?? []) {
+          const exported = specifier.imported?.name
+          const local = specifier.local?.name
+          if (!exported || !local || !names.includes(exported)) continue
+          const target = localModule(context.filename, source)
+          if (target && modules.includes(repositoryPath(target))) imports.set(local, exported)
+        }
+      }
+    },
+  }
+}
+
 const staticString = (value: Node | null | undefined): unknown =>
   value?.type === 'JSXExpressionContainer'
     ? staticString(value.expression)
@@ -407,6 +428,57 @@ export default {
         }
       },
     },
+    'no-ungrouped-menu-label': {
+      meta: { schema: [] },
+      create(context: Context) {
+        const { imports, Program } = trackNamedImports(
+          context,
+          ['web/src/components/ui/dropdown-menu.solid.tsx'],
+          ['DropdownMenuContent', 'DropdownMenuLabel'],
+        )
+        type Element = Node & { openingElement?: Node & { name: Node } }
+        const part = (element: Element | null | undefined) =>
+          imports.get(element?.openingElement?.name.name ?? '')
+        return {
+          Program,
+          JSXElement(node: Element) {
+            if (part(node) === 'DropdownMenuLabel' && part(node.parent) === 'DropdownMenuContent')
+              context.report({
+                node: node.openingElement ?? node,
+                message:
+                  'A DropdownMenuLabel directly in DropdownMenuContent throws because it has no group to label. Put it inside a DropdownMenuGroup or DropdownMenuRadioGroup.',
+              })
+          },
+        }
+      },
+    },
+    'no-ui-state-hook-in-prop': {
+      meta: { schema: [] },
+      create(context: Context) {
+        const { imports, Program } = trackNamedImports(
+          context,
+          [...sdkEntries, 'web/src/sdk/hooks.ts'],
+          ['useUiState', 'useExtensionUiState'],
+        )
+        return {
+          Program,
+          CallExpression(node: Node) {
+            if (node.callee?.type !== 'Identifier') return
+            const hook = imports.get(node.callee.name ?? '')
+            if (!hook) return
+            for (let parent = node.parent; parent; parent = parent.parent) {
+              if (functionTypes.includes(parent.type)) return
+              if (parent.type !== 'JSXAttribute' && parent.type !== 'JSXSpreadAttribute') continue
+              context.report({
+                node,
+                message: `A Solid prop is a getter, so calling ${hook} there creates new reactive state on each read. Call it once in the component body and pass its result to the prop.`,
+              })
+              return
+            }
+          },
+        }
+      },
+    },
     'no-aria-pressed-button': {
       meta: { schema: [] },
       create(context: Context) {
@@ -448,6 +520,45 @@ export default {
               message:
                 'The agent bridge sees only press on a Button, never its pressed state. Use Toggle from @/components/ui/toggle.solid.tsx, or SegmentedControl or Tabs for a one-of-many selection.',
             })
+          },
+        }
+      },
+    },
+    'instructions-from-definitions': {
+      meta: { schema: [] },
+      create(context: Context) {
+        const readsDefinition = (node: Node | null | undefined): boolean => {
+          if (!node || typeof node !== 'object') return false
+          if (
+            node.type === 'MemberExpression' &&
+            !node.computed &&
+            node.property?.name === 'instructions'
+          )
+            return true
+          return Object.entries(node).some(
+            ([key, value]) =>
+              key !== 'parent' &&
+              (Array.isArray(value) ? value : [value]).some(
+                (child) =>
+                  !!child && typeof child === 'object' && 'type' in child && readsDefinition(child),
+              ),
+          )
+        }
+        return {
+          CallExpression(node: Node) {
+            if (node.callee?.type !== 'Identifier' || node.callee.name !== 'configure') return
+            for (const argument of node.arguments ?? []) {
+              if (argument.type !== 'ObjectExpression') continue
+              for (const property of argument.properties ?? []) {
+                if (property.type !== 'Property' || property.key?.name !== 'instructions') continue
+                if (readsDefinition(property.value as Node)) continue
+                context.report({
+                  node: property,
+                  message:
+                    'A prompt written in code is an agent nobody can see, move or edit in the Agents panel. Ship it as an agent definition (extensions/<name>/agents/<name>.md), load it with agentDefinitions, and configure from its .instructions.',
+                })
+              }
+            }
           },
         }
       },

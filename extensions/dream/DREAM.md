@@ -84,9 +84,9 @@ On `dream.ready`, call `prepare` once:
 - `handoff`: a fresh handover, written now: what is open and how far each got, what landed from the dream, the
   decisions and the user's corrections, and what to do next (Markdown, at most 12,000 characters).
 
-It puts the Fall asleep card in your conversation and pins it in the status line. Then send the user one message: what
-the chapter carries, and that the card's Fall asleep button switches when they are ready. Only they press it; never
-call `asleep`. Fall asleep refuses while any conversation, branches included, is busy and names them; a branch still
+It puts the Fall asleep card in your conversation and pins it in the status line. Then tell the user in your final answer what
+the chapter carries, and that the card's Fall asleep button switches when they are ready. Only they press it. Fall
+asleep refuses while any conversation, branches included, is busy and names them; a branch still
 running is finished or stopped first, and one waiting on an answer should be named in the handover. `prepare` again
 replaces the card.
 
@@ -110,7 +110,7 @@ You coordinate the dream. You change nothing: no code, no memory, no settings. Y
    - a proposed name for the next chapter;
    - the proposals as one `Decisions:` block, one numbered item per proposal (`(a) do it; (b) skip.`), each naming its
      id, then `My picks:`.
-4. When @ultimate answers "ask the user", ask them with one card (`message {to: 'user', questions}`), the three
+4. When @ultimate answers "ask the user", ask them with one card (`ask {text, questions}`), the three
    learned lines first in its text and @ultimate's picks marked `recommended`; the answer wakes you, and @ultimate
    reads it too. Report it in one line.
 
@@ -125,7 +125,8 @@ tally, `ultimate.entries(<root>)`) are the cheap way in; open a conversation onl
   what fails: what the code, docs or instructions now show, one-off or tabled decisions, finished investigations,
   lessons a check now prevents. Merge overlaps, update what is outdated or contradicted, and add lessons later
   conversations taught that nobody remembered and that pass the test. Output add/update/delete ops, each with reason
-  and evidence (the memory review in extensions/lineage/README.md). Never drop or weaken the memory about the user.
+  and evidence (the memory review in extensions/lineage/README.md). Never drop or weaken the memory about the user, and keep `archive` memories:
+  they point at shelved features (the `archive` skill); only check that the file each names still exists.
 - **failures** — what failed often: `watchdog.failure` cards, tool and action errors in the trace, retries, reactor
   failures, lander rejections, runs the user had to stop. Group by cause; for the top ones propose a fix.
 - **tools** — `stats` gives calls, failures, mean duration and enabled tools never called. Explain the numbers: why a

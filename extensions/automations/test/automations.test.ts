@@ -12,6 +12,7 @@ import { AgentDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type {
   Conversation,
   ConversationId,
+  EntryId,
   InputSubmissionDraft,
   JsonObject,
   SubmissionId,
@@ -119,9 +120,15 @@ async function fixture() {
     createChild: (tx, options) => createChild(host, tx, options),
   } satisfies Partial<SubagentsService>)
   provided.set('messages', {
+    answerText: async (tx: Tx, _id: ConversationId, entry: EntryId) => {
+      const answer = (await tx.entry(entry))?.model?.[0]
+      return answer?.role === 'assistant'
+        ? answer.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
+        : ''
+    },
     owed: async () => ({}),
     dropped: async () => {},
-    submitFire: (tx: Tx, to: Conversation, input: InputSubmissionDraft) => to.submit(tx, input),
+    submitFire: (tx: Tx, to: Conversation, input: InputSubmissionDraft) => to.admit(tx, input),
   })
   provided.set('workspaces', { doc: Workspaces })
   const extension = automations(host as unknown as Parameters<typeof automations>[0])
@@ -258,6 +265,32 @@ it('fires a subscriber-only schedule without creating a run conversation', async
   }
 })
 
+it('wakes a promptless schedule fire without a dangling colon, naming the schedule', async () => {
+  // The wake used to read `Automation A1 "Watch" fired: ` with an empty body.
+  const f = await fixture()
+  const target = await f.opened.harness.commit(async (tx) => {
+    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    await configure(tx, child.id, {})
+    return child
+  }, context)
+  const a = (await f.action('create', {
+    name: 'Watch',
+    schedule: 'every 30m',
+    subscribers: [target.id],
+  })) as Automation
+  await f.action('run', { id: a.id })
+  const fired = async () => {
+    const conversation = (await f.opened.harness.conversation(target.id, context))!
+    return (await conversation.context(context)).entries.filter(
+      (e) => e.conversationId === target.id && e.kind === 'automations.fired',
+    )
+  }
+  await until(async () => (await fired()).length === 1)
+  expect((await fired())[0].model?.[0]?.content).toBe(
+    `Automation ${a.id} "Watch" fired (Every 30 minutes)`,
+  )
+})
+
 it("delivers a prompt run's answer to its subscribers when the run ends", async () => {
   // A daily briefing's subscriber got only the empty fire notice; the answer stayed in the run conversation.
   const f = await fixture()
@@ -344,6 +377,24 @@ it('pause keeps a running profile run alive, skips overlap, and abort cancels a 
   await f.action('abort', { id: a.id, runId: manual.id })
   await until(async () => (await f.records())[0].runs.at(-1)?.status === 'aborted')
   await expect(f.action('update', { id: a.id, agent: 'missing' })).rejects.toThrow('Unknown agent')
+})
+
+it('keeps a run that is still going when 50 later fires skip, so its answer is recorded', async () => {
+  const f = await fixture()
+  await f.action('create', { name: 'Long', prompt: 'HOLD', schedule: 'every 10m', agent: 'writer' })
+  await vi.advanceTimersByTimeAsync(600_000)
+  await until(f.held)
+  const run = (await f.records())[0].runs[0]
+  for (let fires = 2; fires <= 51; fires++) {
+    await vi.advanceTimersByTimeAsync(600_000)
+    await until(async () => (await f.records())[0].fires === fires)
+  }
+  const runs = (await f.records())[0].runs
+  expect(runs).toHaveLength(50)
+  expect(runs[0]).toMatchObject({ id: run.id, status: 'running' })
+  f.release()
+  await until(async () => (await f.records())[0].runs[0].status === 'done')
+  expect((await f.records())[0].runs[0].answer).toBe('Answer: Released')
 })
 
 it('keeps subagent for a definition that lists it, as subagent start does', async () => {
@@ -506,6 +557,7 @@ it("records the branches @ultimate's run read when it creates an ask automation"
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ultimate.id
   }, context)
   f.provided.set('messages', {
+    ...(f.provided.get('messages') as object),
     owed: async (tx: Tx) => {
       await tx.submission(1 as SubmissionId)
       return { branches: [7] }

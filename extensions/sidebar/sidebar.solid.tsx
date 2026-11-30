@@ -35,6 +35,7 @@ import {
   plural,
   useConversationSummary,
   useDocOf,
+  useStore,
   useSystem,
   writerNow,
   writingAs,
@@ -60,7 +61,7 @@ import { talkToUltimate } from '../subagents/ui.solid.tsx'
 import { PendingAction } from '../workspaces/refs.ts'
 import { Landed, useLandings } from './landed.solid.tsx'
 import { LanderState } from './lander.solid.tsx'
-import { UnderUltimate } from './points.web.ts'
+import { RowEnd, UnderRow, UnderUltimate } from './points.web.ts'
 import { Project } from './project.solid.tsx'
 import { InFlight, inFlight, MemoryRow, StandingFlights } from './root.solid.tsx'
 import { ChildRow, Row, RowMenu, WaitLines } from './rows.solid.tsx'
@@ -461,6 +462,9 @@ function ConversationTree(props: TreeProps) {
           <MemoryRow id={props.id} working={data.working().get(props.id) === 'self'} />
         </Match>
       </Switch>
+      <Show when={!props.nested}>
+        <Provided point={UnderRow} input={{ conversation: props.id }} />
+      </Show>
       <Show when={children()?.length}>
         <Collapsible
           bind={[
@@ -636,6 +640,13 @@ function StandingRow(props: { id?: ConversationId }) {
                 </span>
               </Show>
               <span class="shrink-0 font-mono text-[10px] text-muted-foreground/70">@{name()}</span>
+              <Show when={props.id}>
+                {(id) => (
+                  <span class="ml-auto self-center">
+                    <Provided point={RowEnd} input={{ conversation: id() }} />
+                  </span>
+                )}
+              </Show>
             </span>
             <span class="flex w-full min-w-0 items-center gap-2 pr-5 font-mono text-[10px] leading-4 text-muted-foreground">
               <Show
@@ -688,6 +699,14 @@ export function Seen() {
   const id = useShownId()
   const summary = useConversationSummary(id)
   const [seen, setSeen] = useSidebarState<Record<string, number>>('seen', {})
+  const [since, setSince] = useSidebarState<number | null>('seenSince', null)
+  const hasUiState = useStore((state) => state.shared !== undefined)
+  createEffect(
+    () => hasUiState() && since() === null,
+    (unset) => {
+      if (unset) writingAs('app', () => setSince(Date.now()))
+    },
+  )
   createEffect(
     () => {
       const current = summary()

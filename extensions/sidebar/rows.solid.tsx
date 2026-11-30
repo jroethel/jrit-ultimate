@@ -2,6 +2,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import {
   CircleCheck,
   CircleHelp,
+  ChevronRight,
   CircleX,
   Ellipsis,
   FileDiff,
@@ -37,6 +38,7 @@ import { Review } from '../workspaces/ui.solid.tsx'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { compactConversation, shell, useData } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
+import { RowEnd } from './points.web.ts'
 import { SummaryHistory } from './summaries.solid.tsx'
 
 const waitingTone = 'text-amber-700 dark:text-amber-300'
@@ -220,15 +222,7 @@ export function Row(props: {
       ? undefined
       : (data.working().get(id()) ?? (state() === 'working' ? 'self' : undefined))
   const phase = useProvided(ConversationPhase, () => (working() ? id() : undefined))
-  const unseen = () => {
-    const seen = data.seen()[id()]
-    return (
-      seen !== undefined &&
-      (props.conversation.answerAt ?? 0) > seen &&
-      id() !== data.shownId() &&
-      !working()
-    )
-  }
+  const unseen = () => data.unseen(props.conversation) && !working()
   const activity = () => data.row(id())?.activity
   const feature = () => data.row(id())?.feature
   const hasActivity = () => !!(phase() || activity())
@@ -296,6 +290,7 @@ export function Row(props: {
             >
               {title()}
             </span>
+            <Provided point={RowEnd} input={{ conversation: id() }} />
           </span>
           <Show when={hasMetadata()}>
             <span class="flex w-full items-center gap-2 pr-5 pl-[18px] font-mono text-[10px] leading-4 text-muted-foreground">
@@ -565,7 +560,12 @@ export function EpicLine(props: { id: ConversationId; working: boolean }) {
   )
 }
 
-export function ChildRow(props: { id: ConversationId; depth?: number }) {
+export function ChildRow(props: {
+  id: ConversationId
+  depth?: number
+  fold?: { count: number; open: boolean }
+  onFold?: () => void
+}) {
   const data = useData()
   const task = useProvided(ConversationTask, () => props.id)
   const conversation = createMemo(() => data.byConversation(props.id))
@@ -620,7 +620,26 @@ export function ChildRow(props: { id: ConversationId; depth?: number }) {
       />
       <div class="pointer-events-none relative flex w-full min-w-0 items-center gap-1.5">
         <Show when={compact()}>
-          <span class="w-2 shrink-0 text-muted-foreground/40">└</span>
+          <Show
+            when={props.fold}
+            fallback={<span class="w-2 shrink-0 text-muted-foreground/40">└</span>}
+          >
+            {(fold) => (
+              <Button
+                aria-expanded={fold().open ? 'true' : 'false'}
+                aria-label={`${fold().open ? 'Hide' : 'Show'} ${fold().count} subagents of #${props.id}`}
+                class="pointer-events-auto -mx-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                data-fold={props.id}
+                onClick={() => props.onFold?.()}
+                size={null}
+                variant={null}
+              >
+                <ChevronRight
+                  class={cn('size-3 transition-transform', fold().open && 'rotate-90')}
+                />
+              </Button>
+            )}
+          </Show>
         </Show>
         <Mark id={props.id} inert state={state()} working={working() ? 'self' : undefined} />
         <span class="pointer-events-auto contents">
@@ -640,6 +659,16 @@ export function ChildRow(props: { id: ConversationId; depth?: number }) {
             <span class="text-muted-foreground/60"> #{props.id}</span>
           </Show>
         </span>
+        <span class="pointer-events-auto contents">
+          <Provided point={RowEnd} input={{ conversation: props.id }} />
+        </span>
+        <Show when={props.fold && !props.fold.open && props.fold}>
+          {(fold) => (
+            <span class="shrink-0 text-[10px] text-muted-foreground/60 tabular-nums">
+              +{fold().count}
+            </span>
+          )}
+        </Show>
         <Show when={!compact() && conversation().workspace}>
           <GitBranch aria-label="Isolated checkout" class="size-3 shrink-0 text-muted-foreground" />
         </Show>

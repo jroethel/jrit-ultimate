@@ -7,7 +7,10 @@ import type {
   TaskId,
   Tx,
 } from '@earendil-works/pi-durable'
+import { awaitWithContext } from '@earendil-works/chord/context'
+import type { Context } from '@earendil-works/chord/context'
 import { defineTask, InboxDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { onCommit } from '../../lib/commits.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Subagents } from '../subagents/api.ts'
@@ -15,6 +18,7 @@ import { WorkspacesApi } from '../workspaces/api.ts'
 import { Judgements, Messages } from './api.ts'
 import type { JudgeState } from './api.ts'
 import { judge } from './judge.ts'
+import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
@@ -257,6 +261,40 @@ export async function reported(
   return { branches, askers }
 }
 
+export async function inputsFrom(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+  to: ConversationId,
+) {
+  const inputs: { entry: EntryId; submission: SubmissionId }[] = []
+  let alone = true
+  let asked = false
+  for (const submission of (await tx.doc(LiveDoc, id)).run?.inputs ?? []) {
+    const record = await tx.submission(submission)
+    const entry =
+      record?.type === 'input' && record.entry !== undefined
+        ? await tx.entry(record.entry)
+        : undefined
+    const data: { from?: unknown; reply?: boolean } | undefined =
+      MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
+    if (entry && data?.from === to) inputs.push({ entry: entry.id, submission })
+    else alone = false
+    if (MessageEntry.is(entry) && data?.reply === true) asked = true
+  }
+  const standing = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
+  alone &&= inputs.length > 0
+  return {
+    alone: !standing || alone,
+    ends:
+      standing &&
+      alone &&
+      !asked &&
+      (await tx.doc(Started, to)).by === id &&
+      (await reported(host, tx, id, inputs)).askers.length === 0,
+  }
+}
+
 interface Route {
   to: ConversationId
   text: string
@@ -267,6 +305,52 @@ interface Route {
     echo?: boolean
     routed?: EntryId
     judged?: Judged
+  }
+}
+
+async function outputsPlaced(
+  host: ExtensionHost,
+  branch: ConversationId,
+  starter: ConversationId,
+  ctx: Context,
+) {
+  const placing = ({ input, state }: { input: unknown; state: { status: string } }) => {
+    if (state.status === 'terminal') return false
+    const { message } = input as { message: Message }
+    if (message.from === starter && message.to === branch) return message.reply
+    const { phase, submission } =
+      (state as { checkpoint?: { phase?: string; submission?: number } }).checkpoint ?? {}
+    return (
+      message.from === branch &&
+      message.to === starter &&
+      message.report === true &&
+      phase === 'deliver' &&
+      submission === undefined
+    )
+  }
+  for (;;) {
+    const deliveryChanged = Promise.withResolvers<void>()
+    const unsubscribe = onCommit(host.harness(), (publication) => {
+      if (
+        publication.changes.some(
+          (change) => change.type === 'task' && change.value.kind === 'board.delivery',
+        )
+      )
+        deliveryChanged.resolve()
+    })
+    try {
+      const unplaced = await host
+        .harness()
+        .commit(
+          async (tx) =>
+            (await scanNonterminalTasks(tx, 'board.delivery', ROOT_CONVERSATION_ID)).some(placing),
+          ctx,
+        )
+      if (!unplaced) return
+      await awaitWithContext(deliveryChanged.promise, ctx)
+    } finally {
+      unsubscribe()
+    }
   }
 }
 
@@ -282,7 +366,8 @@ export function route(host: ExtensionHost) {
     | { phase: 'observe' }
     | { phase: 'answered' }
     | { phase: 'judge'; answer: EntryId; toStarter: Route; state: JudgeState }
-    | { phase: 'forward'; routes: Route[] },
+    | { phase: 'forward'; routes: Route[] }
+    | { phase: 'landed' },
     null
   >({
     name: 'board.route',
@@ -304,6 +389,9 @@ export function route(host: ExtensionHost) {
         const answer = outcome.status === 'completed' ? outcome.result.entryId : undefined
         const { by, down } = task.input
         const id = runtime.conversationId
+        const done = down
+          ? terminal
+          : ({ status: 'running', checkpoint: { phase: 'landed' } } as const)
         await runtime.commit(async (tx) => {
           if (answer === undefined) return terminal
           const inputs = await Promise.all(
@@ -323,7 +411,7 @@ export function route(host: ExtensionHost) {
               message?.role === 'assistant' &&
               message.stopReason !== 'error' &&
               message.stopReason !== 'aborted'
-                ? message.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
+                ? await answerText(tx, id, answer)
                 : ''
             if (!text.trim()) return []
             if (down) {
@@ -423,7 +511,7 @@ export function route(host: ExtensionHost) {
             return { status: 'running', checkpoint: { phase: 'judge', ...routes } }
           return routes.length
             ? { status: 'running', checkpoint: { phase: 'forward', routes } }
-            : terminal
+            : done
         }, ctx)
       },
       judge: async (task, runtime, ctx) => {
@@ -471,6 +559,25 @@ export function route(host: ExtensionHost) {
               ? { stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)) }
               : {}),
           })
+        }
+        await runtime.commit(
+          () =>
+            task.input.down ? terminal : { status: 'running', checkpoint: { phase: 'landed' } },
+          ctx,
+        )
+      },
+      landed: async (task, runtime, ctx) => {
+        const id = runtime.conversationId
+        if (
+          await host
+            .need(WorkspacesApi)
+            .get(id, ctx)
+            .then((own) => own?.landedOpen)
+        ) {
+          await outputsPlaced(host, id, task.input.by, ctx)
+          await host
+            .need(WorkspacesApi)
+            .settleLanded(id, ctx, async (tx) => (await tx.doc(Started, id)).lastRoute === task.id)
         }
         await runtime.commit(() => terminal, ctx)
       },

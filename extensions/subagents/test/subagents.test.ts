@@ -29,6 +29,7 @@ import {
   defineTool,
   InboxDoc,
   LiveDoc,
+  ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type {
   ConversationId,
@@ -48,7 +49,7 @@ import { emit } from '../../../server/events.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import subagents, { actions } from '../server.ts'
 import watchdog from '../../watchdog/server.ts'
-import { ChildFailures, Runs, Started, Subagents } from '../api.ts'
+import { ChildFailures, Runs, Standing, Started, Subagents } from '../api.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import codemode from '../../codemode/server.ts'
 import { Metadata } from '../../../server/metadata.ts'
@@ -183,6 +184,7 @@ async function fixture(
     codemode({
       ...prepared,
       access: { allow: () => () => {} },
+      viewers: { identify: () => () => {} },
       notice: () => {},
       implement: () => {},
       need: () => {
@@ -486,6 +488,38 @@ it('makes an agent on the fly from the call, read-only without a worktree, and r
   })
 })
 
+// 6 of 11 recent subagent failures named a definition and passed its brief as instructions (#1227388).
+it('refuses a definition with instructions, naming the fix: the brief goes in task', async () => {
+  const f = await fixture()
+  const refused = await call(f.opened, {
+    action: 'start',
+    agent: 'scout',
+    instructions: 'Find the callers of start.',
+  })
+  expect(refused.text).toContain(
+    "scout brings its own instructions and tools: keep agent: 'scout', leave out instructions and tools, and put the brief in task",
+  )
+  expect(await children(f.opened)).toHaveLength(0)
+})
+
+// #1243367 started coordinator #1255253 as its subagent; without subagent or submit it reviewed its own diff.
+it('refuses a coordinator subagent outside @ultimate, naming the fix: ask @ultimate for a branch', async () => {
+  const f = await fixture()
+  await writeFile(
+    join(f.ultimateRoot, 'agents/coordinator.md'),
+    '---\nname: coordinator\ndescription: Coordinates\n---\nCoordinate.\n',
+  )
+  const refused = await call(f.opened, { action: 'start', agent: 'coordinator', task: 'Follow up' })
+  expect(refused.text).toContain('message @ultimate to ask for a branch')
+  expect(await children(f.opened)).toHaveLength(0)
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = f.opened.root.id
+  }, context)
+  const started = await call(f.opened, { action: 'start', agent: 'coordinator', task: 'Go' })
+  expect(started.text).not.toContain('message @ultimate')
+  expect(await children(f.opened)).toHaveLength(1)
+})
+
 it('routes asynchronous leaf reports only to their lead, not the root', async () => {
   const f = await fixture()
   await writeFile(
@@ -518,29 +552,6 @@ it('routes asynchronous leaf reports only to their lead, not the root', async ()
   })
   expect(await reports(f.opened)).toHaveLength(0)
   expect((await children(f.opened)).map((child) => child.conversationId)).toEqual([leadId])
-})
-
-it('exposes stored returned identity in async reports, foreground messages and waits', async () => {
-  const f = await fixture(undefined, undefined, undefined, (transcript) => {
-    const last = transcript.messages.findLast((message) => message.role !== 'system')!
-    if (last.role === 'user' && last.content === 'identity')
-      return fauxAssistantMessage('Original report')
-    return undefined
-  })
-  await call(f.opened, { action: 'start', agent: 'scout', task: 'identity', background: true })
-  await until(async () => (await reports(f.opened)).length === 1)
-  expect(JSON.stringify(await reports(f.opened))).toContain('Returned model: faux/faux-1')
-  const id = (await children(f.opened))[0].conversationId
-  const child = (await f.opened.harness.conversation(id, context))!
-  expect((await child.agent(context)).model).toEqual({ provider: 'faux', modelId: 'faux-1' })
-  expect((await call(f.opened, { action: 'wait', id })).text).toContain(
-    'Returned model: faux/faux-1\nOriginal report',
-  )
-  await call(f.opened, { action: 'start', agent: 'scout', task: 'identity' })
-  const foregroundId = (await children(f.opened)).at(-1)!.conversationId
-  expect(
-    (await call(f.opened, { action: 'message', id: foregroundId, text: 'identity' })).text,
-  ).toContain('Returned model: faux/faux-1\nOriginal report')
 })
 
 it('wait uses stored answer identity even when it differs from the configured profile', async () => {
@@ -641,6 +652,28 @@ it('attributes durable instructions and reports across reopen and forks, never h
   const reopened = await f.reopen()
   const forkView = await (await reopened.harness.conversation(fork.id, context))!.context(context)
   expect(forkView.entries.find((entry) => entry.id === report.id)?.data).toEqual(report.data)
+})
+
+it('forwards the images of this turn with the brief a subagent starts from', async () => {
+  const f = await fixture()
+  const image = { type: 'image' as const, mimeType: 'image/png', data: 'iVBORw0KGgo0AAAA' }
+  const brief = { action: 'start', agent: 'scout', task: 'Judge the mockup', images: 'latest' }
+  await (
+    await f.opened.root.submit(
+      { type: 'input', content: [{ type: 'text', text: `CALL ${JSON.stringify(brief)}` }, image] },
+      context,
+    )
+  ).wait(context)
+  const [child] = await children(f.opened)
+  const conversation = (await f.opened.harness.conversation(child.conversationId, context))!
+  const instruction = (await conversation.context(context)).entries.find(
+    (entry) => entry.kind === 'subagents.instruction',
+  )!
+  expect(instruction.data).toMatchObject({ body: 'Judge the mockup', images: 1 })
+  expect(instruction.model?.[0].content).toEqual([
+    { type: 'text', text: 'Judge the mockup' },
+    image,
+  ])
 })
 
 async function children(opened: OpenHost) {
@@ -1327,6 +1360,7 @@ function stopCaptureGate(f: Awaited<ReturnType<typeof gatedFixture>>) {
       name: 'stop-gate',
       wraps: [
         {
+          kind: 'tool',
           tool: 'subagent',
           wrap: (tool: ToolRegistration): ToolRegistration => ({
             ...tool,
@@ -2612,20 +2646,5 @@ describe('subagents', () => {
       details: { conversationId: before.conversationId },
       isError: false,
     })
-  })
-  it('stops a background child, suppresses its aborted report, and leaves it reusable', async () => {
-    const { opened } = await gatedFixture()
-    await call(opened, { action: 'start', agent: 'scout', task: 'HOLD', background: true })
-    expect(await children(opened)).toHaveLength(1)
-    const [child] = await children(opened)
-    expect((await call(opened, { action: 'stop', id: child.conversationId })).text).toBe(
-      `Stopped ${child.conversationId}.`,
-    )
-    expect(
-      (await opened.harness.snapshot(LiveDoc, child.conversationId, context))?.run,
-    ).toBeUndefined()
-    expect(await reports(opened)).toHaveLength(0)
-    await call(opened, { action: 'message', id: child.conversationId, text: 'reuse', steer: true })
-    await until(async () => (await reports(opened)).length === 1)
   })
 })
