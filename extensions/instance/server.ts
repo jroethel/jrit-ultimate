@@ -20,7 +20,9 @@ import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'nod
 import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@earendil-works/chord/context'
 import { int, nullable, obj, opt, str } from '@earendil-works/pi-schema'
+import { getAgentDir } from '@earendil-works/pi-coding-agent'
 import { strEnum } from '../../lib/schema.ts'
+import { privateModelsStore } from '../../lib/project-paths.ts'
 import { defineExtension, defineTool, section } from '@earendil-works/pi-durable'
 import type { ExtensionAction } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -96,6 +98,18 @@ const PRIVATE_CONFIG_COPIES = [
   'extensions',
 ]
 
+const PRIVATE_PI_COPIES = ['models.json', 'settings.json']
+
+async function seedPiAgent(from: string, to: string) {
+  await mkdir(to, { recursive: true, mode: 0o700 })
+  for (const name of (await readdir(from).catch(ignoring(isMissing))) ?? [])
+    if (PRIVATE_PI_COPIES.includes(name))
+      await cp(join(from, name), join(to, name), { dereference: true })
+    else await symlink(join(from, name), join(to, name))
+}
+
+const withoutVendored = (source: string) => !['.git', 'node_modules'].includes(basename(source))
+
 export async function seedUserHome(from: string, to: string) {
   const source = join(from, '.ultimate')
   await mkdir(dirname(to), { recursive: true })
@@ -110,8 +124,13 @@ export async function seedUserHome(from: string, to: string) {
         dereference: true,
         errorOnExist: true,
         force: false,
+        filter: withoutVendored,
       })
     }
+    const userCatalog = join(getAgentDir(), 'models-store.json')
+    if (await lstat(userCatalog).catch(ignoring(isMissing)))
+      await cp(userCatalog, privateModelsStore(staging), { dereference: true })
+    await seedPiAgent(getAgentDir(), join(staging, '.pi/agent'))
     await makeOwnerWritable(target)
     await symlink(join(source, 'tailscale.json'), join(target, 'tailscale.json'))
     await rename(staging, to)
@@ -193,6 +212,7 @@ export function previewEnv(
     ULTIMATE_PROJECT: options.project,
     HOME: options.userHome,
     ULTIMATE_USER_HOME: options.userHome,
+    PI_CODING_AGENT_DIR: join(options.userHome, '.pi/agent'),
     ULTIMATE_PORT: '0',
     ULTIMATE_NO_OPEN: '1',
     ULTIMATE_INSTANCE_OWNER: String(options.ownerPid),
@@ -468,12 +488,12 @@ export default function instanceExtension(
       const userHome = join(home, 'user')
       const reusedHomeAlreadyHasPrivateConfig = existsSync(userHome)
       if (!reusedHomeAlreadyHasPrivateConfig) await seedUserHome(host.userHome, userHome)
-      else if (
-        (await lstat(join(userHome, '.ultimate/extensions')).catch(meansNone))?.isSymbolicLink()
-      )
-        throw new Error(
-          `${home} links the live user extensions (seeded by an older Ultimate); start on a fresh home`,
-        )
+      else
+        for (const linked of ['.ultimate/extensions', '.pi'])
+          if ((await lstat(join(userHome, linked)).catch(meansNone))?.isSymbolicLink())
+            throw new Error(
+              `${home} links the live ${linked} (seeded by an older Ultimate); start on a fresh home`,
+            )
       await linkHome(host.userHome, userHome)
       const env = previewEnv(process.env, {
         home,

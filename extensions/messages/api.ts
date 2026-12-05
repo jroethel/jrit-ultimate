@@ -2,15 +2,7 @@
  * Messages: messages between conversations and the user, delivered as inputs or notes. Other extensions send one-way
  * messages and answer the user's open questions here.
  */
-import type {
-  EntryId,
-  ConversationHandle,
-  InputSubmissionDraft,
-  SubmissionId,
-  TaskId,
-  Tx,
-  ConversationId,
-} from '@earendil-works/pi-durable'
+import type { EntryId, TaskId, Tx, ConversationId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
@@ -45,7 +37,8 @@ export const Messages = defineDoc<{ messages: Message[]; next: number }>({
 
 export type MessagesService = {
   /**
-   * Reply `text` from the user to open message `messageId`, from browser `device`; returns the reply's message
+   * Reply `text` from the user to open message `messageId`, from the `device` of the person who clicked (stored with
+   * the reply; leave it out when an agent or the app answers); returns the reply's message
    * id. Records a `user.input` event. With `call` (a tool call), a receipt commits with the reply, and a replay of
    * that call returns the same id even though the question is closed by then.
    */
@@ -81,35 +74,25 @@ export type MessagesService = {
     ctx: Context,
   ): Promise<number>
   /**
-   * From the primary agent's conversation `from`, message another project's primary agent (on `machine`, else where it
-   * runs): only that Ultimate receives it. With `reply`, its answer returns here as a reply. Returns this log's id of the
-   * message and the target's id of the delivered one; throws a sentence naming the machine when it cannot be reached.
-   * The post is a durable task created with the logged message: a crash before it settles posts again, once per key.
+   * From the primary agent's conversation `from`, send another project's primary agent (on `machine`, else where it
+   * runs) a one-way message: only that Ultimate receives it, and its answer, if any, is its own `tell` back. `reply:
+   * true` throws, naming the one-way way; `reply: false` changes nothing. Returns this log's id of the message and the
+   * target's id of the delivered one; throws a sentence naming the machine when it cannot be reached. The post is a
+   * durable task created with the logged message: a crash before it settles posts again, once per key.
    */
   tell(
     from: ConversationId,
     input: { project: string; machine?: string; text: string; reply?: boolean },
     ctx: Context,
   ): Promise<{ message: number; delivered: number }>
-  /** In the creation transaction, let `automation`, whose fires wake @ultimate, take over the requests of its current run. */
-  owed(tx: Tx, to: ConversationId, automation: string): Promise<void>
-  /** Admit an automation fire and track requests it owns in the same transaction. */
-  submitFire(
-    tx: Tx,
-    to: ConversationHandle,
-    input: InputSubmissionDraft,
-    automation: { id: string; name: string },
-  ): Promise<SubmissionId>
   /**
    * The text of conversation `id`'s settled answer `entry` (a run's `answer`): the text of the `ask` its tool round
    * admitted when the run ended with one, else its text blocks.
    */
   answerText(tx: Tx, id: ConversationId, entry: EntryId): Promise<string>
-  /** In `tx`, fail any requests the automation still owns, naming the source and why it ended. */
-  dropped(tx: Tx, automation: string, source: string, why: string): Promise<void>
 }
 export { MessageSent } from './refs.ts'
-export type { Message, Question, Serves } from './refs.ts'
+export type { Message, Question } from './refs.ts'
 /** Messages between conversations; core, so `need` it. */
 export const MessagesApi = defineApi<MessagesService>()('messages')
 

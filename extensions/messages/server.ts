@@ -26,6 +26,8 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies } from '../lineage/api.ts'
+import { Concluded, ConversationsApi } from '../conversations/api.ts'
+import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
 import { callerOf } from './caller.shared.ts'
@@ -35,24 +37,14 @@ import { CallerAction, SettleAction } from './refs.ts'
 import type { Via } from './refs.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
-import { owed, parentOf, Serving, Started, starterOf } from './addresses.ts'
-import { Concluded } from '../conversations/api.ts'
-import { dropped } from './outcomes.ts'
-import { delivery, reconcileOutputs, retireOutput, settle, submitOutput } from './delivery.ts'
+import { parentOf, Started, starterOf } from './addresses.ts'
+import { delivery } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
-import { branchesConcluded, route, working } from './route.ts'
-import {
-  dismissTell,
-  projectsSection,
-  remoteAction,
-  remoteReplyAction,
-  tellTask,
-  tell,
-} from './remote.ts'
+import { route, working } from './route.ts'
+import { projectsSection, remoteAction, tellTask, tell } from './remote.ts'
 import { branchTool } from './branch.ts'
-import { remoteProgress } from './progress.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 
 const EVENTS_PER_PAGE = 5000
@@ -75,7 +67,7 @@ const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
 })
 export { gist, openQuestionsNote } from './questions.ts'
-export const docs = [Messages, Started, Serving]
+export const docs = [Messages, Started]
 
 async function openMessage(host: ExtensionHost, messageId: number, ctx: Context) {
   const log = await host.harness().snapshot(Messages, ROOT_CONVERSATION_ID, ctx)
@@ -204,11 +196,6 @@ export const actions = {
     const primary = (await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate
     if (conversationId === undefined || conversationId !== primary)
       throw new Error("Only @ultimate settles the user's questions")
-    const log = await host.harness().snapshot(Messages, ROOT_CONVERSATION_ID, ctx)
-    if (log?.messages.some((m) => m.id === messageId && m.to === 'remote')) {
-      if (!closing) throw new Error('A request to another project closes only with dismiss: true')
-      return { id: await dismissTell(host, primary, messageId as number, text.trim(), ctx) }
-    }
     const entry = await userRunInput(host, conversationId, ctx)
     const via = { conversation: conversationId, ...(entry === undefined ? {} : { entry }) }
     return {
@@ -217,9 +204,7 @@ export const actions = {
         : await answer(host, messageId as number, text.trim(), ctx, { via: { via, primary } }),
     }
   }),
-  remoteProgress,
   remote: remoteAction,
-  remoteReply: remoteReplyAction,
   async addresses(_args: unknown, { host }: ActionContext) {
     const agents = await host.need(SubagentsApi).residents(BACKGROUND_CONTEXT)
     const index = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT)
@@ -238,42 +223,48 @@ export const actions = {
   },
 }
 
-export const pollActions = ['remoteProgress']
-export const userActions = ['remote', 'remoteReply']
+export const userActions = ['remote']
 export default function messages(host: ExtensionHost) {
   host.need(LineageApi)
   host.need(SubagentsApi)
   host.need(WorkspacesApi)
-  host.onOpen(() => host.harness().commit((tx) => reconcileOutputs(host, tx), BACKGROUND_CONTEXT))
-
   host.react(
-    'branch-owner-concluded',
+    'concluded-by-another',
     [Concluded],
-    async (tx, event) => {
-      if (!Concluded.is(event)) return
-      await branchesConcluded(host, tx, event.data.conversations, event.data.by, event.id)
+    async (tx, { data }) => {
+      const concluded = await host.need(ConversationsApi).concludedIn(tx)
+      const reports = []
+      for (const id of data.conversations) {
+        const by = (await tx.doc(Started, id)).by
+        if (by !== undefined && ![by, id, 'landing'].includes(data.by) && !concluded.has(by))
+          reports.push({ id, by })
+      }
+      const who = data.by === 'user' ? 'the user' : `#${data.by}`
+      for (const { id, by } of reports) {
+        const message = await append(tx, {
+          from: id,
+          to: by,
+          text: `Failed: #${id} was concluded by ${who}. If its work still matters, read it with ultimate.entries(${id}) and start a new branch.`,
+          reply: false,
+          state: 'sent',
+          report: true,
+        })
+        await tx.createTask(
+          delivery(host),
+          { message, steer: false, note: false, fromLabel: `#${id}`, toLabel: `#${by}` },
+          {
+            conversationId: ROOT_CONVERSATION_ID,
+            ownership: { kind: 'conversation' },
+            background: true,
+          },
+        )
+      }
     },
     { from: 'now' },
   )
-
   host.implement(Branches, {
     starter: (id, ctx) => starterOf(host, id, ctx),
     working: (tx, id) => working(tx, id),
-    reserveLanding: async (tx, id, result) => {
-      const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-      const reservation = `landing:${result}` as const
-      for (const { owner, pending } of Object.values(owners))
-        if (owner.kind === 'branch' && owner.id === id && !pending.includes(reservation))
-          pending.push(reservation)
-    },
-    retireLanding: async (tx, result) => {
-      const by = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-      if (by !== undefined)
-        await retireOutput(host, tx, by, `landing:${result}`, 'The landing card was not delivered')
-    },
-    submitLanding: async (tx, to, input, id, result) => {
-      await submitOutput(host, tx, to, input, { kind: 'branch', id }, `#${id}`, `landing:${result}`)
-    },
   })
   host.implement(Replies, {
     messaged: async (from, after) => {
@@ -307,19 +298,11 @@ export default function messages(host: ExtensionHost) {
     dismiss: (messageId, ctx, device, call) => dismiss(host, messageId, ctx, { device, call }),
     send: (from, input, requestId, ctx) => send(host, from, input, ctx, { requestId }),
     tell: (from, input, ctx) => tell(host, from, input, ctx),
-    owed: (tx, to, automation) => owed(host, tx, to, automation),
-    submitFire: (tx, to, input, { id, name }) =>
-      submitOutput(host, tx, to, input, { kind: 'automation', id }, `automation ${id} "${name}"`),
-    dropped: (tx, id, source, why) => dropped(host, tx, { kind: 'automation', id }, source, why),
     answerText,
   })
   const observeRun = async (conversationId: ConversationId, generation: TaskId, ctx: Context) => {
     const harness = host.harness()
-    let by = (await harness.snapshot(Started, conversationId, ctx))?.by
-    const down =
-      by === undefined &&
-      (await harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate === conversationId
-    if (down) by = conversationId
+    const by = (await harness.snapshot(Started, conversationId, ctx))?.by
     if (by === undefined) return
     await harness.commit(async (tx) => {
       const started = await tx.doc(Started, conversationId)
@@ -334,7 +317,6 @@ export default function messages(host: ExtensionHost) {
           generation: generation as TaskId<GenerationResult>,
           inputs: [...((await tx.doc(LiveDoc, conversationId)).run?.inputs ?? [])],
           by,
-          ...(down ? { down } : {}),
           ...(after !== undefined ? { after } : {}),
         },
         {
@@ -347,7 +329,7 @@ export default function messages(host: ExtensionHost) {
   }
   return defineExtension({
     name: 'messages',
-    tasks: [delivery(host), route(host), settle(host), tellTask(host), EndRun],
+    tasks: [delivery(host), route(host), tellTask(), EndRun],
     hooks: [
       hook(GenerationTask, {
         // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
