@@ -143,7 +143,10 @@ const frontmatterOf = (draft: Draft): DefinitionFields => {
   }
 }
 
-function overlayScope(overlays: string[] | undefined, discovery: Discovery): Scope | undefined {
+export function overlayScope(
+  overlays: string[] | undefined,
+  discovery: Discovery,
+): Scope | undefined {
   if (!overlays?.length) return undefined
   return overlays.at(-1)?.startsWith(`${discovery.scopes.project}/`) ? 'project' : 'user'
 }

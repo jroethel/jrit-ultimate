@@ -9,6 +9,7 @@ import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store, uiState } from '../../../../web/src/sdk/client.ts'
+import { familiesCache } from '../../../models/family-state.web.ts'
 import type { FamiliesView } from '../../../models/refs.ts'
 import { DefinitionDialog } from '../../definitions.solid.tsx'
 import { AgentsPanel } from '../../overview.solid.tsx'
@@ -201,6 +202,31 @@ it('edits a family through its popover, saving the chosen model as the agent', a
   expect(
     panel.querySelector('[aria-label="Edit default model family"]')?.getAttribute('aria-expanded'),
   ).toBe('false')
+})
+
+it('groups families by the highest layer that sets them, with recent and team marks', async () => {
+  const panel = await openPanel()
+  familiesCache.set({
+    ...families,
+    families: [
+      ...families.families,
+      {
+        name: 'tiny',
+        color: 'emerald',
+        builtin: true,
+        sources: {
+          model: { from: 'recent', overrides: { from: 'builtin', value: 'acme/luna' } },
+          thinking: { from: 'team' },
+        },
+      },
+    ],
+  })
+  flush()
+  const section = (label: string) =>
+    panel.querySelector(`[aria-label="${label} families"]`)?.parentElement?.textContent
+  expect(section('Built-in')).toContain('Ultimate')
+  expect(section('Project')).toMatch(/Tiny\s*R\s*T/)
+  expect(section('User')).toContain('no families set here')
 })
 
 it('keeps the instructions draft when a layered overlay save is rejected', async () => {
