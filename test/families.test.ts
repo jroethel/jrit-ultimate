@@ -2,7 +2,12 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { definitionRuns, mergeFamilies, parseFamilies } from '../lib/families.shared.ts'
-import { readFamilies, readFamilyLayers, writeFamilies } from '../lib/families-settings.ts'
+import {
+  familySources,
+  readFamilies,
+  readFamilyLayers,
+  writeFamilies,
+} from '../lib/families-settings.ts'
 import { temp } from './helpers.ts'
 
 const families = (value: unknown, project?: unknown) =>
@@ -100,4 +105,36 @@ it("starts every project from the user's modelFamilies, under the saved and team
   expect((await review(fresh)).model).toBe('acme/review')
   const team = { modelFamilies: { families: { review: { model: 'acme/team' } } } }
   expect((await review(fresh, team)).model).toBe('acme/team')
+})
+
+it('names the layer each field of a family comes from, in the order they merge', async () => {
+  const userHome = await temp('ultimate-families-')
+  const [saved, fresh] = ['saved', 'fresh'].map((name) => join(userHome, name))
+  for (const root of [saved, fresh, join(userHome, '.ultimate')]) await mkdir(root)
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({
+      modelFamilies: { families: { review: { model: 'zai/glm' }, glm: { model: 'zai/glm' } } },
+    }),
+  )
+  await writeFamilies(userHome, saved, {
+    families: { review: { model: 'acme/opus' }, glm: { color: 'teal' } },
+  })
+  const team = { modelFamilies: { families: { review: { model: 'acme/team', thinking: 'low' } } } }
+  const sources = async (root: string, name: string) =>
+    familySources(await readFamilyLayers(userHome, root, team), name)
+  expect(await sources(saved, 'review')).toEqual({
+    model: { from: 'project', overrides: { from: 'team', value: 'acme/team' } },
+    thinking: { from: 'team', overrides: { from: 'builtin', value: 'high' } },
+    color: { from: 'builtin' },
+  })
+  expect(await sources(saved, 'glm')).toEqual({
+    model: { from: 'user' },
+    color: { from: 'project' },
+  })
+  // A project without its own save runs the first saved families, under its team's.
+  expect((await sources(fresh, 'review')).model).toEqual({
+    from: 'team',
+    overrides: { from: 'recent', value: 'acme/opus' },
+  })
 })

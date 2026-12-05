@@ -46,8 +46,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 const families: FamiliesView = {
   families: [
-    { name: 'default', color: 'sky', builtin: true, follows: 'faux/atlas' },
-    { name: 'default-local', color: 'violet', builtin: false },
+    { name: 'default', color: 'sky', builtin: true, follows: 'faux/atlas', sources: {} },
+    { name: 'default-local', color: 'violet', builtin: false, sources: {} },
   ],
   users: [],
   assign: {},

@@ -64,6 +64,14 @@ export const FamilyDoc = docRef<{ name: string | null }>('models.family')
 /** `{ family }` → null: record the family the calling conversation now runs as (null: none, a model picked by id). */
 export const SetFamilyAction = actionRef<{ family: string | null }, null>('models', 'setFamily')
 
+/**
+ * A layer of the families, lowest first: built-in, the user's settings (`user`), the first saved (`recent`, for a
+ * project without its own), the project's team settings (`team`), this project's own save (`project`, which sits over
+ * `team`).
+ */
+export type FamilyLayer = 'builtin' | 'user' | 'recent' | 'team' | 'project'
+export type FamilySource = { from: FamilyLayer; overrides?: { from: FamilyLayer; value: string } }
+
 /** One model family as the Agents panel shows it. */
 export type FamilyView = {
   name: string
@@ -75,6 +83,8 @@ export type FamilyView = {
   follows?: string
   followsThinking?: ModelThinkingLevel
   builtin: boolean
+  /** Where each field's value comes from, and the value it overrides from a layer under it. */
+  sources: Record<string, FamilySource>
   /** A value from the project's settings is in effect for it: one the person's own families for the project don't set. */
   project?: true
 }

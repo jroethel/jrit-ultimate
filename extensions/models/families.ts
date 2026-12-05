@@ -15,7 +15,12 @@ import {
   refOf,
 } from '../../lib/families.shared.ts'
 import type { Families, Feature, FamilySpec } from '../../lib/families.shared.ts'
-import { mergeLayers, readFamilyLayers, writeFamilies } from '../../lib/families-settings.ts'
+import {
+  familySources,
+  mergeLayers,
+  readFamilyLayers,
+  writeFamilies,
+} from '../../lib/families-settings.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { FamiliesView, FamilyUser, SaveFamilies } from './refs.ts'
 
@@ -79,6 +84,7 @@ export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
       ...(spec.thinking ? { thinking: spec.thinking } : {}),
       ...(follows ? { follows: refName(pi.model!), followsThinking: pi.thinking } : {}),
       builtin: Object.hasOwn(BUILTIN_FAMILIES, name),
+      sources: familySources(layers, name),
       ...(teamFieldNotOverridden(name) ? { project: true as const } : {}),
     }
   })
