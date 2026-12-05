@@ -21,7 +21,7 @@ import { Metadata } from '../server/metadata.ts'
 import type { ServerEvents } from '../shared/protocol.ts'
 import { Logins } from '../extensions/models/server.ts'
 import { fixture, orderedSource, servers } from './server-fixture.ts'
-import { eventHost } from './helpers.ts'
+import { eventHost, notices } from './helpers.ts'
 import { writeSecret } from '../extensions/secrets/store.ts'
 import { UserInputEvent } from '../shared/events.ts'
 
@@ -351,11 +351,10 @@ export const actions={ late: async()=>{host.onOpen(async()=>{opened=true}); retu
     )
     await server.extensions.close()
     expect(await readFile(join(server.host.userHome, 'cleanup-ok'), 'utf8')).toBe('yes')
-    await until(() =>
-      stream.events.some(
-        (e) => e.name === 'notice' && JSON.stringify(e.data).includes('cleanup test failure'),
-      ),
+    await until(async () =>
+      (await notices(server)).some((notice) => notice.message.includes('cleanup test failure')),
     )
+    expect(stream.events.some((event) => event.name === 'notice')).toBe(false)
     await stream.close()
   })
 
@@ -569,14 +568,14 @@ export default host => { host.resource('cleanup.process',()=>{
         kind: 'prompt',
         entry: (await placed.status(context)).entry,
         length: 13,
-        device: 'phone safari',
+        device: 'phone safari on ios',
       },
       {
         conversation: 1,
         kind: 'follow-up',
         submission: queued.submissionId,
         length: 5,
-        device: 'phone safari',
+        device: 'phone safari on ios',
       },
     ])
     expect(JSON.stringify(events)).not.toContain('secret')
@@ -665,13 +664,14 @@ export default host => {
         ? [[entry.model[0].content, entry.data]]
         : [],
     )
+    const desktop = { device: 'desktop other' }
     expect(inputs).toEqual([
-      ['from alice', { login: 'alice@example.com' }],
-      ['steer from bob', { login: 'bob@example.com' }],
-      ['follow-up from loopback', undefined],
-      ['follow-up from alice', { login: 'alice@example.com' }],
+      ['from alice', { ...desktop, login: 'alice@example.com' }],
+      ['steer from bob', { ...desktop, login: 'bob@example.com' }],
+      ['follow-up from loopback', desktop],
+      ['follow-up from alice', { ...desktop, login: 'alice@example.com' }],
       ['follow-up by an agent', undefined],
-      ['next', undefined],
+      ['next', desktop],
     ])
   })
   it('orders live-added sections and tools deterministically across reopen', async () => {

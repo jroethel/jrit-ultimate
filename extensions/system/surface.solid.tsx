@@ -34,7 +34,6 @@ import {
   conversationState,
   conversationWait,
   emptyMessages,
-  useRemoteProgress,
   useUnderway,
   waitLabel,
   WaitTimers,
@@ -68,16 +67,6 @@ function useStates() {
   const primary = () => standing()?.ultimate
   const timers = useProvided(WaitTimers, () => null)
   const underway = useUnderway()
-  const remote = useRemoteProgress(() => {
-    const id = primary()
-    if (id === undefined) return undefined
-    const wait = conversationWait(
-      { id, kind: 'primary', runState: overview()[id]?.runState, busy: underway(id) },
-      log(),
-      timers(),
-    )
-    return wait?.on === 'remote' ? wait.project : undefined
-  })
   return (lane: Lane) => {
     const id = lane.conversation
     const own = summaries().get(id)
@@ -93,14 +82,13 @@ function useStates() {
       busy: own?.ownerTaskId !== undefined ? own.busy : underway(id),
       parked: parked()?.has(id) ?? false,
     }
-    const wait = conversationWait(facts, log(), timers())
     return {
       state: laneState(
         lane,
         conversationState(facts, log(), timers()),
         overview()[id] !== undefined,
       ),
-      label: waitLabel(wait, wait?.on === 'remote' ? remote() : undefined),
+      label: waitLabel(conversationWait(facts, log(), timers())),
     }
   }
 }
@@ -148,11 +136,15 @@ function SystemHeading(props: { tabs: { id: string; title: string }[] }) {
 export function System() {
   const [tab, setTab] = useUiState<string>(SYSTEM_TAB_KEY, 'agents')
   const provided = useAllProvidedEntries(SystemTab, () => null)
-  const tabs = createMemo(() =>
-    provided().flatMap(({ value, extension, version }) =>
+  const tabs = createMemo(() => {
+    const all = provided().flatMap(({ value, extension, version }) =>
       value ? [{ ...value, extension, version }] : [],
-    ),
-  )
+    )
+    const replaced = (item: (typeof all)[number]) =>
+      item.extension === 'system' &&
+      all.some((other) => other.id === item.id && other.extension !== 'system')
+    return all.filter((item) => !replaced(item))
+  })
   const open = createMemo(() => tabs().find((item) => item.id === tab()))
   const panelClass = 'flex min-h-0 flex-1 flex-col overflow-hidden'
   return (

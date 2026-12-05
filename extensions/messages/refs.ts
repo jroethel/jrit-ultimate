@@ -7,8 +7,9 @@ import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
 import type { Remote } from '../entries/refs.ts'
+import type { Writer } from '../../shared/events.ts'
 
-export type { DeliveredMessage, Remote, Serves } from '../entries/refs.ts'
+export type { DeliveredMessage, Remote } from '../entries/refs.ts'
 
 /**
  * One question an agent asks the user with a message, as the `message` tool's `questions` argument declares it: the
@@ -31,7 +32,7 @@ export type Question = {
   placeholder?: string
 }
 
-/** One message as the log stores it. */
+/** One message as the log stores it; a user's answer or dismissal carries who clicked it. */
 export type Message = {
   id: number
   /** `remote`: another project's Ultimate, named by `remote`. */
@@ -57,17 +58,11 @@ export type Message = {
   echo?: true
   /** The other project's Ultimate a `remote` side names. */
   remote?: Remote
-  /** A reply to another Ultimate's request whose serving work goes on; that request stays open for the result. */
-  interim?: true
-  /** The owner already settled this request before its original answer was delivered; `by` the answer that did. */
-  ownerSettled?: { by?: EntryId }
   /** The questions a reply-expected message to the user asks, answered on its card. */
   questions?: Question[]
   /** A user answer or dismissal that @ultimate settled for the user, not their own click. */
   via?: Via
-  /** The Tailscale login of the person whose click sent a user answer or dismissal. */
-  login?: string
-}
+} & Partial<Writer>
 /** Where @ultimate settled a question for the user: its conversation, and the user's input it read the answer from. */
 export type Via = { conversation: ConversationId; entry?: EntryId }
 export type MessagesData = { messages: Message[]; next: number }
@@ -81,18 +76,6 @@ export type QuestionNotice = {
   dismissed?: boolean
   via?: Via
 }
-
-/** Whether another project answers status, with its optional project progress. */
-export type RemoteProgress = {
-  reachable: boolean
-  progress?: { label: string; index: number; total: number }
-}
-
-/** `{ project }` → reachability and optional progress from that project's status. Read-only; polls are quiet. */
-export const RemoteProgressAction = actionRef<{ project: string }, RemoteProgress>(
-  'messages',
-  'remoteProgress',
-)
 
 /** The conversation that started a branch, read-only in the browser. */
 export const StartedDoc = docRef<{ by?: ConversationId }>('board.started')
@@ -113,8 +96,7 @@ export const CallerAction = actionRef<
  * `{ messageId, text, dismiss? }` → `{ id }`: @ultimate (or its side chat) settles the user's open question
  * `messageId` for them, from what they said in its chat: `text` is their answer, in their words or the picks read
  * from them, sent to the asker as the user's reply; with `dismiss`, `text` says why it no longer matters and the
- * asker gets a note. The answer records `via`, so the card shows @ultimate settled it. With `dismiss`, it also closes
- * @ultimate's own open request to another project, `text` as the reason. Refused from anyone else.
+ * asker gets a note. The answer records `via`, so the card shows @ultimate settled it. Refused from anyone else.
  */
 export const SettleAction = actionRef<
   { messageId: number; text: string; dismiss?: boolean },

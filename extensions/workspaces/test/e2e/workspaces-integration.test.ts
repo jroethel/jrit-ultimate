@@ -43,9 +43,8 @@ import self from '../../../self/server.ts'
 import codingTools from '../../../coding-tools/server.ts'
 import { BackgroundEndedEntry } from '../../../coding-tools/refs.ts'
 import messagesExtension from '../../../messages/server.ts'
-import { send as sendMessage } from '../../../messages/send.ts'
 import { Messages, MessagesApi } from '../../../messages/api.ts'
-import { Serving, Started } from '../../../messages/addresses.ts'
+import { Started } from '../../../messages/addresses.ts'
 import promptExtension, { order as promptOrder } from '../../../prompt/server.ts'
 import subagents from '../../../subagents/server.ts'
 import { Standing, Subagents } from '../../../subagents/api.ts'
@@ -848,11 +847,6 @@ it.concurrent('emits one landed event and notes the root once, across a replayed
     starter: async () => undefined,
     working: async () => false,
     conclude: async () => {},
-    reserveLanding: async () => {},
-    retireLanding: async () => {},
-    submitLanding: async (tx, to, input) => {
-      await to.admit(tx, input)
-    },
     release: async () => [],
   })
   const report = task.definition.phases.report
@@ -1120,23 +1114,8 @@ async function concluding() {
 
 it.concurrent('notes a clean landing without a branch run, concludes and releases it, and wakes its starter once across replay', async () => {
   const { f, id } = await concluding()
-  const asker = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  const request = await f.opened.harness.commit(async (tx) => {
+  await f.opened.harness.commit(async (tx) => {
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ROOT_CONVERSATION_ID
-    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-    const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-    const message = log.next++
-    const assignedBy = (await tx.appendEntry(ROOT_CONVERSATION_ID, { kind: 'test.request' })).id
-    owners[message] = {
-      request: { message, from: asker.id },
-      owner: { kind: 'branch', id },
-      assignedBy,
-      pending: [],
-    }
-    return message
   }, context)
   const workspace = (await f.service.get(id, context))!
   const task = f.service.Lander
@@ -1217,17 +1196,8 @@ it.concurrent('notes a clean landing without a branch run, concludes and release
     ).toContain('Commits:')
   }
   await checkReports()
-  const results = async () =>
-    (await messageLog(f)).filter((m) => m.to === asker.id && m.re === request)
-  await until(async () => (await results()).length === 1)
-  expect(await results()).toEqual([
-    expect.objectContaining({
-      text: expect.stringContaining(`Result of #${id}, which worked on your message ${request}`),
-    }),
-  ])
   await f.reopen()
   await checkReports()
-  expect(await results()).toHaveLength(1)
 })
 it.concurrent('keeps a landed branch and its checkout while a reply is under way and tells its starter', async () => {
   const { f, id } = await concluding()
@@ -1300,6 +1270,34 @@ async function landedWhileBusy() {
 }
 const rootInputs = async (f: Awaited<ReturnType<typeof fixture>>, kind: string) =>
   (await f.opened.root.context(context)).entries.filter((entry) => entry.kind === kind)
+it.concurrent("keeps a landed branch open while it waits on a notify for a sibling's verification", async () => {
+  // Review of 0db0157: a notify must not hold back a branch's report, but a landing must not conclude the branch
+  // before the notify it waits on fires.
+  const { f, id } = await concluding()
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ROOT_CONVERSATION_ID
+  }, context)
+  const sibling = await f.opened.harness.createConversation(
+    { ownership: { kind: 'ownerless' } },
+    context,
+  )
+  const branch = (await f.opened.harness.conversation(id, context))!
+  await (
+    await branch.submit(
+      {
+        type: 'input',
+        content: `CALL ${JSON.stringify({ tool: 'notify', args: { id: sibling.id } })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  await routed(f, id)
+  await f.service.submit(id, 'None', context)
+  await submitted(f, id)
+  await f.opened.root.waitForIdle(context)
+  expect(await concludedIds(f)).not.toContain(id)
+  expect((await f.service.get(id, context))?.landedOpen).toBeDefined()
+})
 it.concurrent('concludes a branch that landed while busy once its next run ends with nothing under way', async () => {
   const { f, id, open, branchRuns } = await landedWhileBusy()
   await f.opened.harness.commit(async (tx) => {
@@ -1354,37 +1352,6 @@ it.concurrent('leaves a branch open when a newer submission was queued before th
   expect(await concludedIds(f)).not.toContain(id)
   await writeFile(join(f.directory, 'go'), '')
   await submitted(f, id)
-})
-it.concurrent("gives the asker a landed branch's final report instead of a lost-result notice", async () => {
-  const { f, id, open } = await landedWhileBusy()
-  const asker = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  const request = await f.opened.harness.commit(async (tx) => {
-    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-    log.messages.find((m) => m.id === open)!.state = 'answered'
-    const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-    const message = log.next++
-    const assignedBy = (await tx.appendEntry(ROOT_CONVERSATION_ID, { kind: 'test.request' })).id
-    owners[message] = {
-      request: { message, from: asker.id },
-      owner: { kind: 'branch', id },
-      assignedBy,
-      pending: [],
-    }
-    return message
-  }, context)
-  await sendMessage(f.host, ROOT_CONVERSATION_ID, { to: `#${id}`, text: 'Anything left?' }, context)
-  await until(async () =>
-    (await messageLog(f)).some((m) => m.from === id && m.report === true && m.state !== 'sent'),
-  )
-  await routed(f, id)
-  expect(await concludedIds(f)).toContain(id)
-  await until(async () => (await messageLog(f)).some((m) => m.to === asker.id && m.re === request))
-  expect((await messageLog(f)).find((m) => m.to === asker.id && m.re === request)).toMatchObject({
-    text: expect.stringContaining(`Result of #${id}`),
-  })
 })
 it.concurrent('wakes the starter once when a landed branch ends a run still busy', async () => {
   const { f, id, branchRuns } = await landedWhileBusy()
@@ -1863,8 +1830,7 @@ it.concurrent('resumes a landing interrupted before its push: pushes and reports
   // The target advances past the landing before its push.
   const later = (await f.service.get(other, context))!.path
   await git(later, 'merge', '-q', landed)
-  await commit(later, 'later.txt')
-  expect((await f.service.land(other, context)).landed).not.toBe(landed)
+  await git(f.projectRoot, 'merge', '-q', '--ff-only', await commit(later, 'later.txt'))
   // Opening starts a lander for the queue left behind, without a new submit.
   await f.reopen()
   const [report] = await submitted(f, id)
@@ -2500,6 +2466,28 @@ async function nestedFixture() {
   const childWorkspace = (await f.service.get(child, context))!
   return { f, parent, child, parentWorkspace, childWorkspace }
 }
+it.concurrent('subagent land refuses the project checkout when its lander checks or pushes, and still lands into a coordinator worktree', async () => {
+  const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
+  f.host.projectSettings = async () => ({ lander: { checks: ['true'] } })
+  const tip = await commit(childWorkspace.path)
+  const landed = await f.call(parent, 'subagent', { action: 'land', id: child })
+  expect(JSON.stringify(landed)).toContain('Landed commits')
+  expect(await git(parentWorkspace.path, 'rev-parse', 'HEAD')).toBe(tip)
+  const main = await git(f.projectRoot, 'rev-parse', 'main')
+  await f.call(f.opened.root.id, 'subagent', {
+    action: 'start',
+    agent: 'worker',
+    task: 'finish',
+    isolate: 'worktree',
+  })
+  const direct = Object.values(
+    (await f.opened.harness.snapshot(Subagents, f.opened.root.id, context))!.agents,
+  )[0].conversationId
+  await commit((await f.service.get(direct, context))!.path, 'direct.txt')
+  const refused = await f.call(f.opened.root.id, 'subagent', { action: 'land', id: direct })
+  expect(JSON.stringify(refused)).toContain('workspace submit')
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(main)
+})
 it.concurrent('nested isolates release child before its source parent and can recreate both', async () => {
   const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
   expect(childWorkspace.source).toBe(parentWorkspace.path)

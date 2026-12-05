@@ -1,6 +1,5 @@
 import type {
   ConversationId,
-  EntryId,
   GenerationResult,
   SubmissionId,
   TaskId,
@@ -19,19 +18,18 @@ import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
-import type { Serves } from './refs.ts'
-import { MessageEntry } from '../entries/api.ts'
-import { Standing } from '../subagents/api.ts'
 import { send } from './send.ts'
-import { ownerOutput, sameOwner, Serving, Started } from './addresses.ts'
-import { sendResult } from './delivery.ts'
+import { Started } from './addresses.ts'
 import { scanNonterminalTasks } from './tasks.ts'
 
-async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId) {
+async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies: boolean) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
   if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length) return true
-  return (await scanNonterminalTasks(tx, 'lineage.notify', id)).some(
-    (task) => (task.input as { wake?: unknown }).wake !== false,
+  return (
+    notifies &&
+    (await scanNonterminalTasks(tx, 'lineage.notify', id)).some(
+      (task) => (task.input as { wake?: unknown }).wake !== false,
+    )
   )
 }
 
@@ -43,127 +41,31 @@ async function concludedOrWorkUnderway(
   const concludedByLandingOrUser = (await host.need(ConversationsApi).concludedIn(tx)).has(id)
   if (concludedByLandingOrUser) return true
   if (await host.need(WorkspacesApi).landingPending(tx, id)) return true
-  return working(tx, id)
+  return busy(tx, id, false)
 }
 
-export async function working(tx: Tx, id: ConversationId): Promise<boolean> {
-  if (await hasRunQueuedInputOrWakeTask(tx, id)) return true
+export const working = (tx: Tx, id: ConversationId) => busy(tx, id, true)
+
+async function busy(tx: Tx, id: ConversationId, notifies: boolean): Promise<boolean> {
+  if (await hasRunQueuedInputOrWakeTask(tx, id, notifies)) return true
   const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
   if (
     log.messages.some(
       (m) =>
-        (m.from === id && isOpen(m)) ||
-        (m.to === id && m.re !== undefined && m.state === 'sent' && !m.interim),
+        (m.from === id && isOpen(m)) || (m.to === id && m.re !== undefined && m.state === 'sent'),
     )
   )
     return true
-  return hasBusyDescendant(tx, id)
+  return hasBusyDescendant(tx, id, notifies)
 }
-async function hasBusyDescendant(tx: Tx, id: ConversationId): Promise<boolean> {
+async function hasBusyDescendant(tx: Tx, id: ConversationId, notifies: boolean): Promise<boolean> {
   for (const child of Object.values((await tx.doc(Subagents, id)).agents))
     if (
-      (await hasRunQueuedInputOrWakeTask(tx, child.conversationId)) ||
-      (await hasBusyDescendant(tx, child.conversationId))
+      (await hasRunQueuedInputOrWakeTask(tx, child.conversationId, notifies)) ||
+      (await hasBusyDescendant(tx, child.conversationId, notifies))
     )
       return true
   return false
-}
-
-export async function branchesConcluded(
-  host: ExtensionHost,
-  tx: Tx,
-  branches: ConversationId[],
-  by: ConversationId | 'landing' | 'user',
-  conclusion: EntryId,
-) {
-  if (by === 'landing') return
-  const starter = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-  if (starter === undefined) return
-  const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-  const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-  const losses: { request: Serves; source: string }[] = []
-  for (const { owner, request, assignedBy, pending } of Object.values(owners)) {
-    if (
-      owner.kind !== 'branch' ||
-      assignedBy >= conclusion ||
-      !branches.includes(owner.id) ||
-      pending.length > 0
-    )
-      continue
-    const report = messages.findLast(
-      (m) => m.from === owner.id && m.to === starter && m.report === true,
-    )
-    if (!report) {
-      losses.push({ request, source: `Branch #${owner.id}` })
-      continue
-    }
-    delete owners[request.message]
-    await sendResult(
-      host,
-      tx,
-      starter,
-      request,
-      `Result of #${owner.id}, which worked on your message ${request.message}:\n\n${report.text}`,
-      {},
-    )
-  }
-  await failRequests(host, tx, starter, losses, 'was concluded without reporting to @ultimate')
-}
-
-async function failRequests(
-  host: ExtensionHost,
-  tx: Tx,
-  by: ConversationId,
-  losses: { request: Serves; source: string }[],
-  why: string,
-) {
-  const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-  for (const { request, source } of losses) {
-    delete owners[request.message]
-    await sendResult(
-      host,
-      tx,
-      by,
-      request,
-      `${source}, which worked on your message ${request.message}, ${why}; no result will come from it.`,
-      { failed: true },
-    )
-  }
-}
-
-export async function reported(
-  host: ExtensionHost,
-  tx: Tx,
-  starter: ConversationId,
-  inputs: { entry: EntryId; submission: SubmissionId }[],
-) {
-  const concluded = await host.need(ConversationsApi).concludedIn(tx)
-  const outputs: (NonNullable<Awaited<ReturnType<typeof ownerOutput>>> & {
-    submission: SubmissionId
-  })[] = []
-  const answered = new Set(inputs.map((input) => input.entry))
-  const early = new Set<number>()
-  const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-  for (const { entry: entryId, submission } of inputs) {
-    const entry = await tx.entry(entryId)
-    if (MessageEntry.is(entry) && entry.data.reply) early.add(entry.data.id)
-    const output = await ownerOutput(host, tx, starter, entry)
-    if (output && (output.owner.kind !== 'branch' || concluded.has(output.owner.id)))
-      outputs.push({ ...output, submission })
-  }
-  return Object.values(owners).flatMap<{
-    request: Serves
-    source?: string
-    interim: boolean
-  }>(({ request, owner, assignedBy }) => {
-    const output = outputs.find(
-      (item) => assignedBy < item.submission && sameOwner(item.owner, owner),
-    )
-    if (output) return [{ request, source: output.source, interim: false }]
-    return answered.has(assignedBy) && request.remote && !early.has(request.message)
-      ? [{ request, interim: true }]
-      : []
-  })
 }
 
 interface Route {
@@ -227,7 +129,6 @@ export function route(host: ExtensionHost) {
       generation: TaskId<GenerationResult>
       inputs: SubmissionId[]
       by: ConversationId
-      down?: boolean
       after?: TaskId<null>
     },
     | { phase: 'observe' }
@@ -253,11 +154,9 @@ export function route(host: ExtensionHost) {
       answered: async (task, runtime, ctx) => {
         const [outcome] = await runtime.outcomes([task.input.generation], ctx)
         const answer = outcome.status === 'completed' ? outcome.result.entryId : undefined
-        const { by, down } = task.input
+        const { by } = task.input
         const id = runtime.conversationId
-        const done = down
-          ? terminal
-          : ({ status: 'running', checkpoint: { phase: 'landed' } } as const)
+        const done = { status: 'running', checkpoint: { phase: 'landed' } } as const
         await runtime.commit(async (tx) => {
           if (answer === undefined) return terminal
           const inputs = await Promise.all(
@@ -278,19 +177,6 @@ export function route(host: ExtensionHost) {
                 ? await answerText(tx, id, answer)
                 : ''
             if (!text.trim()) return []
-            if (down) {
-              const askers = await reported(host, tx, by, inputsSettledByThisAnswer)
-              const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-              for (const { request, source, interim } of askers) {
-                if (!interim) delete owners[request.message]
-                const result = source
-                  ? `Result of ${source}, which worked on your message ${request.message}:\n\n${text}`
-                  : text
-                await sendResult(host, tx, id, request, result, { answer, interim })
-              }
-              return []
-            }
-
             const report = !(await concludedOrWorkUnderway(host, tx, id))
             return [
               {
@@ -317,11 +203,7 @@ export function route(host: ExtensionHost) {
             stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)),
           })
         }
-        await runtime.commit(
-          () =>
-            task.input.down ? terminal : { status: 'running', checkpoint: { phase: 'landed' } },
-          ctx,
-        )
+        await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'landed' } }), ctx)
       },
       landed: async (task, runtime, ctx) => {
         const id = runtime.conversationId
