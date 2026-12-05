@@ -1,8 +1,13 @@
-import { Bot, Check, Pin, Plus, Sparkles } from '@lucide/solid'
+import { Bot, Check, ChevronRight, CircleHelp, Pin, Plus, Sparkles } from '@lucide/solid'
 import { Dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible.solid.tsx'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +16,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.solid.tsx'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import {
   ROOT,
   cn,
@@ -31,16 +37,17 @@ import {
   runsOn,
   useFamilies,
 } from '../models/ui.solid.tsx'
-import type { FamiliesView, FamilyUser, FamilyView } from '../models/refs.ts'
+import type { FamiliesView, FamilyLayer, FamilyUser, FamilyView } from '../models/refs.ts'
 import {
   definitionDialog,
   moveDefinition,
+  overlayScope,
   parseError,
   Tag,
   useOpenDefinition,
 } from './definitions.solid.tsx'
 import { DefinitionsAction } from './refs.ts'
-import type { Definition } from './refs.ts'
+import type { Definition, Discovery } from './refs.ts'
 
 export function AgentsPanel() {
   const families = useFamilies()
@@ -56,6 +63,7 @@ export function AgentsPanel() {
   const definitions = () => data()?.definitions ?? []
   const errors = () => data()?.errors ?? []
   const byFamily = createMemo(() => Map.groupBy(definitions(), (item) => item.runs?.family))
+  const byScope = createMemo(() => Map.groupBy(families()?.families ?? [], scopeOf))
   const featuresByFamily = createMemo(() =>
     Map.groupBy(
       families()?.users.filter((item) => item.kind === 'feature') ?? [],
@@ -100,6 +108,7 @@ export function AgentsPanel() {
                   <span class="text-error"> · {errors().length} invalid</span>
                 </Show>
               </span>
+              <LayersHelp />
               <AddFamily view={view()} />
               <Button
                 aria-label="New agent definition"
@@ -128,22 +137,30 @@ export function AgentsPanel() {
               </p>
             )}
           </Show>
-          <For each={view().families} keyed={(family) => family.name}>
-            {(family) => (
-              <FamilyGroup
-                agents={byFamily().get(family().name) ?? []}
-                family={family()}
-                features={featuresByFamily().get(family().name) ?? []}
-                onMoveAgent={moveAgent}
-                onMoveFeature={moveFeatureTo}
-                onOpen={show}
-                view={view()}
-              />
+          <For each={SCOPES} keyed={(scope) => scope.id}>
+            {(scope) => (
+              <ScopeSection count={byScope().get(scope().id)?.length ?? 0} scope={scope()}>
+                <For each={byScope().get(scope().id) ?? []} keyed={(family) => family.name}>
+                  {(family) => (
+                    <FamilyGroup
+                      agents={byFamily().get(family().name) ?? []}
+                      discovery={data()}
+                      family={family()}
+                      features={featuresByFamily().get(family().name) ?? []}
+                      onMoveAgent={moveAgent}
+                      onMoveFeature={moveFeatureTo}
+                      onOpen={show}
+                      view={view()}
+                    />
+                  )}
+                </For>
+              </ScopeSection>
             )}
           </For>
           <Show when={byFamily().has(undefined) || featuresByFamily().has(undefined)}>
             <FamilyGroup
               agents={byFamily().get(undefined) ?? []}
+              discovery={data()}
               features={featuresByFamily().get(undefined) ?? []}
               onMoveAgent={moveAgent}
               onMoveFeature={moveFeatureTo}
@@ -191,6 +208,7 @@ export function AgentsPanel() {
 function FamilyGroup(props: {
   family?: FamilyView
   view: FamiliesView
+  discovery?: Discovery
   agents: Definition[]
   features: FamilyUser[]
   onOpen: (name: string) => void
@@ -198,11 +216,11 @@ function FamilyGroup(props: {
   onMoveFeature: (id: string, to: string) => Promise<void>
 }) {
   return (
-    <section class="pt-3 first-of-type:pt-1">
+    <section class="pt-2 first:pt-0">
       <Show
         when={props.family}
         fallback={
-          <div class="flex items-center gap-1.5 px-3 pb-0.5 font-mono text-[11.5px] text-muted-foreground">
+          <div class="flex items-center gap-1.5 px-3 pt-3 pb-0.5 font-mono text-[11.5px] text-muted-foreground">
             <Pin class="size-3" /> Own model
             <span class="text-[10.5px] text-muted-foreground/60">· no family</span>
           </div>
@@ -211,27 +229,41 @@ function FamilyGroup(props: {
         {(family) => {
           const model = () => runsOn(family())
           const thinking = () => family().thinking ?? family().followsThinking
+          const note = () => layerNote(family())
           return (
-            <FamilyPopover
-              class="group/family flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[11.5px] transition-colors hover:bg-accent/50 data-open:bg-accent/50"
-              family={family()}
-              title={`${model() ?? 'No model'}${thinking() ? ` · thinking ${thinking()}` : ''}${family().name === DEFAULT_FAMILY && family().follows ? " (Pi's default)" : ''} · click to change`}
-              view={props.view}
-            >
-              <FamilyDot color={family().color} />
-              <span class="shrink-0 font-medium" style={{ color: familyColor(family().color) }}>
-                {familyTitle(family().name)}
-              </span>
-              <span class="min-w-0 truncate text-muted-foreground">
-                {model() ? modelIdOf(model()!) : 'no model'}
-                <Show when={thinking()}>
-                  <span class="text-muted-foreground/70"> · {thinking()}</span>
-                </Show>
-              </span>
-              <span class="ml-auto shrink-0 pl-2 text-[10.5px] text-muted-foreground/60 opacity-0 transition-opacity group-hover/family:opacity-100">
-                edit
-              </span>
-            </FamilyPopover>
+            <>
+              <FamilyPopover
+                class="group/family flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[11.5px] transition-colors hover:bg-accent/50 data-open:bg-accent/50"
+                family={family()}
+                title={`${model() ?? 'No model'}${thinking() ? ` · thinking ${thinking()}` : ''}${family().name === DEFAULT_FAMILY && family().follows ? " (Pi's default)" : ''} · click to change`}
+                view={props.view}
+              >
+                <FamilyDot color={family().color} />
+                <span class="shrink-0 font-medium" style={{ color: familyColor(family().color) }}>
+                  {familyTitle(family().name)}
+                </span>
+                <LayerMarks family={family()} />
+                <span class="min-w-0 truncate text-muted-foreground">
+                  {model() ? modelIdOf(model()!) : 'no model'}
+                  <Show when={thinking()}>
+                    <span class="text-muted-foreground/70"> · {thinking()}</span>
+                  </Show>
+                </span>
+                <span class="ml-auto shrink-0 pl-2 text-[10.5px] text-muted-foreground/60 opacity-0 transition-opacity group-hover/family:opacity-100">
+                  edit
+                </span>
+              </FamilyPopover>
+              <Show when={note()}>
+                {(text) => (
+                  <p
+                    class="truncate pr-3 pb-0.5 pl-6.5 font-mono text-[10.5px] text-muted-foreground/60"
+                    title={text()}
+                  >
+                    {text()}
+                  </p>
+                )}
+              </Show>
+            </>
           )
         }}
       </Show>
@@ -245,6 +277,7 @@ function FamilyGroup(props: {
           {(definition) => (
             <AgentRow
               definition={definition()}
+              discovery={props.discovery}
               family={props.family}
               onMove={(to) => props.onMoveAgent(definition(), to)}
               onOpen={() => props.onOpen(definition().name)}
@@ -287,6 +320,7 @@ function FamilyGroup(props: {
 
 function AgentRow(props: {
   definition: Definition
+  discovery?: Discovery
   family?: FamilyView
   view: FamiliesView
   onOpen: () => void
@@ -295,6 +329,8 @@ function AgentRow(props: {
   const definition = () => props.definition
   const thinking = () => definition().runs?.thinking ?? definition().thinking
   const familyThinking = () => props.family?.thinking ?? props.family?.followsThinking
+  const overlay = () =>
+    props.discovery ? overlayScope(definition().overlays, props.discovery) : undefined
   return (
     <Row
       description={definition().description}
@@ -320,8 +356,25 @@ function AgentRow(props: {
       onOpen={props.onOpen}
       tags={
         <>
-          <Show when={definition().source !== 'builtin'}>
-            <Tag>{definition().source}</Tag>
+          <span title={AGENT_SCOPE[definition().source].title}>
+            <Tag
+              class={
+                definition().source === 'builtin'
+                  ? 'border-dashed text-muted-foreground/60'
+                  : undefined
+              }
+            >
+              {AGENT_SCOPE[definition().source].label}
+            </Tag>
+          </span>
+          <Show when={overlay()}>
+            {(scope) => (
+              <span
+                title={`A ${scope()} override file changes it:\n${definition().overlays?.join('\n')}`}
+              >
+                <Tag>{scope()} override</Tag>
+              </span>
+            )}
           </Show>
           <Show when={definition().isolate === 'worktree'}>
             <Tag>worktree</Tag>
@@ -439,5 +492,223 @@ function MoveMenu(props: {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+const SCOPES = [
+  { id: 'builtin', label: 'Built-in', where: 'ships with Ultimate' },
+  { id: 'user', label: 'User', where: 'your settings · recent' },
+  { id: 'project', label: 'Project', where: 'team settings · this project' },
+] as const
+type ScopeId = (typeof SCOPES)[number]['id']
+
+const LAYER_RANK: Record<FamilyLayer, number> = {
+  builtin: 0,
+  user: 1,
+  recent: 2,
+  team: 3,
+  project: 4,
+}
+const LAYER_LABEL: Record<FamilyLayer, string> = {
+  builtin: 'built-in',
+  user: 'user',
+  recent: 'recent',
+  team: 'team',
+  project: 'project',
+}
+const AGENT_SCOPE = {
+  builtin: {
+    label: 'built-in',
+    title: "Built-in: the Ultimate clone's agents/",
+  },
+  user: { label: 'user', title: 'User: ~/.ultimate/agents/, in every project' },
+  project: {
+    label: 'project',
+    title: "Project: this project's .ultimate/agents/",
+  },
+} as const
+
+function scopeOf(family: FamilyView): ScopeId {
+  const top = Object.values(family.sources).reduce<FamilyLayer>(
+    (best, source) => (LAYER_RANK[source.from] > LAYER_RANK[best] ? source.from : best),
+    'builtin',
+  )
+  return top === 'project' || top === 'team' ? 'project' : top === 'builtin' ? 'builtin' : 'user'
+}
+
+function shownValue(field: string, value: string) {
+  return field === 'model' ? modelIdOf(value) : `${field} ${value}`
+}
+
+function layerNote(family: FamilyView) {
+  const fields = Object.entries(family.sources)
+  const set = fields.filter(([, source]) => source.from !== 'builtin')
+  const parts: string[] = []
+  if (new Set(set.map(([, source]) => source.from)).size > 1)
+    parts.push(set.map(([field, source]) => `${field} from ${LAYER_LABEL[source.from]}`).join(', '))
+  const overridden = Map.groupBy(
+    fields.filter(([, source]) => source.overrides),
+    ([, source]) => source.overrides!.from,
+  )
+  for (const [layer, entries] of overridden)
+    parts.push(
+      `overrides ${LAYER_LABEL[layer]} (${entries.map(([field, source]) => shownValue(field, source.overrides!.value)).join(', ')})`,
+    )
+  return parts.join(' · ') || undefined
+}
+
+function LayerMarks(props: { family: FamilyView }) {
+  const from = (layer: FamilyLayer) =>
+    Object.values(props.family.sources).some((source) => source.from === layer)
+  return (
+    <>
+      <Show when={from('recent')}>
+        <span
+          class="shrink-0 rounded-sm border border-border/80 px-0.5 text-[9.5px] leading-3.5 text-muted-foreground"
+          title="R: from recent, the first families you saved. Every project without its own save starts from them."
+        >
+          R
+        </span>
+      </Show>
+      <Show when={from('team')}>
+        <span
+          class="shrink-0 rounded-sm border border-border/80 px-0.5 text-[9.5px] leading-3.5 text-muted-foreground"
+          title="T: from team, modelFamilies in the project's committed .ultimate/settings.json."
+        >
+          T
+        </span>
+      </Show>
+    </>
+  )
+}
+
+function ScopeSection(props: {
+  scope: (typeof SCOPES)[number]
+  count: number
+  children: JSX.Element
+}) {
+  return (
+    <Collapsible class="pt-2 first-of-type:pt-0" defaultOpen>
+      <CollapsibleTrigger
+        aria-label={`${props.scope.label} families`}
+        class="group/scope flex w-full items-center gap-1 px-3 py-1 section-label outline-none hover:text-foreground focus-visible:text-foreground"
+      >
+        <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/scope:rotate-90" />
+        <span class="text-foreground/80">{props.scope.label}</span>
+        <span class="text-muted-foreground/60">· {props.count}</span>
+        <span class="ml-auto truncate pl-2 text-[10.5px] text-muted-foreground/50">
+          {props.scope.where}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent class="pb-1">
+        <Show
+          when={props.count}
+          fallback={
+            <p class="py-1 pl-7 font-mono text-[10.5px] text-muted-foreground/50">
+              no families set here
+            </p>
+          }
+        >
+          {props.children}
+        </Show>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function LayersHelp() {
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label="How families and agents are layered"
+        class="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-open:bg-accent data-open:text-foreground"
+        title="Where families and agents come from"
+      >
+        <CircleHelp class="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        aria-label="Where families and agents come from"
+        class="grid w-88 gap-3 p-3 text-[12px] leading-snug"
+      >
+        <HelpPart title="Families merge field by field">
+          <p class="text-muted-foreground">
+            Model, thinking and color each come from the highest layer that sets them:
+          </p>
+          <ol class="grid gap-0.5 pt-1">
+            <HelpLayer name="built-in">ships with Ultimate</HelpLayer>
+            <HelpLayer name="user">
+              <code>modelFamilies</code> in <code>~/.ultimate/settings.json</code>
+            </HelpLayer>
+            <HelpLayer mark="R" name="recent">
+              your first panel save; the start for projects without their own
+            </HelpLayer>
+            <HelpLayer mark="T" name="team">
+              <code>modelFamilies</code> in the project's <code>.ultimate/settings.json</code>
+            </HelpLayer>
+            <HelpLayer name="project">
+              this project's panel saves, in <code>~/.ultimate/model-families.json</code>
+            </HelpLayer>
+          </ol>
+          <p class="pt-1 text-muted-foreground">
+            Once this project has its own save, team sits under it.
+          </p>
+        </HelpPart>
+        <HelpPart title="Adding and removing">
+          <ul class="grid list-disc gap-0.5 pl-4 text-muted-foreground marker:text-muted-foreground/50">
+            <li>
+              A panel save (edit, + Family, moving a feature) writes this project's entry. The first
+              save ever also seeds recent.
+            </li>
+            <li>User and team families: edit those files. To remove one, delete it there.</li>
+          </ul>
+        </HelpPart>
+        <HelpPart title="Agent definitions">
+          <ul class="grid list-disc gap-0.5 pl-4 text-muted-foreground marker:text-muted-foreground/50">
+            <li>
+              Three scopes: built-in (the Ultimate clone's <code>agents/</code>
+              ), user (<code>~/.ultimate/agents/</code>), project (<code>.ultimate/agents/</code>).
+            </li>
+            <li>A later scope wins by name: an override.</li>
+            <li>
+              The move menu writes an override file with <code>family: X</code>.
+            </li>
+          </ul>
+        </HelpPart>
+        <HelpPart title="Mixing scopes">
+          <ul class="grid list-disc gap-0.5 pl-4 text-muted-foreground marker:text-muted-foreground/50">
+            <li>
+              A user agent on a family only this project defines fails in other projects: "Unknown
+              family".
+            </li>
+            <li>A project agent on a user family works everywhere it runs.</li>
+            <li>No login for the family's model: the agent refuses to start ("No login for …").</li>
+          </ul>
+        </HelpPart>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function HelpPart(props: { title: string; children: JSX.Element }) {
+  return (
+    <section class="grid gap-1 [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-foreground/85">
+      <h3 class="section-label text-foreground/85">{props.title}</h3>
+      {props.children}
+    </section>
+  )
+}
+
+function HelpLayer(props: { name: string; mark?: string; children: JSX.Element }) {
+  return (
+    <li class="grid grid-cols-[4.5rem_1fr] gap-2">
+      <span class="font-mono text-[11px] text-foreground/85">
+        {props.name}
+        <Show when={props.mark}>
+          <span class="text-muted-foreground/70"> {props.mark}</span>
+        </Show>
+      </span>
+      <span class="text-muted-foreground">{props.children}</span>
+    </li>
   )
 }
