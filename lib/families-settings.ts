@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path'
 import type { JsonObject } from '@earendil-works/pi-durable'
-import { mergeFamilies, parseFamilies } from './families.shared.ts'
-import type { Families } from './families.shared.ts'
+import { BUILTIN_FAMILIES, mergeFamilies, parseFamilies } from './families.shared.ts'
+import type { Families, FamilySpec } from './families.shared.ts'
 import { readJson, updateJson } from './json-file.ts'
 import { decisionRoot, projectSettings } from './project-setup.ts'
 import { readSettings, userSettingsPath } from './settings.ts'
@@ -96,4 +96,48 @@ export async function writeFamilies(userHome: string, projectRoot: string, value
       [projectKey(projectRoot)]: value,
     }
   })
+}
+
+type FamilyLayer = 'builtin' | 'user' | 'recent' | 'team' | 'project'
+
+export function familySources(layers: FamilyLayers, name: string) {
+  const { user, base, from, project } = layers
+  const own: FamilyLayer = from === 'project' ? 'project' : 'recent'
+  const merged: [FamilyLayer, Layer][] =
+    from === 'project'
+      ? [
+          ['user', user],
+          ['team', project],
+          [own, base],
+        ]
+      : [
+          ['user', user],
+          [own, base],
+          ['team', project],
+        ]
+  const ordered: [FamilyLayer, FamilySpec | undefined][] = [
+    ['builtin', Object.hasOwn(BUILTIN_FAMILIES, name) ? BUILTIN_FAMILIES[name] : undefined],
+    ...merged.map(([layer, value]): [FamilyLayer, FamilySpec | undefined] => [
+      layer,
+      value.families[name],
+    ]),
+  ]
+  const sources: Record<
+    string,
+    { from: FamilyLayer; overrides?: { from: FamilyLayer; value: string } }
+  > = {}
+  const values: Record<string, string> = {}
+  for (const [layer, spec] of ordered)
+    for (const [field, value] of Object.entries(spec ?? {})) {
+      if (value === undefined) continue
+      const under = sources[field]
+      sources[field] = {
+        from: layer,
+        ...(under && values[field] !== value
+          ? { overrides: { from: under.from, value: values[field] } }
+          : {}),
+      }
+      values[field] = value
+    }
+  return sources
 }
