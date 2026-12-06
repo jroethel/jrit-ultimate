@@ -483,6 +483,26 @@ export type PromptInput = {
   images: { data: string; mimeType: string }[]
 }
 
+/** A person's send from a conversation's main composer, as `ComposerSend`'s `sent` hears it. */
+export type ComposerSent = PromptInput & {
+  conversation: ConversationId
+  /** The submission once the server took it; undefined when it never got there (cancelled, or refused: the composer says why). */
+  submission: Promise<number | undefined>
+  /** While the send is held: drops it, so nothing reaches the server, and returns true; false once it went. */
+  cancel: () => boolean
+  /** Puts its text and images back into the conversation's composer, before what the composer holds now. */
+  restore: () => void
+}
+/**
+ * What a conversation's main composer does with a person's send (`retract` provides it): it holds each send `delayMs`
+ * before it reaches the server, with the composer already cleared (a page that leaves meanwhile sends it at once), and
+ * hands every send to `sent`. While nothing provides it, sends go at once and nobody hears of them.
+ */
+export const ComposerSend = definePoint<
+  null,
+  { delayMs: number; sent: (send: ComposerSent) => void } | undefined
+>('ultimate.composerSend')
+
 /** A `PromptBox`'s inputs; its draft survives reloads under `draft`. */
 export interface PromptBoxProps {
   /** Where the draft is kept: a conversation id, or a key of its own; undefined keeps it only in memory. */
