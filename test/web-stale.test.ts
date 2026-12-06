@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -36,7 +36,7 @@ test('a page load after a source change gets the last bundle this process built 
   const ultimateRoot = fileURLToPath(new URL('..', import.meta.url)).slice(0, -1)
   const releases: (() => void)[] = []
   build.mockImplementation(async (_command, args = []) => {
-    const request = JSON.parse(args[1]) as WebBuildRequest
+    const request = JSON.parse(await readFile(args[1], 'utf8')) as WebBuildRequest
     const number = releases.length + 1
     await new Promise<void>((resolve) => releases.push(resolve))
     await mkdir(request.outDir, { recursive: true })

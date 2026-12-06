@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
@@ -7,18 +7,34 @@ import { createWeb } from '../server/web.ts'
 import { temp } from './helpers.ts'
 
 const builds = vi.hoisted(() => [] as ((request: WebBuildRequest) => Promise<string>)[])
+const calls = vi.hoisted(() => [] as (readonly string[])[])
 vi.mock('../lib/exec.ts', async (original) => {
   const { exec } = await original<typeof import('../lib/exec.ts')>()
   return {
     exec: async (...call: Parameters<typeof exec>) => {
       const [, args] = call
       if (!args?.[0]?.endsWith('web-build.ts')) return exec(...call)
-      return { stdout: await builds.shift()!(JSON.parse(args[1]) as WebBuildRequest), stderr: '' }
+      calls.push(args)
+      const request = JSON.parse(await readFile(args[1], 'utf8')) as WebBuildRequest
+      return { stdout: await builds.shift()!(request), stderr: '' }
     },
   }
 })
 
 const ultimateRoot = fileURLToPath(new URL('..', import.meta.url)).slice(0, -1)
+
+const options = (root: string, state: string, notice: (message: string) => void) => ({
+  ultimateRoot,
+  projectRoot: join(root, 'project'),
+  userHome: join(root, 'home'),
+  home: join(root, state),
+  watch: () => () => {},
+  before: async () => {},
+  held: () => false,
+  pages: () => 0,
+  changed: () => {},
+  notice,
+})
 
 async function get(web: Awaited<ReturnType<typeof createWeb>>) {
   const response = { status: 0, body: '' }
@@ -36,18 +52,7 @@ it('a request after a failed first build builds again instead of failing until a
   const root = await temp('ultimate-web-cold-build-')
   await mkdir(join(root, 'project'))
   const notices: string[] = []
-  const web = await createWeb({
-    ultimateRoot,
-    projectRoot: join(root, 'project'),
-    userHome: join(root, 'home'),
-    home: join(root, 'state'),
-    watch: () => () => {},
-    before: async () => {},
-    held: () => false,
-    pages: () => 0,
-    changed: () => {},
-    notice: (message) => notices.push(message),
-  })
+  const web = await createWeb(options(root, 'state', (message) => notices.push(message)))
   builds.push(
     async () => {
       throw new Error('The process helper exited')
@@ -68,5 +73,26 @@ it('a request after a failed first build builds again instead of failing until a
   expect(together.status).toBe(200)
   expect(retried.body).toContain(`<meta name="ultimate-web" content="${web.info().id}">`)
   expect(builds).toEqual([])
+  await web.close()
+})
+
+it('passes a long build request in a file, since endpoint security kills node launched with a long argument', async () => {
+  const root = await temp('ultimate-web-long-request-')
+  await mkdir(join(root, 'project'))
+  const web = await createWeb(
+    options(root, 'state-'.padEnd(240, 'x'), (message) => expect(message).toBe('')),
+  )
+  builds.push(async (request) => {
+    expect(JSON.stringify(request).length).toBeGreaterThan(1000)
+    await mkdir(request.outDir, { recursive: true })
+    await writeFile(join(request.outDir, 'index.html'), '<html><head></head></html>')
+    await writeFile(request.resultFile, JSON.stringify({ inputs: [] }))
+    return ''
+  })
+  calls.length = 0
+
+  expect((await get(web)).status).toBe(200)
+  expect(calls).toHaveLength(1)
+  expect(calls[0].join(' ').length).toBeLessThan(1000)
   await web.close()
 })
