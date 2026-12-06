@@ -103,6 +103,21 @@ export const RewindAction = actionRef<
   { conversation: ConversationId; at: EntryId; summarize?: boolean },
   { entry: EntryId }
 >('lineage', 'rewind')
+/**
+ * `{ conversation, submission }` → take back the user's input `submission` as if it was never sent: a queued one is
+ * withdrawn (`withdrawn: true`); a placed one stops the run it is in and sets aside the input and everything after it
+ * from the model's context, keeping other inputs of the same run, which the agent then answers. `entry` is the
+ * `lineage.rewound` entry recording it, `text` the retracted input's text for the composer. User-only. Refuses roots.
+ */
+export const RetractAction = actionRef<
+  { conversation: ConversationId; submission: number },
+  { withdrawn: true; text: string } | { withdrawn?: never; entry: EntryId; text: string }
+>('lineage', 'retract')
+/** `{ conversation, entry }` → what retracting the input placed as `entry` would set aside, or why it cannot. */
+export const RetractPreviewAction = actionRef<
+  { conversation: ConversationId; entry: EntryId },
+  RewindPreview & { submission?: number }
+>('lineage', 'retractPreview')
 /** `conversation` went back to entry `at`; `entry` is its note, `dependents` the conversations that built on the path. */
 export const Rewound = defineEvent<{
   conversation: ConversationId

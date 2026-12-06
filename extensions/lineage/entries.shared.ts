@@ -19,6 +19,8 @@ export const RewoundEntry = defineEntry<{
   dependents: RewindDependent[]
   summary?: string
   summaryMissing?: true
+  retracted?: EntryId
+  kept?: EntryId[]
 }>('lineage.rewound')
 
 export const RewoundDependentEntry = defineEntry<{
