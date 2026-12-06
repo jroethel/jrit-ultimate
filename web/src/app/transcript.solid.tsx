@@ -26,6 +26,7 @@ import {
   openIn,
   placeMarks,
   runOf,
+  retractedIds,
   setAsideIds,
 } from './compact.ts'
 import type { AsideGroup, BetweenGroup, CompactPart, WorkRun } from './compact.ts'
@@ -161,7 +162,8 @@ function TranscriptView(props: {
       : visible().map((entry) => ({ entry }))
   })
   const aside = createMemo(() => setAsideIds(history.entries()))
-  const grouped = createMemo(() => groupAside(rows(), aside()))
+  const retracted = createMemo(() => retractedIds(history.entries()))
+  const grouped = createMemo(() => groupAside(rows(), aside(), retracted()))
   const threaded = createMemo((): Shown[] => {
     const thread = compact()?.thread
     return thread
