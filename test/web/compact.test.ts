@@ -9,6 +9,7 @@ import {
   openIn,
   partsOf,
   placeMarks,
+  retractedIds,
   runOf,
   setAsideIds,
 } from '../../web/src/app/compact.ts'
@@ -198,6 +199,25 @@ describe('set-aside rows', () => {
           : String((row as CompactPart).entry.id),
       ),
     ).toEqual(['1', 'aside 3 ×2', '5', '6'])
+  })
+  it('folds a retracted message as retracted and keeps the inputs it kept in view', () => {
+    nextId = 1
+    // 1 | retracted 2, steer 3 kept, 4 answer | retract note (5) | 6
+    const entries = [user('a'), user('oops'), user('steer'), user('answer')]
+    entries.push(entry('lineage.rewound', undefined, { setAside: 1, retracted: 2, kept: [3] }))
+    entries.push(user('next'))
+    const grouped = groupAside(
+      entries.map((value) => ({ entry: value })),
+      setAsideIds(entries),
+      retractedIds(entries),
+    )
+    expect(
+      grouped.map((row) =>
+        'aside' in row
+          ? `aside ${row.aside.map((inner) => partsOf(inner)[0].entry.id).join(',')} retracted ${row.retracted}`
+          : String((row as CompactPart).entry.id),
+      ),
+    ).toEqual(['1', 'aside 2 retracted 1', '3', 'aside 4 retracted 0', '5', '6'])
   })
 })
 
