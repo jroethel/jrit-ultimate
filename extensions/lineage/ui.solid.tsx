@@ -32,6 +32,15 @@ export type { MemoryItem } from './refs.ts'
  * the fork point, `fresh` a fork that starts from the memory brief; the source button carries `label` and `title`.
  */
 export { ForkLine } from './fork-line.solid.tsx'
+/**
+ * Parts of the Go back dialog for another preview of a set-aside path: `RewindFiles` lists the files changed since,
+ * `RewindDependents` the conversations built on the path, `RewindSection` titles one part.
+ */
+export {
+  Dependents as RewindDependents,
+  Files as RewindFiles,
+  Section as RewindSection,
+} from './rewind.solid.tsx'
 /** What the Memory surface shows above the memories (`dream` provides its Dream button). */
 export { MemoryHeader } from './points.web.ts'
 

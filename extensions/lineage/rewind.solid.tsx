@@ -32,7 +32,7 @@ import type { RewindDependent, RewindFile } from './refs.ts'
 
 const via = { subagent: 'subagent', branch: 'branch', message: 'messaged' } as const
 
-function Files(props: { files: readonly RewindFile[] }) {
+export function Files(props: { files: readonly RewindFile[] }) {
   return (
     <ul class="flex flex-col gap-0.5 font-mono text-[11.5px]">
       <For each={props.files}>
@@ -63,7 +63,7 @@ function Files(props: { files: readonly RewindFile[] }) {
   )
 }
 
-function Dependents(props: { dependents: readonly RewindDependent[] }) {
+export function Dependents(props: { dependents: readonly RewindDependent[] }) {
   return (
     <ul class="flex flex-col gap-0.5 font-mono text-[11.5px]">
       <For each={props.dependents}>
@@ -79,7 +79,7 @@ function Dependents(props: { dependents: readonly RewindDependent[] }) {
   )
 }
 
-function Section(props: { title: string; children: JSX.Element }) {
+export function Section(props: { title: string; children: JSX.Element }) {
   return (
     <div class="mt-4">
       <p class="mb-1.5 section-label">{props.title}</p>
