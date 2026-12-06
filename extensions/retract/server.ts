@@ -12,12 +12,14 @@ export default function retract() {
   return defineExtension({ name: 'retract' })
 }
 
-const limits: Record<keyof RetractSettings, { fallback: number; max: number }> = {
+type Duration = Exclude<keyof RetractSettings, 'confirm'>
+const limits: Record<Duration, { fallback: number; max: number }> = {
   sendDelayMs: { fallback: 0, max: 10_000 },
   windowMs: { fallback: 5_000, max: 60_000 },
 }
-const fields = Object.keys(limits) as (keyof RetractSettings)[]
-const valid = (field: keyof RetractSettings, value: unknown): value is number =>
+const durations = Object.keys(limits) as Duration[]
+const fields: (keyof RetractSettings)[] = [...durations, 'confirm']
+const valid = (field: Duration, value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= limits[field].max
 
 function stored(settings: JsonObject): JsonObject {
@@ -27,13 +29,15 @@ function stored(settings: JsonObject): JsonObject {
   return value
 }
 
-const usable = (value: JsonObject): RetractSettings =>
-  Object.fromEntries(
-    fields.map((field) => [
+const usable = (value: JsonObject): RetractSettings => ({
+  ...(Object.fromEntries(
+    durations.map((field) => [
       field,
       valid(field, value[field]) ? value[field] : limits[field].fallback,
     ]),
-  ) as RetractSettings
+  ) as Record<Duration, number>),
+  confirm: value.confirm !== false,
+})
 
 export const actions: Record<string, ExtensionAction> = {
   get: implementAction(GetAction, async (_args, { host }) =>
@@ -44,9 +48,11 @@ export const actions: Record<string, ExtensionAction> = {
     const given = Object.keys(input ?? {})
     if (!input || !given.length || given.some((field) => !fields.includes(field as never)))
       throw new Error(`set takes one or both of ${fields.join(', ')}`)
-    for (const field of fields)
+    for (const field of durations)
       if (field in input && !valid(field, input[field]))
         throw new Error(`${field} must be whole milliseconds from 0 to ${limits[field].max}`)
+    if ('confirm' in input && typeof input.confirm !== 'boolean')
+      throw new Error('confirm must be true or false')
     let next: JsonObject = {}
     await updateSettings(userSettingsPath(host.userHome), (settings) => {
       next = { ...stored(settings), ...(input as JsonObject) }

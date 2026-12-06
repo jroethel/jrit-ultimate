@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { matchesShortcut } from '@ui-sdk/core'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
+import { Switch } from '@/components/ui/switch.solid.tsx'
 import { Kbd, KbdGroup } from '@/components/ui/kbd.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import {
@@ -247,6 +248,20 @@ export function RetractPanel() {
               options={[0, ...WINDOWS]}
               value={data().windowMs}
             />
+            <label class="flex items-center justify-between gap-3 text-[12.5px]">
+              <span>
+                Confirm a later retract
+                <span class="block font-mono text-[11px] text-muted-foreground">
+                  {data().confirm
+                    ? 'retracting from a message shows a preview first'
+                    : 'retracting from a message happens at once'}
+                </span>
+              </span>
+              <Switch
+                aria-label="Confirm a later retract"
+                bind={[() => data().confirm, (confirm) => void save({ confirm })]}
+              />
+            </label>
             <ShortcutRow />
           </div>
           <Show when={error()}>
