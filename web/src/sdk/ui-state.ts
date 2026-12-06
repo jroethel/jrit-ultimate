@@ -37,7 +37,7 @@ const revision = (values: UiValues) => {
 const movesTheUsersView = (key: string) => key.startsWith('shell.')
 const viewersOwn = new Set<string>()
 const isViewersOwn = (key: string) => movesTheUsersView(key) || viewersOwn.has(key)
-const KEEPALIVE_BYTES = 60 * 1024
+export const KEEPALIVE_BYTES = 60 * 1024
 
 export function tabWrites(tab: { driven: boolean; detached: boolean; webdriver: boolean }) {
   const automatedWithoutDrivenFlag = tab.webdriver && !tab.driven

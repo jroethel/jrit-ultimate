@@ -1,10 +1,9 @@
 import { deadline } from '../../../lib/timers.shared.ts'
-
-const KEEPALIVE_BYTES = 60 * 1024
+import { KEEPALIVE_BYTES } from '../sdk/ui-state.ts'
 
 export function holdSend<T>(
   delayMs: number,
-  bytes: number,
+  body: string,
   post: (keepalive: boolean) => Promise<T>,
 ) {
   let settle!: (keepalive: boolean | undefined) => void
@@ -20,7 +19,7 @@ export function holdSend<T>(
     settle(keepalive)
     return true
   }
-  const leave = () => release(bytes <= KEEPALIVE_BYTES)
+  const leave = () => release(new TextEncoder().encode(body).length <= KEEPALIVE_BYTES)
   const stop = deadline(delayMs, () => release(false))
   window.addEventListener('pagehide', leave)
   return {

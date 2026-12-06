@@ -47,7 +47,7 @@ export const actions: Record<string, ExtensionAction> = {
     const input = args && typeof args === 'object' && !Array.isArray(args) ? args : undefined
     const given = Object.keys(input ?? {})
     if (!input || !given.length || given.some((field) => !fields.includes(field as never)))
-      throw new Error(`set takes one or both of ${fields.join(', ')}`)
+      throw new Error(`set takes one or more of ${fields.join(', ')}`)
     for (const field of durations)
       if (field in input && !valid(field, input[field]))
         throw new Error(`${field} must be whole milliseconds from 0 to ${limits[field].max}`)

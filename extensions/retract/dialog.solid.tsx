@@ -14,6 +14,7 @@ import {
   errorMessage,
   fillComposer,
   focusComposer,
+  notify,
   ROOT,
   useAction,
   useConversationId,
@@ -175,15 +176,20 @@ export function RetractMessageAction(props: { entry: EntryRecord }) {
   const shown = useConversationId()
   const conversation = useConversationSummary(shown)
   const [open, setOpen] = createSignal(false)
-  const [failed, setFailed] = createSignal<string>()
+  const [retracting, setRetracting] = createSignal(false)
   const settings = useAction(GetAction, null, { conversation: ROOT })
   const press = (source: string) => {
-    if (settings.data()?.confirm === false) {
-      setFailed(undefined)
-      retractAtOnce(props.entry, source).catch((failure: unknown) =>
-        setFailed(errorMessage(failure)),
+    if (settings.data()?.confirm !== false) {
+      setOpen(true)
+      return
+    }
+    if (retracting()) return
+    setRetracting(true)
+    retractAtOnce(props.entry, source)
+      .catch((failure: unknown) =>
+        notify({ level: 'error', message: `Not retracted: ${errorMessage(failure)}` }),
       )
-    } else setOpen(true)
+      .finally(() => setRetracting(false))
   }
   return (
     <Show
@@ -201,7 +207,8 @@ export function RetractMessageAction(props: { entry: EntryRecord }) {
         data-retract-message={props.entry.id}
         onClick={(_, details) => press(details.source)}
         size={null}
-        title={failed() ?? 'Retract: take this message back'}
+        disabled={retracting()}
+        title="Retract: take this message back"
         variant={null}
       >
         <Undo2 class="size-3" />

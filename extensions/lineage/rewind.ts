@@ -4,6 +4,7 @@ import type {
   ConversationId,
   Cursor,
   EntryId,
+  EntryRecord,
   SubmissionId,
   SubmissionRecord,
   Tx,
@@ -48,7 +49,7 @@ import type { RewindDependent, RewindFile } from './refs.ts'
 import { RewoundEntry, RewoundDependentEntry } from './entries.shared.ts'
 
 type View = {
-  entries: readonly { id: EntryId; kind: string }[]
+  entries: readonly EntryRecord[]
   contributions: readonly (readonly Message[])[]
 }
 type Facts = {
@@ -105,23 +106,36 @@ async function refusal(
 
 const json = (messages: readonly Message[] | undefined) => JSON.stringify(messages ?? [])
 
+function retractedAside(entries: View['entries']) {
+  const aside = new Set<EntryId>()
+  for (const entry of entries) {
+    if (!RewoundEntry.is(entry) || entry.data.retracted === undefined) continue
+    const { at, kept = [] } = entry.data
+    for (const other of entries)
+      if (other.id > at && other.id < entry.id && !kept.includes(other.id)) aside.add(other.id)
+  }
+  return aside
+}
+
 export function rewindPlan(
   current: View,
   past: View,
   at: EntryId,
-  keep: ReadonlySet<EntryId> = new Set(),
+  retract?: { keep: ReadonlySet<EntryId> },
 ) {
   const before = new Map(past.entries.map((entry, index) => [entry.id, past.contributions[index]]))
+  const neverSent = retract ? undefined : retractedAside(current.entries)
   const edits: ContextEdit[] = []
   let steps = 0
   current.entries.forEach((entry, index) => {
     const now = current.contributions[index]
     if (entry.id > at) {
-      if (!now.length || keep.has(entry.id)) return
+      if (!now.length || retract?.keep.has(entry.id)) return
       edits.push({ target: entry.id, action: 'omit' })
       if (now.some((message) => message.role !== 'system')) steps++
       return
     }
+    if (retract || neverSent?.has(entry.id)) return
     const then = before.get(entry.id)
     if (json(now) === json(then)) return
     edits.push(
@@ -332,7 +346,7 @@ async function contextViewsAndRevision(
   id: ConversationId,
   at: EntryId,
   ctx: Context,
-  keep: ReadonlySet<EntryId> = new Set(),
+  retract?: { keep: ReadonlySet<EntryId> },
 ) {
   const conversation = (await host.harness().conversation(id, ctx))!
   const current = await conversation.context(ctx)
@@ -344,12 +358,12 @@ async function contextViewsAndRevision(
       ? { entries: [], contributions: [] }
       : await conversation.context(ctx, { at: visibleAtOrBefore })
   const setAside = current.entries.flatMap((entry, index) =>
-    entry.id > at && !keep.has(entry.id)
+    entry.id > at && !retract?.keep.has(entry.id)
       ? current.contributions[index].filter((message) => message.role !== 'system')
       : [],
   )
   const revision = current.entries.at(-1)?.id ?? null
-  return { current, past, plan: rewindPlan(current, past, at, keep), setAside, revision }
+  return { current, past, plan: rewindPlan(current, past, at, retract), setAside, revision }
 }
 
 async function refuseMovedContextBeforeWrites(
@@ -369,6 +383,8 @@ async function refuseMovedContextBeforeWrites(
     : undefined
 }
 
+const busyWithLater = (id: ConversationId) =>
+  `#${id} is busy with a later message: stop it or wait until it is idle, then retract.`
 const nothing = 'Nothing after this point is in the context to set aside.'
 const notInContext = (current: View, entry: EntryId) =>
   !current.contributions[current.entries.findIndex((candidate) => candidate.id === entry)]?.length
@@ -656,21 +672,19 @@ export function retractTask(host: ExtensionHost) {
         const harness = host.harness()
         const running = async () =>
           !!(await runtime.snapshot(LiveDoc, id, ctx))?.run?.inputs.includes(task.input.submission)
-        if (await running())
-          stopRun: for (;;) {
-            const ownTasksPreservingQueuedInputs = (await harness.inspect(ctx)).tasks.filter(
-              ({ record }) =>
-                record.conversationId === id &&
-                record.id !== runtime.taskId &&
-                !record.owner &&
-                !record.background,
-            )
-            if (ownTasksPreservingQueuedInputs.length === 0) break stopRun
-            for (const { record } of ownTasksPreservingQueuedInputs) {
-              await harness.abortTask(record.id, ctx)
-              await harness.waitForTask(record.id, ctx)
-            }
+        while (await running()) {
+          const ownTasksPreservingQueuedInputs = (await harness.inspect(ctx)).tasks.filter(
+            ({ record }) =>
+              record.conversationId === id &&
+              record.id !== runtime.taskId &&
+              !record.owner &&
+              !record.background,
+          )
+          for (const { record } of ownTasksPreservingQueuedInputs) {
+            await harness.abortTask(record.id, ctx)
+            await harness.waitForTask(record.id, ctx)
           }
+        }
         await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'note' } }), ctx)
       },
       note: async (task, runtime, ctx) => {
@@ -688,15 +702,15 @@ export function retractTask(host: ExtensionHost) {
             ctx,
           )
           const kept = siblings.filter((entry) => entry > retracted)
-          const keep = new Set(kept)
           const { current, plan, setAside, revision } = await contextViewsAndRevision(
             host,
             id,
             at,
             ctx,
-            keep,
+            { keep: new Set(kept) },
           )
           if (notInContext(current, retracted)) throw new Error(alreadyAside)
+          const remaining = siblings.filter((entry) => !notInContext(current, entry))
           let gathered = await runtime.memo<FactsAtContextRevision>('facts', ctx)
           if (!gathered) {
             const found = await checkoutAndTreeFactsAfterEntry(host, id, at, ctx)
@@ -715,13 +729,11 @@ export function retractTask(host: ExtensionHost) {
           await runtime.commit(async (tx) => {
             const refused =
               (await refusal(host, tx, id, at, retracted)) ??
-              ((await tx.doc(LiveDoc, id)).run
-                ? `#${id} is busy with a later message: stop it or wait until it is idle, then retract.`
-                : undefined) ??
+              ((await tx.doc(LiveDoc, id)).run ? busyWithLater(id) : undefined) ??
               (await refuseMovedContextBeforeWrites(tx, id, revision))
             if (refused) throw new Error(refused)
             const answerWhatRemains =
-              siblings.length > 0 || (await tx.doc(InboxDoc, id)).items.length > 0
+              remaining.length > 0 || (await tx.doc(InboxDoc, id)).items.length > 0
             if (answerWhatRemains) await conversation.admit(tx, { type: 'continue' })
             const entry = await tx.appendEntry(id, {
               kind: RewoundEntry.kind,
@@ -837,17 +849,18 @@ export const retractActions = {
     if (!submission || submission.type !== 'input')
       return { ...empty, refused: `Entry ${retracted} is not a user message of #${id}` }
     const checked = await host.harness().commit(async (tx) => {
-      const refused =
-        (await refusal(host, tx, id, at, retracted)) ??
-        (await (async () => {
-          const found = await placedInputOrRefusal(tx, id, submission.id)
-          return 'refused' in found ? found.refused : undefined
-        })())
-      return refused
+      const refused = await refusal(host, tx, id, at, retracted)
+      if (refused) return refused
+      const found = await placedInputOrRefusal(tx, id, submission.id)
+      if ('refused' in found) return found.refused
+      const { run } = await tx.doc(LiveDoc, id)
+      return run && !run.inputs.includes(submission.id) ? busyWithLater(id) : undefined
     }, context)
     if (checked) return { ...empty, refused: checked, submission: submission.id }
     const kept = (await sameRunInputEntries(host, submission)).filter((entry) => entry > retracted)
-    const { current, plan } = await contextViewsAndRevision(host, id, at, context, new Set(kept))
+    const { current, plan } = await contextViewsAndRevision(host, id, at, context, {
+      keep: new Set(kept),
+    })
     if (notInContext(current, retracted))
       return { ...empty, refused: alreadyAside, submission: submission.id }
     if (!plan.edits.length) return { ...empty, refused: nothing, submission: submission.id }
@@ -875,12 +888,12 @@ export const retractActions = {
     if (refusedAnywhere) throw new Error(refusedAnywhere)
     if (status.status === 'queued') {
       const queued = (await harness.snapshot(InboxDoc, id, context))?.items.find(
-        (item) => item.id === submissionId,
-      )
+        (item) => item.id === submissionId && item.mode !== 'write',
+      ) as { content: unknown } | undefined
       if ((await handle.abort(context)) === 'aborted')
         return {
           withdrawn: true as const,
-          text: textOfInput(queued?.mode === 'write' ? '' : queued?.content),
+          text: textOfInput(queued?.content),
         }
     }
     const task = await harness.commit(async (tx) => {

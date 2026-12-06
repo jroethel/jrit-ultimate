@@ -43,7 +43,8 @@ export function track(send: ComposerSent, delayMs: number, windowMs: number) {
     endsAt: now + delayMs,
   })
   void send.submission.then((submission) => {
-    if (pending.get(conversation)?.send !== send) return
+    const latest = pending.get(conversation)
+    if (latest?.send !== send || latest.phase === 'retracting') return
     if (submission === undefined || windowMs === 0) return set(conversation, undefined)
     const startedAt = Date.now()
     const endsAt = startedAt + windowMs
@@ -77,10 +78,10 @@ export async function retract(conversation: ConversationId | undefined) {
     focusComposer()
     return
   }
-  const submission = current.submission ?? (await send.submission)
-  if (submission === undefined) return
-  set(conversation, { ...current, phase: 'retracting', submission })
+  set(conversation, { ...current, phase: 'retracting' })
   try {
+    const submission = current.submission ?? (await send.submission)
+    if (submission === undefined) return
     await api.action(RetractAction, { conversation, submission })
     send.restore()
     focusComposer()

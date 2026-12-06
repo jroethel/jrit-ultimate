@@ -31,7 +31,7 @@ import {
 } from '../sdk/hooks.ts'
 import type { ComposerTarget } from '../sdk/hooks.ts'
 import type { ComposerSent, PromptInput } from '../sdk/types.ts'
-import type { ModelsResponse } from '../../../shared/protocol.ts'
+import type { ModelsResponse, SubmitRequest } from '../../../shared/protocol.ts'
 import {
   Contributed,
   Contribution,
@@ -309,7 +309,12 @@ function ComposerEditor(props: { dock?: boolean }) {
     const hear = (rest: Pick<ComposerSent, 'submission' | 'cancel'>) =>
       send?.sent({ ...input, conversation: conversationId, restore, ...rest })
     if (send && send.delayMs > 0) {
-      const held = holdSend(send.delayMs, JSON.stringify(input).length, post)
+      const body = JSON.stringify({
+        text: input.text,
+        whenBusy: mode,
+        images: input.images,
+      } satisfies SubmitRequest)
+      const held = holdSend(send.delayMs, body, post)
       hear({
         cancel: held.cancel,
         submission: held.posted.then(

@@ -43,7 +43,8 @@ export default defineWebExtension({
       id: 'retract.last',
       title: 'Retract the message just sent',
       keys: 'ctrl+c',
-      when: (context) => retractable(context.conversationId),
+      when: (context) =>
+        window.getSelection()?.isCollapsed !== false && retractable(context.conversationId),
       run: (context) => retract(context.conversationId),
     },
   ],
