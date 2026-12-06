@@ -237,83 +237,92 @@ export function GoBackAction(props: { entry: EntryRecord }) {
 
 export const Rewound = renderEntry(RewoundEntry, (props) => {
   const data = () => props.entry.data
+  const quiet = () =>
+    data().retracted !== undefined &&
+    !data().files.length &&
+    !data().commits.length &&
+    !data().dependents.length
+  const title = () =>
+    data().retracted === undefined
+      ? `Went back to #${props.entry.conversationId}/${data().at}`
+      : `Retracted #${props.entry.conversationId}/${data().retracted}`
   return (
-    <Fold
-      card={props.entry.id}
-      label={`Toggle rewind note #${props.entry.id}`}
-      summary={
-        <>
-          <History class="size-3 shrink-0 text-brand" />
-          <span class="shrink-0">
-            Went back to #{props.entry.conversationId}/{data().at} · {data().files.length} file
-            {data().files.length === 1 ? '' : 's'} changed
-          </span>
-        </>
-      }
-    >
-      <Card data-lineage-rewound={data().at}>
-        <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
-          <History class="size-3.5 shrink-0 text-brand" />
-          <span class="shrink-0 text-foreground">
-            Went back to #{props.entry.conversationId}/{data().at}
-          </span>
-          <span class="ml-auto shrink-0">
-            {data().steps} step{data().steps === 1 ? '' : 's'} set aside
-          </span>
-        </header>
-        <div class="flex min-w-0 flex-col gap-3 px-3 py-2.5 text-[13px] leading-relaxed">
-          <Show when={data().summary}>
-            {(summary) => (
-              <div class="min-w-0" data-lineage-rewound-summary>
-                <Markdown text={summary()} />
+    <Show when={!quiet()}>
+      <Fold
+        card={props.entry.id}
+        label={`Toggle rewind note #${props.entry.id}`}
+        summary={
+          <>
+            <History class="size-3 shrink-0 text-brand" />
+            <span class="shrink-0">
+              {title()} · {data().files.length} file
+              {data().files.length === 1 ? '' : 's'} changed
+            </span>
+          </>
+        }
+      >
+        <Card data-lineage-rewound={data().at}>
+          <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+            <History class="size-3.5 shrink-0 text-brand" />
+            <span class="shrink-0 text-foreground">{title()}</span>
+            <span class="ml-auto shrink-0">
+              {data().steps} step{data().steps === 1 ? '' : 's'} set aside
+            </span>
+          </header>
+          <div class="flex min-w-0 flex-col gap-3 px-3 py-2.5 text-[13px] leading-relaxed">
+            <Show when={data().summary}>
+              {(summary) => (
+                <div class="min-w-0" data-lineage-rewound-summary>
+                  <Markdown text={summary()} />
+                </div>
+              )}
+            </Show>
+            <Show when={data().summaryMissing}>
+              <p class="text-[12px] text-muted-foreground">
+                The summary model gave no summary; the files are listed.
+              </p>
+            </Show>
+            <Show
+              when={data().files.length > 0}
+              fallback={
+                <p class="text-[12.5px] text-muted-foreground">
+                  The worktree has no changes since then.
+                </p>
+              }
+            >
+              <div>
+                <p class="mb-1 text-[12.5px] text-muted-foreground">
+                  Since then these files changed in the worktree. They&apos;re still there; decide
+                  whether to keep or undo them.
+                </p>
+                <Files files={data().files} />
               </div>
-            )}
-          </Show>
-          <Show when={data().summaryMissing}>
-            <p class="text-[12px] text-muted-foreground">
-              The summary model gave no summary; the files are listed.
-            </p>
-          </Show>
-          <Show
-            when={data().files.length > 0}
-            fallback={
-              <p class="text-[12.5px] text-muted-foreground">
-                The worktree has no changes since then.
-              </p>
-            }
-          >
-            <div>
-              <p class="mb-1 text-[12.5px] text-muted-foreground">
-                Since then these files changed in the worktree. They&apos;re still there; decide
-                whether to keep or undo them.
-              </p>
-              <Files files={data().files} />
-            </div>
-          </Show>
-          <Show when={data().commits.length > 0}>
-            <ul class="flex flex-col gap-0.5 font-mono text-[11.5px]">
-              <For each={data().commits}>
-                {(commit) => (
-                  <li class="flex min-w-0 items-center gap-2">
-                    <GitCommit class="size-3 shrink-0 text-muted-foreground" />
-                    <span class="shrink-0 text-muted-foreground">{commit.sha.slice(0, 7)}</span>
-                    <span class="min-w-0 truncate">{commit.subject}</span>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-          <Show when={data().dependents.length > 0}>
-            <div>
-              <p class="mb-1 text-[12.5px] text-muted-foreground">
-                Built on the set-aside path, still running on their own:
-              </p>
-              <Dependents dependents={data().dependents} />
-            </div>
-          </Show>
-        </div>
-      </Card>
-    </Fold>
+            </Show>
+            <Show when={data().commits.length > 0}>
+              <ul class="flex flex-col gap-0.5 font-mono text-[11.5px]">
+                <For each={data().commits}>
+                  {(commit) => (
+                    <li class="flex min-w-0 items-center gap-2">
+                      <GitCommit class="size-3 shrink-0 text-muted-foreground" />
+                      <span class="shrink-0 text-muted-foreground">{commit.sha.slice(0, 7)}</span>
+                      <span class="min-w-0 truncate">{commit.subject}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+            <Show when={data().dependents.length > 0}>
+              <div>
+                <p class="mb-1 text-[12.5px] text-muted-foreground">
+                  Built on the set-aside path, still running on their own:
+                </p>
+                <Dependents dependents={data().dependents} />
+              </div>
+            </Show>
+          </div>
+        </Card>
+      </Fold>
+    </Show>
   )
 })
 
