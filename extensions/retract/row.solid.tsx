@@ -37,7 +37,7 @@ function Countdown(props: { pending: Pending }) {
   return (
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-0 bottom-0 h-px overflow-hidden bg-border/60"
+      class="pointer-events-none absolute inset-x-0 bottom-0 h-px overflow-hidden bg-border/60 max-md:inset-x-3"
     >
       <span ref={bar} class="block h-full origin-left bg-brand/70" />
     </span>
@@ -58,7 +58,7 @@ export function RetractRow() {
     <Show when={pending()} keyed>
       {(shown) => (
         <output
-          class="relative flex h-5 min-w-0 items-center gap-2 text-muted-foreground pointer-coarse:h-9"
+          class="relative flex h-5 min-w-0 items-center gap-2 text-muted-foreground max-md:px-3 pointer-coarse:h-9"
           data-retract={shown.phase}
         >
           <span class="flex min-w-0 items-center gap-1.5">
