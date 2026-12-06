@@ -680,6 +680,7 @@ export function retractTask(host: ExtensionHost) {
               !record.owner &&
               !record.background,
           )
+          if (!ownTasksPreservingQueuedInputs.length) break
           for (const { record } of ownTasksPreservingQueuedInputs) {
             await harness.abortTask(record.id, ctx)
             await harness.waitForTask(record.id, ctx)
