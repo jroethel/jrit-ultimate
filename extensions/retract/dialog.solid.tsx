@@ -1,4 +1,4 @@
-import type { EntryRecord } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
 import { Undo2 } from '@lucide/solid'
 import { createSignal, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
@@ -22,7 +22,34 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { RetractAction, RetractPreviewAction } from '../lineage/refs.ts'
+import { GetAction } from './refs.ts'
 import { RewindDependents, RewindFiles, RewindSection, useRoots } from '../lineage/ui.solid.tsx'
+
+async function retractInto(
+  conversation: ConversationId,
+  submission: number,
+  source: string,
+  done: () => void,
+) {
+  const { text } = await api.action(RetractAction, { conversation, submission })
+  const typed = composerDraft(conversation).text
+  writingAs(source, () => {
+    fillComposer(conversation, [text, typed].filter((part) => part.trim()).join('\n\n'))
+    done()
+  })
+  focusComposer()
+}
+
+async function retractAtOnce(entry: EntryRecord, source: string) {
+  const preview = await api.action(RetractPreviewAction, {
+    conversation: entry.conversationId,
+    entry: entry.id,
+  })
+  if (preview.refused) throw new Error(preview.refused)
+  if (preview.submission === undefined)
+    throw new Error('This message has no submission to retract.')
+  await retractInto(entry.conversationId, preview.submission, source, () => {})
+}
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
@@ -36,22 +63,14 @@ function RetractDialog(props: { entry: EntryRecord; onClose: () => void }) {
   const refused = () => preview.data()?.refused
 
   async function go(source: string) {
-    const conversation = props.entry.conversationId
     const submission = preview.data()?.submission
-    const close = props.onClose
     if (submission === undefined) {
       setError('This message has no submission to retract.')
       return
     }
     setError(undefined)
     try {
-      const { text } = await api.action(RetractAction, { conversation, submission })
-      const typed = composerDraft(conversation).text
-      writingAs(source, () => {
-        fillComposer(conversation, [text, typed].filter((part) => part.trim()).join('\n\n'))
-        close()
-      })
-      focusComposer()
+      await retractInto(props.entry.conversationId, submission, source, props.onClose)
     } catch (failure) {
       setError(errorMessage(failure))
     }
@@ -156,6 +175,16 @@ export function RetractMessageAction(props: { entry: EntryRecord }) {
   const shown = useConversationId()
   const conversation = useConversationSummary(shown)
   const [open, setOpen] = createSignal(false)
+  const [failed, setFailed] = createSignal<string>()
+  const settings = useAction(GetAction, null, { conversation: ROOT })
+  const press = (source: string) => {
+    if (settings.data()?.confirm === false) {
+      setFailed(undefined)
+      retractAtOnce(props.entry, source).catch((failure: unknown) =>
+        setFailed(errorMessage(failure)),
+      )
+    } else setOpen(true)
+  }
   return (
     <Show
       when={
@@ -170,9 +199,9 @@ export function RetractMessageAction(props: { entry: EntryRecord }) {
         aria-label={`Retract message #${props.entry.id}`}
         class="rounded p-0.5 transition-colors hover:text-foreground [&_svg]:size-3"
         data-retract-message={props.entry.id}
-        onClick={() => setOpen(true)}
+        onClick={(_, details) => press(details.source)}
         size={null}
-        title="Retract: take this message back"
+        title={failed() ?? 'Retract: take this message back'}
         variant={null}
       >
         <Undo2 class="size-3" />
