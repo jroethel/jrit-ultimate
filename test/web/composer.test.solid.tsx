@@ -10,7 +10,7 @@ import { allowAgentNameCollisions, renderSolid } from './solid-dom-setup.ts'
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   server: undefined as ReturnType<typeof fakeSubscriptions> | undefined,
-  posts: [] as { path: string; body: unknown; source: string | null }[],
+  posts: [] as { path: string; body: unknown; source: string | null; keepalive?: boolean }[],
   failSubmit: false,
 }))
 vi.mock('../../web/src/sdk/client.ts', async () => {
@@ -29,6 +29,7 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
       path,
       body: init?.body ? JSON.parse(init.body as string) : undefined,
       source: new Headers(init?.headers).get('x-ultimate-source'),
+      ...(init?.keepalive ? { keepalive: true } : {}),
     })
     if (harness.failSubmit && path.endsWith('/submit'))
       return Response.json({ error: 'model offline' }, { status: 503 })
@@ -57,8 +58,14 @@ import { Composer } from '../../web/src/app/composer.solid.tsx'
 import { Dock, StatusLine } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { Button } from '../../web/src/components/ui/button.solid.tsx'
-import { ComposerRedirect, Dictation, provide, writingAs } from '../../web/src/sdk/solid.ts'
-import type { ComposerTarget, SolidInboxProps } from '../../web/src/sdk/solid.ts'
+import {
+  ComposerRedirect,
+  ComposerSend,
+  Dictation,
+  provide,
+  writingAs,
+} from '../../web/src/sdk/solid.ts'
+import type { ComposerSent, ComposerTarget, SolidInboxProps } from '../../web/src/sdk/solid.ts'
 
 const faux = { provider: 'faux', id: 'faux-1', available: true }
 const agent = createAgent()
@@ -587,5 +594,74 @@ it('a transcript that arrives after the box switched drafts lands in the draft i
   later!('late words')
   expect(getDraft('dictated-a').get().text).toBe('late words')
   expect(getDraft('dictated-b').get().text).toBe('')
+  await registry.setLoaders({})
+})
+
+async function withSendDelay(delayMs: number) {
+  const heard: ComposerSent[] = []
+  await registry.setLoaders({
+    '/extensions/hold/web.solid.tsx': async () => ({
+      default: {
+        provides: [
+          provide(ComposerSend, () => () => ({ delayMs, sent: (send) => heard.push(send) })),
+        ],
+      },
+    }),
+  })
+  return heard
+}
+
+async function personSends(id: number, text: string) {
+  await act([{ ref: `Prompt for conversation #${id}`, action: 'setValue', args: [text] }])
+  document
+    .querySelector('#composer-input')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await settle()
+  flush()
+}
+
+it('hands a person’s send to the send point with its submission', async () => {
+  const heard = await withSendDelay(0)
+  await show(23)
+  renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  await personSends(23, 'right away')
+  expect(submits().map((post) => post.body)).toEqual([{ text: 'right away', images: [] }])
+  expect(heard.map((send) => [send.conversation, send.text])).toEqual([[23, 'right away']])
+  expect(await heard[0].submission).toBe(1)
+  expect(heard[0].cancel()).toBe(false)
+  await registry.setLoaders({})
+})
+
+it('holds a send for the delay: cancelling sends nothing and brings the text back', async () => {
+  const heard = await withSendDelay(60_000)
+  await show(24)
+  renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  await personSends(24, 'half a snippet')
+  expect(getDraft(24).get().text).toBe('')
+  expect(submits()).toEqual([])
+  await act([{ ref: 'Prompt for conversation #24', action: 'setValue', args: ['typed since'] }])
+  expect(heard[0].cancel()).toBe(true)
+  heard[0].restore()
+  expect(await heard[0].submission).toBeUndefined()
+  expect(submits()).toEqual([])
+  expect(getDraft(24).get().text).toBe('half a snippet\n\ntyped since')
+  await registry.setLoaders({})
+})
+
+it('sends a held message at once, kept alive, when the page leaves', async () => {
+  const heard = await withSendDelay(60_000)
+  await show(25)
+  renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  await personSends(25, 'going anyway')
+  window.dispatchEvent(new Event('pagehide'))
+  expect(await heard[0].submission).toBe(1)
+  expect(submits()).toMatchObject([{ body: { text: 'going anyway' }, keepalive: true }])
+  expect(heard[0].cancel()).toBe(false)
   await registry.setLoaders({})
 })

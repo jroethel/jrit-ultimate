@@ -12,6 +12,7 @@ import {
   ComposerPlaceholder,
   ComposerRedirect,
   composerRenderers,
+  ComposerSend,
   ConversationScope,
   createTranscriptFrame,
   DictationShortcut,
@@ -29,7 +30,7 @@ import {
   writingAs,
 } from '../sdk/hooks.ts'
 import type { ComposerTarget } from '../sdk/hooks.ts'
-import type { PromptInput } from '../sdk/types.ts'
+import type { ComposerSent, PromptInput } from '../sdk/types.ts'
 import type { ModelsResponse } from '../../../shared/protocol.ts'
 import {
   Contributed,
@@ -42,6 +43,7 @@ import { useExternal } from '../sdk/page.ts'
 import { splitAttachments } from './attachments.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { getDraft, restoreDraft, storedText } from './drafts.ts'
+import { holdSend } from './held-send.ts'
 import { PromptBox } from './prompt-box.solid.tsx'
 import {
   atFirstLine,
@@ -262,6 +264,7 @@ function ComposerEditor(props: { dock?: boolean }) {
   const draft = createMemo(() => getDraft(id()))
   const [placeholder, setPlaceholder] = createSignal<string>()
   const talk = useProvided(DictationShortcut, () => null)
+  const sending = useProvided(ComposerSend, () => null)
   const models = useModels()
   const viewport = useViewport()
   const idlePlaceholder = () => {
@@ -294,8 +297,36 @@ function ComposerEditor(props: { dock?: boolean }) {
         : undefined
     const input = withdrawn ? mergedSteer(withdrawn, typed) : typed
     events.emit('ultimate:sent', { conversationId })
+    const post = (keepalive?: boolean) =>
+      writingAs(who, () =>
+        api.submit(input.text, mode, conversationId, input.images, { keepalive }),
+      )
+    const restore = () => {
+      restoreDraft(current, recalledText(input.text, [{ text: current.get().text, images: [] }]))
+      current.set({ images: [...input.images, ...current.get().images] })
+    }
+    const send = who === 'person' && scoped === null && !props.dock ? sending() : undefined
+    const hear = (rest: Pick<ComposerSent, 'submission' | 'cancel'>) =>
+      send?.sent({ ...input, conversation: conversationId, restore, ...rest })
+    if (send && send.delayMs > 0) {
+      const held = holdSend(send.delayMs, JSON.stringify(input).length, post)
+      hear({
+        cancel: held.cancel,
+        submission: held.posted.then(
+          (response) => response?.submissionId,
+          (failure: unknown) => {
+            restore()
+            setError(errorMessage(failure))
+            return undefined
+          },
+        ),
+      })
+      return undefined
+    }
     try {
-      return await writingAs(who, () => api.submit(input.text, mode, conversationId, input.images))
+      const response = await post()
+      hear({ cancel: () => false, submission: Promise.resolve(response.submissionId) })
+      return response
     } catch (failure) {
       if (withdrawn) {
         const kept = current.get().revision === typedAt ? storedText(current) : current.get().text

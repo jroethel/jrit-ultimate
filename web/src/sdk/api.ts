@@ -190,12 +190,13 @@ export function createApi(store: Store, options: { fetch?: typeof fetch } = {}) 
       whenBusy?: SubmitRequest['whenBusy'],
       id?: ConversationId,
       images?: SubmitRequest['images'],
+      call?: { keepalive?: boolean },
     ) =>
-      post<SubmitResponse>(conversation(id, 'submit'), {
-        text,
-        whenBusy,
-        images,
-      } satisfies SubmitRequest),
+      post<SubmitResponse>(
+        conversation(id, 'submit'),
+        { text, whenBusy, images } satisfies SubmitRequest,
+        call,
+      ),
 
     history: async (
       id: ConversationId,

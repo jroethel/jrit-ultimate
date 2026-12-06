@@ -137,6 +137,7 @@ export type {
   UltimateActions,
   UltimateContext,
   WebExtension,
+  ComposerSent,
   ComposerTarget,
   DictationSink,
   DictationTake,
@@ -153,12 +154,13 @@ export type {
 export type { CommandItem } from './registry.ts'
 /**
  * The points the core reads: a run's start, the parked runs, a message's reference, the upload target, the empty
- * transcript, the transcript's marks, the composer's placeholder and talk shortcut, a conversation's kind, a final answer's speaker and where
+ * transcript, the transcript's marks, the composer's placeholder, talk shortcut and sends, a conversation's kind, a final answer's speaker and where
  * an error card sends its report.
  */
 export {
   AnswerSpeaker,
   ComposerPlaceholder,
+  ComposerSend,
   ConversationKind,
   Dictation,
   DictationShortcut,
