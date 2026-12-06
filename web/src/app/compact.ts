@@ -88,12 +88,27 @@ export function setAsideIds(entries: readonly EntryRecord[]): Set<number> {
     const at = field(entry, 'setAside')
     const kept = field(entry, 'kept')
     return typeof at === 'number'
-      ? [{ id: entry.id, at, kept: new Set(Array.isArray(kept) ? kept : []) }]
+      ? [
+          {
+            id: entry.id,
+            at,
+            kept: new Set(Array.isArray(kept) ? kept : []),
+            retract: typeof field(entry, 'retracted') === 'number',
+          },
+        ]
       : []
   })
   const aside = new Set<number>()
   if (!backs.length) return aside
   for (const entry of entries) {
+    const neverSent = backs.some(
+      (back) =>
+        back.retract && entry.id > back.at && entry.id < back.id && !back.kept.has(entry.id),
+    )
+    if (neverSent) {
+      aside.add(entry.id)
+      continue
+    }
     let goBackCeiling = Number.POSITIVE_INFINITY
     for (;;) {
       const back = backs.findLast(

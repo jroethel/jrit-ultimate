@@ -219,6 +219,22 @@ describe('set-aside rows', () => {
       ),
     ).toEqual(['1', 'aside 2 retracted 1', '3', 'aside 4 retracted 0', '5', '6'])
   })
+  it('keeps an earlier retract folded when a later retract or go-back cuts after it', () => {
+    nextId = 1
+    // 1 | retracted 2, kept 3, 4 answer | retract 2 (5) | 6 continue | retract 3 (7) | back to 3 (8)
+    const entries = [user('HOLD'), user('first'), user('second'), user('answer')]
+    entries.push(entry('lineage.rewound', undefined, { setAside: 1, retracted: 2, kept: [3] }))
+    entries.push(user('continued'))
+    const sorted = (ids: Set<number>) => [...ids].toSorted((a, b) => a - b)
+    const retracted = [
+      ...entries,
+      entry('lineage.rewound', undefined, { setAside: 2, retracted: 3 }),
+    ]
+    expect(sorted(setAsideIds(retracted))).toEqual([2, 3, 4, 5, 6])
+    nextId = 7
+    const wentBack = [...entries, back(3)]
+    expect(sorted(setAsideIds(wentBack))).toEqual([2, 4, 5, 6])
+  })
 })
 
 describe('folded groups', () => {

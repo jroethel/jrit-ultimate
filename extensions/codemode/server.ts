@@ -1,5 +1,6 @@
 import { sideSession } from '../../lib/side-session.ts'
 import { join } from 'node:path'
+import { offsetEntryId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
   Cursor,
@@ -145,11 +146,21 @@ function localReads(host: ExtensionHost, context: Context) {
     const count = limit(options.limit)
     const retracted = retractedMarks()
     let cursor: Cursor | undefined
+    if (options.before !== undefined)
+      do {
+        const later = await found.entries({ minEntryId: options.before }, 100, cursor, context)
+        for (const entry of later.items) if (entry.kind === 'lineage.rewound') retracted.see(entry)
+        cursor = later.next
+      } while (cursor)
     do {
-      const page = await found.entries({}, 100, cursor, context)
+      const page = await found.entries(
+        options.before === undefined ? {} : { maxEntryId: offsetEntryId(options.before, -1) },
+        100,
+        cursor,
+        context,
+      )
       for (const entry of page.items) {
         const aside = retracted.see(entry)
-        if (options.before !== undefined && entry.id >= options.before) continue
         if (!options.kinds || options.kinds.includes(entry.kind)) {
           const shown = options.full ? entry : compactEntry(entry)
           items.push(aside ? { ...shown, retracted: true } : shown)

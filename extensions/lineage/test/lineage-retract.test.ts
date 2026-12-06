@@ -158,6 +158,49 @@ it('keeps the other message of the same run and answers it', async () => {
   expect(next.at(-1)).toBe('second')
 })
 
+it('retracting a kept message after its sibling keeps both out, also when going back to it', async () => {
+  const f = await fixture()
+  const held = await f.submit('HOLD')
+  await f.holding()
+  const first = await f.submit('first')
+  const second = await f.submit('second')
+  f.release()
+  await held.wait(context)
+  await second.wait(context)
+  expect((await f.retract(first)).data.error).toBeUndefined()
+  await f.conversation.waitForIdle(context)
+  const secondEntry = (await second.status(context)).entry!
+  const goBack = await post(f.server, '/api/extensions/lineage/actions/rewindPreview', {
+    args: { conversation: f.conversation.id, at: secondEntry },
+  })
+  expect(goBack.data.result.refused).toBeUndefined()
+  expect((await f.retract(second)).data.error).toBeUndefined()
+  await f.conversation.waitForIdle(context)
+  expect(await f.modelContext()).toEqual(['HOLD', 'echo HOLD'])
+  await f.ask('third')
+  expect(f.said(f.requests.at(-1)!)).toEqual(['HOLD', 'echo HOLD', 'third'])
+})
+
+it('going back to a kept message leaves its retracted sibling out', async () => {
+  const f = await fixture()
+  const held = await f.submit('HOLD')
+  await f.holding()
+  const first = await f.submit('first')
+  const second = await f.submit('second')
+  f.release()
+  await held.wait(context)
+  await second.wait(context)
+  expect((await f.retract(first)).data.error).toBeUndefined()
+  await f.conversation.waitForIdle(context)
+  const { data } = await post(f.server, '/api/extensions/lineage/actions/rewind', {
+    args: { conversation: f.conversation.id, at: (await second.status(context)).entry },
+  })
+  expect(data.error).toBeUndefined()
+  const said = await f.modelContext()
+  expect(said.slice(0, 3)).toEqual(['HOLD', 'echo HOLD', 'second'])
+  expect(said).not.toContain('first')
+})
+
 it('refuses a root', async () => {
   const f = await fixture()
   const root = await f.server.harness.root(context)
