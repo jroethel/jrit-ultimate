@@ -70,7 +70,7 @@ import {
   memoryText,
 } from './memory.ts'
 import { catchupPreparation, Seen, seedSeen, watchSeen } from './catchup.ts'
-import { rewindActions, rewindTask } from './rewind.ts'
+import { retractActions, retractTask, rewindActions, rewindTask } from './rewind.ts'
 import type { RootEvent } from './types.ts'
 import { compareUrl } from '../../lib/compare.shared.ts'
 import { hasLogin, hostDefault } from '../../lib/agents.ts'
@@ -97,7 +97,7 @@ export type TallyState = {
   since?: EntryId
 }
 export const docs = [Roots, Branch, Tally, Seen, Memory]
-export const userActions = ['rewind', 'forget', 'compact', 'openEditor']
+export const userActions = ['rewind', 'retract', 'forget', 'compact', 'openEditor']
 
 const launch = (editor: string, folder: string) =>
   new Promise<void>((resolve, reject) => {
@@ -1025,6 +1025,7 @@ export function compareLinks(
 
 export const actions = {
   ...rewindActions,
+  ...retractActions,
   async info(args: JsonValue, { host }: ActionContext) {
     const roots = await rootsOf(host, context)
     if (args === null || args === undefined) return { roots }
@@ -1241,7 +1242,7 @@ export default function lineageExtension(host: ExtensionHost) {
   const catchups = catchupPreparation(host, isBranch)
   return defineExtension({
     name: 'lineage',
-    tasks: [Notify, WakeAfterPlacedManualCompaction, rewindTask(host)],
+    tasks: [Notify, WakeAfterPlacedManualCompaction, rewindTask(host), retractTask(host)],
     sections: [section('lineage', (input, ctx) => lineageSection(host, input.conversationId, ctx))],
     hooks: [
       hook(GenerationTask, {

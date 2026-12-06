@@ -107,6 +107,19 @@ running compactions, points before the newest compaction or reset, and a context
 `lineage.rewound {conversation, at, entry, dependents}` and marks each dependent, which keeps running. The transcript
 folds what was set aside into **N steps set aside · show**.
 
+### Retract
+
+User-only `retract {conversation, submission}` takes back one of the user's messages as if it had never been sent. A
+queued message is withdrawn (`{withdrawn: true, text}`). A placed one goes back to just before its entry: if its run is
+still going, the run is stopped first (queued messages stay queued). Other messages placed in the same run stay in the
+context, recorded as `kept`, and a continue answers them in the same commit. When the set-aside path has no tool calls,
+files, commits or dependents, the `lineage.rewound` entry carries only edits and no note, so the next request is the
+one before the message. Otherwise a short note says the user retracted it and lists what is left. The entry's data
+adds `retracted` (the input entry) and `kept`; it returns `{entry, text}`. `retractPreview {conversation, entry}` is
+the preview for the input placed as `entry`, with its `submission`. Retract refuses roots, ACP conversations,
+compactions and a conversation busy with a later message. Codemode's `entries()` marks retracted entries
+`retracted: true`, and `search()` skips them.
+
 ## Actions
 
 - `info` → `{ roots }`; with `{ id }` also its `root` and `branch`.
@@ -117,7 +130,7 @@ folds what was set aside into **N steps set aside · show**.
 - `compact {id, instructions?}` → `{ taskId }` compacts a listed tally root (the palette's Compact on a root).
 - `unlist {id}` → `{ roots }` removes a root that never became a tally and is not the last; its tree's conversations
   leave every tree. Concluding only hides a conversation; unlisting stops a mistaken root being offered to `branch`.
-- `rewindPreview`, `rewind`, `forget` (above); `openEditor` and `talkToUltimate` (the History page).
+- `rewindPreview`, `rewind`, `retractPreview`, `retract`, `forget` (above); `openEditor` and `talkToUltimate` (the History page).
 
 ## Service and events
 

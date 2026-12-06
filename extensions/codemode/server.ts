@@ -1,9 +1,9 @@
 import { sideSession } from '../../lib/side-session.ts'
 import { join } from 'node:path'
-import { offsetEntryId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
   Cursor,
+  EntryRecord,
   HookApi,
   JsonObject,
   TaskId,
@@ -99,6 +99,25 @@ export { SummaryDoc }
 export const docs = [CodemodeStoreDoc, SummaryDoc, PendingDoc]
 const terminal = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
 
+function retractedMarks() {
+  const ranges: { after: number; before: number; kept: Set<number> }[] = []
+  return {
+    see(entry: EntryRecord) {
+      const aside = ranges.some(
+        (range) => entry.id > range.after && entry.id < range.before && !range.kept.has(entry.id),
+      )
+      const data = entry.data as { at?: number; retracted?: number; kept?: number[] } | undefined
+      if (
+        entry.kind === 'lineage.rewound' &&
+        data?.retracted !== undefined &&
+        data.at !== undefined
+      )
+        ranges.push({ after: data.at, before: entry.id, kept: new Set(data.kept ?? []) })
+      return aside
+    },
+  }
+}
+
 function localReads(host: ExtensionHost, context: Context) {
   const conversations = () =>
     host.harness().commit(async (tx) => {
@@ -123,22 +142,18 @@ function localReads(host: ExtensionHost, context: Context) {
     const found = await host.harness().conversation(id(conversation), context)
     if (!found) throw await unknownConversation(id(conversation))
     const items: unknown[] = []
-    let cursor: Cursor | undefined
     const count = limit(options.limit)
+    const retracted = retractedMarks()
+    let cursor: Cursor | undefined
     do {
-      const page = await found.entries(
-        options.before === undefined
-          ? {}
-          : {
-              maxEntryId: offsetEntryId(options.before, -1),
-            },
-        100,
-        cursor,
-        context,
-      )
+      const page = await found.entries({}, 100, cursor, context)
       for (const entry of page.items) {
-        if (!options.kinds || options.kinds.includes(entry.kind))
-          items.push(options.full ? entry : compactEntry(entry))
+        const aside = retracted.see(entry)
+        if (options.before !== undefined && entry.id >= options.before) continue
+        if (!options.kinds || options.kinds.includes(entry.kind)) {
+          const shown = options.full ? entry : compactEntry(entry)
+          items.push(aside ? { ...shown, retracted: true } : shown)
+        }
         if (items.length === count) return items
       }
       cursor = page.next
@@ -154,12 +169,14 @@ function localReads(host: ExtensionHost, context: Context) {
         : [{ id: id(options.conversationId) }]
     const matches: unknown[] = []
     for (const conversation of records) {
+      const retracted = retractedMarks()
       let cursor: Cursor | undefined
       do {
         const found = await host.harness().conversation(conversation.id, context)
         if (!found) throw await unknownConversation(conversation.id)
         const page = await found.entries({}, 100, cursor, context)
         for (const entry of page.items) {
+          if (retracted.see(entry)) continue
           const hit = searchHit(entry, text, options)
           if (hit) matches.push(hit)
           if (matches.length === count) return matches
