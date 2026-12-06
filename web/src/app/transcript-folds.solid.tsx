@@ -117,6 +117,13 @@ export function BetweenLine(props: {
 
 export const asideFirstEntryKey = (group: AsideGroup) => partsOf(group.aside[0])[0].entry.id
 
+const asideLabel = ({ steps, retracted }: AsideGroup) =>
+  retracted === 1
+    ? 'Message retracted'
+    : retracted > 1
+      ? `${retracted} messages retracted`
+      : `${steps} step${steps === 1 ? '' : 's'} set aside`
+
 export function AsideFold(props: {
   group: AsideGroup
   open: boolean
@@ -127,6 +134,7 @@ export function AsideFold(props: {
   return (
     <Collapsible
       class={cn('group/aside', props.faded)}
+      data-retracted={props.group.retracted || undefined}
       data-set-aside={props.group.steps}
       onOpenChange={(open) => props.onOpenChange(open)}
       open={props.open}
@@ -135,8 +143,7 @@ export function AsideFold(props: {
         class="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
         data-ui="transcript-meta"
       >
-        {props.group.steps} step{props.group.steps === 1 ? '' : 's'} set aside ·{' '}
-        {props.open ? 'hide' : 'show'}
+        {asideLabel(props.group)} · {props.open ? 'hide' : 'show'}
         <ChevronRight
           aria-hidden="true"
           class="size-3 transition-transform group-data-open/aside:rotate-90"
