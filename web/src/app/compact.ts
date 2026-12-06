@@ -78,11 +78,18 @@ export function compactRows(
   return rows
 }
 
+const field = (entry: EntryRecord, name: string): unknown =>
+  entry.data && typeof entry.data === 'object' && !Array.isArray(entry.data)
+    ? (entry.data as Record<string, unknown>)[name]
+    : undefined
+
 export function setAsideIds(entries: readonly EntryRecord[]): Set<number> {
   const backs = entries.flatMap((entry) => {
-    const data = entry.data
-    const at = data && typeof data === 'object' && 'setAside' in data ? data.setAside : undefined
-    return typeof at === 'number' ? [{ id: entry.id, at }] : []
+    const at = field(entry, 'setAside')
+    const kept = field(entry, 'kept')
+    return typeof at === 'number'
+      ? [{ id: entry.id, at, kept: new Set(Array.isArray(kept) ? kept : []) }]
+      : []
   })
   const aside = new Set<number>()
   if (!backs.length) return aside
@@ -94,7 +101,7 @@ export function setAsideIds(entries: readonly EntryRecord[]): Set<number> {
       )
       if (!back) break
       if (entry.id > back.at) {
-        aside.add(entry.id)
+        if (!back.kept.has(entry.id)) aside.add(entry.id)
         break
       }
       goBackCeiling = back.at
@@ -103,9 +110,18 @@ export function setAsideIds(entries: readonly EntryRecord[]): Set<number> {
   return aside
 }
 
+export const retractedIds = (entries: readonly EntryRecord[]): Set<number> =>
+  new Set(
+    entries.flatMap((entry) => {
+      const retracted = field(entry, 'retracted')
+      return typeof retracted === 'number' ? [retracted] : []
+    }),
+  )
+
 export interface AsideGroup {
   aside: readonly (CompactPart | WorkRun)[]
   steps: number
+  retracted: number
 }
 export const partKey = (part: CompactPart) =>
   part.blocks ? `${part.entry.id}:${part.blocks[0]}` : String(part.entry.id)
@@ -137,6 +153,7 @@ export const partsOf = (row: CompactPart | WorkRun): readonly CompactPart[] =>
 export function groupAside(
   rows: readonly (CompactPart | WorkRun)[],
   aside: ReadonlySet<number>,
+  retracted: ReadonlySet<number> = new Set(),
 ): (CompactPart | WorkRun | AsideGroup)[] {
   if (!aside.size) return [...rows]
   const grouped: (CompactPart | WorkRun | AsideGroup)[] = []
@@ -147,7 +164,8 @@ export function groupAside(
     const steps = [...entries].filter((entry) =>
       entry.model?.some((message) => message.role !== 'system'),
     ).length
-    grouped.push({ aside: group, steps })
+    const retractedHere = [...entries].filter((entry) => retracted.has(entry.id)).length
+    grouped.push({ aside: group, steps, retracted: retractedHere })
     group = []
   }
   for (const row of rows) {
