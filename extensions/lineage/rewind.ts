@@ -1,5 +1,13 @@
 import { sideSession } from '../../lib/side-session.ts'
-import type { ContextEdit, ConversationId, Cursor, EntryId, Tx } from '@earendil-works/pi-durable'
+import type {
+  ContextEdit,
+  ConversationId,
+  Cursor,
+  EntryId,
+  SubmissionId,
+  SubmissionRecord,
+  Tx,
+} from '@earendil-works/pi-durable'
 import { parseConversationId, parseEntryId, offsetEntryId } from '../../lib/ids.shared.ts'
 import type { Context } from '@earendil-works/chord/context'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
@@ -29,7 +37,13 @@ import type { JsonValue } from '@earendil-works/chord/json'
 import type { EventData, EventRecord, EventToken } from '../../shared/events.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { Replies, Roots } from './api.ts'
-import { RewindAction, RewindPreviewAction, Rewound } from './refs.ts'
+import {
+  RetractAction,
+  RetractPreviewAction,
+  RewindAction,
+  RewindPreviewAction,
+  Rewound,
+} from './refs.ts'
 import type { RewindDependent, RewindFile } from './refs.ts'
 import { RewoundEntry, RewoundDependentEntry } from './entries.shared.ts'
 
@@ -50,35 +64,60 @@ const EVENTS_PER_PAGE = 5000
 const SUMMARY_SYSTEM =
   'Summarize the part of a coding conversation the user set aside by going back to an earlier point. The agent will continue from that earlier point and reads this summary instead. In short Markdown bullets: what was tried, decided and achieved, what is unfinished. Preserve exact file paths, names and errors. Do not continue the conversation; output only the summary.'
 
-async function refusal(host: ExtensionHost, tx: Tx, id: ConversationId, at: EntryId) {
+async function conversationRefusal(host: ExtensionHost, tx: Tx, id: ConversationId, verb: string) {
   if (!(await tx.conversation(id))) return `No conversation #${id}`
-  if ((await tx.doc(host.metadata, id)).external) return 'ACP conversations cannot go back.'
+  if ((await tx.doc(host.metadata, id)).external) return `ACP conversations cannot ${verb}.`
   if ((await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(id))
-    return "Roots can't go back: a root's context is its tally."
-  const found = await tx.scanEntries({ conversationId: id, minEntryId: at, maxEntryId: at }, 1)
-  if (!found.items.length) return `Entry ${at} is not in #${id}`
+    return `Roots can't ${verb}: a root's context is its tally.`
+  return undefined
+}
+
+async function refusal(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+  at: EntryId,
+  retracted?: EntryId,
+) {
+  const retract = retracted !== undefined
+  const verb = retract ? 'retract' : 'go back'
+  const refused = await conversationRefusal(host, tx, id, verb)
+  if (refused) return refused
+  const target = retracted ?? at
+  const found = await tx.scanEntries(
+    { conversationId: id, minEntryId: target, maxEntryId: target },
+    1,
+  )
+  if (!found.items.length) return `Entry ${target} is not in #${id}`
   const live = await tx.doc(LiveDoc, id)
-  if (live.run || (await tx.doc(InboxDoc, id)).items.length)
+  if (!retract && (live.run || (await tx.doc(InboxDoc, id)).items.length))
     return `#${id} is busy: stop it or wait until it is idle, then go back.`
   const compactionWouldRestoreSetAside = live.compactions?.length
   if (compactionWouldRestoreSetAside)
-    return `#${id} is compacting: wait until it finishes, then go back.`
+    return `#${id} is compacting: wait until it finishes, then ${verb}.`
   const marker = await tx.latestHeadMarker(id)
   if (marker && marker.id > at)
-    return `#${id} was compacted after this point; it can't go back past a compaction.`
+    return retract
+      ? `#${id} was compacted after this message; it can't retract past a compaction.`
+      : `#${id} was compacted after this point; it can't go back past a compaction.`
   return undefined
 }
 
 const json = (messages: readonly Message[] | undefined) => JSON.stringify(messages ?? [])
 
-export function rewindPlan(current: View, past: View, at: EntryId) {
+export function rewindPlan(
+  current: View,
+  past: View,
+  at: EntryId,
+  keep: ReadonlySet<EntryId> = new Set(),
+) {
   const before = new Map(past.entries.map((entry, index) => [entry.id, past.contributions[index]]))
   const edits: ContextEdit[] = []
   let steps = 0
   current.entries.forEach((entry, index) => {
     const now = current.contributions[index]
     if (entry.id > at) {
-      if (!now.length) return
+      if (!now.length || keep.has(entry.id)) return
       edits.push({ target: entry.id, action: 'omit' })
       if (now.some((message) => message.role !== 'system')) steps++
       return
@@ -254,9 +293,15 @@ async function checkoutAndTreeFactsAfterEntry(
 }
 
 export function noteText(id: ConversationId, at: EntryId, found: Facts, summary?: string) {
-  const lines = [
+  return factsNote(
     `You went back to #${id}/${at}. What came after it is set aside: it is no longer in your context.`,
-  ]
+    found,
+    summary,
+  )
+}
+
+function factsNote(headline: string, found: Facts, summary?: string) {
+  const lines = [headline]
   if (summary) lines.push('', 'Summary of the set-aside path:', summary)
   lines.push('')
   if (found.files.length)
@@ -287,17 +332,24 @@ async function contextViewsAndRevision(
   id: ConversationId,
   at: EntryId,
   ctx: Context,
+  keep: ReadonlySet<EntryId> = new Set(),
 ) {
   const conversation = (await host.harness().conversation(id, ctx))!
   const current = await conversation.context(ctx)
-  const past = await conversation.context(ctx, { at: at })
+  const visibleAtOrBefore = (
+    await conversation.entries({ maxEntryId: at }, 1, undefined, ctx)
+  ).items.at(0)?.id
+  const past =
+    visibleAtOrBefore === undefined
+      ? { entries: [], contributions: [] }
+      : await conversation.context(ctx, { at: visibleAtOrBefore })
   const setAside = current.entries.flatMap((entry, index) =>
-    entry.id > at
+    entry.id > at && !keep.has(entry.id)
       ? current.contributions[index].filter((message) => message.role !== 'system')
       : [],
   )
   const revision = current.entries.at(-1)?.id ?? null
-  return { current, past, plan: rewindPlan(current, past, at), setAside, revision }
+  return { current, past, plan: rewindPlan(current, past, at, keep), setAside, revision }
 }
 
 async function refuseMovedContextBeforeWrites(
@@ -318,6 +370,34 @@ async function refuseMovedContextBeforeWrites(
 }
 
 const nothing = 'Nothing after this point is in the context to set aside.'
+const notInContext = (current: View, entry: EntryId) =>
+  !current.contributions[current.entries.findIndex((candidate) => candidate.id === entry)]?.length
+const alreadyAside =
+  'This message is no longer in the context: it was retracted or set aside already.'
+
+async function markDependents(
+  host: ExtensionHost,
+  id: ConversationId,
+  at: EntryId,
+  { entry, dependents }: { entry: EntryId; dependents: RewindDependent[] },
+  ctx: Context,
+) {
+  const rewindEntryKeyedRequestId = `lineage:rewound:${entry}`
+  for (const dependent of dependents)
+    await (
+      await host.harness().conversation(dependent.id, ctx)
+    )?.submit(
+      {
+        type: 'write',
+        requestId: rewindEntryKeyedRequestId,
+        entry: {
+          kind: RewoundDependentEntry.kind,
+          data: { from: id, at, entry, via: dependent.via },
+        },
+      },
+      ctx,
+    )
+}
 
 export function rewindTask(host: ExtensionHost) {
   const conversations = host.need(ConversationsApi)
@@ -424,26 +504,14 @@ export function rewindTask(host: ExtensionHost) {
         }
       },
       mark: async (task, runtime, ctx) => {
-        const { entry, dependents } = task.state.checkpoint as {
-          entry: EntryId
-          dependents: RewindDependent[]
-        }
-        const id = runtime.conversationId
-        const rewindEntryKeyedRequestId = `lineage:rewound:${entry}`
-        for (const dependent of dependents)
-          await (
-            await host.harness().conversation(dependent.id, ctx)
-          )?.submit(
-            {
-              type: 'write',
-              requestId: rewindEntryKeyedRequestId,
-              entry: {
-                kind: RewoundDependentEntry.kind,
-                data: { from: id, at: task.input.at, entry, via: dependent.via },
-              },
-            },
-            ctx,
-          )
+        const { entry } = task.state.checkpoint as { entry: EntryId }
+        await markDependents(
+          host,
+          runtime.conversationId,
+          task.input.at,
+          task.state.checkpoint,
+          ctx,
+        )
         await runtime.commit(
           () => ({ status: 'terminal', outcome: { status: 'completed', result: { entry } } }),
           ctx,
@@ -499,5 +567,339 @@ export const rewindActions = {
     const { outcome } = (await host.harness().waitForTask(task, context)).state
     if (outcome.status === 'completed') return outcome.result
     throw new Error(outcome.status === 'failed' ? outcome.error.message : 'Going back stopped')
+  }),
+}
+
+const textOfInput = (content: unknown) =>
+  typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content
+          .flatMap((block: { type?: string; text?: string }) =>
+            block.type === 'text' && typeof block.text === 'string' ? [block.text] : [],
+          )
+          .join('\n')
+      : ''
+
+async function placedInputOrRefusal(
+  tx: Tx,
+  id: ConversationId,
+  submission: SubmissionId,
+): Promise<{ record: SubmissionRecord & { entry: EntryId } } | { refused: string }> {
+  const record = await tx.submission(submission)
+  if (!record || record.conversationId !== id)
+    return { refused: `Unknown submission ${submission} in #${id}` }
+  if (record.type !== 'input') return { refused: `Submission ${submission} is not a user message` }
+  if (record.entry === undefined)
+    return { refused: `Submission ${submission} was withdrawn; nothing to retract` }
+  return { record: record as SubmissionRecord & { entry: EntryId } }
+}
+
+async function sameRunInputEntries(host: ExtensionHost, record: SubmissionRecord) {
+  const id = record.conversationId
+  const siblings: SubmissionId[] = []
+  if (record.type === 'input' && record.status === 'done') {
+    let cursor: Cursor | undefined
+    do {
+      const page = await host.scanSubmissions(
+        { conversationId: id, status: 'done' },
+        256,
+        cursor,
+        context,
+      )
+      for (const other of page.items)
+        if (other.type === 'input' && other.answer === record.answer) siblings.push(other.id)
+      cursor = page.next
+    } while (cursor)
+  } else {
+    const live = await host.harness().snapshot(LiveDoc, id, context)
+    if (live?.run?.inputs.includes(record.id)) siblings.push(...live.run.inputs)
+    else if (live?.runFailure?.inputs.includes(record.id)) siblings.push(...live.runFailure.inputs)
+  }
+  const entries: EntryId[] = []
+  for (const other of siblings) {
+    if (other === record.id) continue
+    const placed = (await host.harness().submission(other, context))?.status(context)
+    const entry = (await placed)?.entry
+    if (entry !== undefined) entries.push(entry)
+  }
+  return entries.toSorted((a, b) => a - b)
+}
+
+const usedTools = (messages: readonly Message[]) =>
+  messages.some(
+    (message) =>
+      message.role === 'assistant' && message.content.some((block) => block.type === 'toolCall'),
+  )
+
+function retractNoteText(id: ConversationId, entry: EntryId, found: Facts) {
+  return factsNote(
+    `The user retracted their message #${id}/${entry}; what it started is set aside: it is no longer in your context.`,
+    found,
+  )
+}
+
+export function retractTask(host: ExtensionHost) {
+  return defineTask<
+    { submission: SubmissionId; entry: EntryId },
+    | { phase: 'stop' }
+    | { phase: 'note' }
+    | { phase: 'mark'; entry: EntryId; dependents: RewindDependent[] },
+    { entry: EntryId }
+  >({
+    name: 'lineage.retract',
+    version: 1,
+    initial: () => ({ phase: 'stop' }),
+    phases: {
+      stop: async (task, runtime, ctx) => {
+        const id = runtime.conversationId
+        const harness = host.harness()
+        const running = async () =>
+          !!(await runtime.snapshot(LiveDoc, id, ctx))?.run?.inputs.includes(task.input.submission)
+        if (await running())
+          stopRun: for (;;) {
+            const ownTasksPreservingQueuedInputs = (await harness.inspect(ctx)).tasks.filter(
+              ({ record }) =>
+                record.conversationId === id &&
+                record.id !== runtime.taskId &&
+                !record.owner &&
+                !record.background,
+            )
+            if (ownTasksPreservingQueuedInputs.length === 0) break stopRun
+            for (const { record } of ownTasksPreservingQueuedInputs) {
+              await harness.abortTask(record.id, ctx)
+              await harness.waitForTask(record.id, ctx)
+            }
+          }
+        await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'note' } }), ctx)
+      },
+      note: async (task, runtime, ctx) => {
+        const id = runtime.conversationId
+        const { entry: retracted } = task.input
+        const at = offsetEntryId(retracted, -1)
+        try {
+          const input = await host
+            .harness()
+            .commit((tx) => placedInputOrRefusal(tx, id, task.input.submission), ctx)
+          if ('refused' in input) throw new Error(input.refused)
+          const siblings = await runtime.memo(
+            'siblings',
+            await sameRunInputEntries(host, input.record),
+            ctx,
+          )
+          const kept = siblings.filter((entry) => entry > retracted)
+          const keep = new Set(kept)
+          const { current, plan, setAside, revision } = await contextViewsAndRevision(
+            host,
+            id,
+            at,
+            ctx,
+            keep,
+          )
+          if (notInContext(current, retracted)) throw new Error(alreadyAside)
+          let gathered = await runtime.memo<FactsAtContextRevision>('facts', ctx)
+          if (!gathered) {
+            const found = await checkoutAndTreeFactsAfterEntry(host, id, at, ctx)
+            gathered = await runtime.memo('facts', { revision, facts: found }, ctx)
+          }
+          if (gathered.revision !== revision)
+            throw new Error(`#${id} changed meanwhile; retract again`)
+          const found = gathered.facts
+          if (!plan.edits.length) throw new Error(nothing)
+          const asIfNeverSent =
+            !usedTools(setAside) &&
+            !found.files.length &&
+            !found.commits.length &&
+            !found.dependents.length
+          const conversation = (await runtime.conversation(id, ctx))!
+          await runtime.commit(async (tx) => {
+            const refused =
+              (await refusal(host, tx, id, at, retracted)) ??
+              ((await tx.doc(LiveDoc, id)).run
+                ? `#${id} is busy with a later message: stop it or wait until it is idle, then retract.`
+                : undefined) ??
+              (await refuseMovedContextBeforeWrites(tx, id, revision))
+            if (refused) throw new Error(refused)
+            const answerWhatRemains =
+              siblings.length > 0 || (await tx.doc(InboxDoc, id)).items.length > 0
+            if (answerWhatRemains) await conversation.admit(tx, { type: 'continue' })
+            const entry = await tx.appendEntry(id, {
+              kind: RewoundEntry.kind,
+              data: {
+                at,
+                setAside: at,
+                steps: plan.steps,
+                ...found,
+                retracted,
+                ...(kept.length ? { kept } : {}),
+              },
+              ...(asIfNeverSent
+                ? {}
+                : {
+                    model: [
+                      {
+                        role: 'user' as const,
+                        content: retractNoteText(id, retracted, found),
+                        timestamp: Date.now(),
+                      },
+                    ],
+                  }),
+              edits: plan.edits,
+            })
+            await host.emit(tx, Rewound, {
+              conversation: id,
+              at,
+              entry: entry.id,
+              dependents: found.dependents.map((dependent) => dependent.id),
+            })
+            return {
+              status: 'running',
+              checkpoint: { phase: 'mark', entry: entry.id, dependents: found.dependents },
+            }
+          }, ctx)
+        } catch (error) {
+          if (runtime.signal.aborted) throw error
+          await runtime.commit(
+            () => ({
+              status: 'terminal',
+              outcome: {
+                status: 'failed',
+                error: { message: error instanceof Error ? error.message : String(error) },
+              },
+            }),
+            ctx,
+          )
+        }
+      },
+      mark: async (task, runtime, ctx) => {
+        const checkpoint = task.state.checkpoint as {
+          entry: EntryId
+          dependents: RewindDependent[]
+        }
+        await markDependents(
+          host,
+          runtime.conversationId,
+          offsetEntryId(task.input.entry, -1),
+          checkpoint,
+          ctx,
+        )
+        await runtime.commit(
+          () => ({
+            status: 'terminal',
+            outcome: { status: 'completed', result: { entry: checkpoint.entry } },
+          }),
+          ctx,
+        )
+      },
+    },
+    abort: (_task, runtime, ctx) =>
+      runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
+  })
+}
+
+function positive(input: unknown, keys: readonly string[]) {
+  const record = (
+    input && typeof input === 'object' && !Array.isArray(input) ? input : {}
+  ) as Record<string, unknown>
+  return keys.map((key) => {
+    const value = record[key]
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
+      throw new Error(`${key} must be a positive integer`)
+    return value
+  })
+}
+
+async function submissionAt(host: ExtensionHost, id: ConversationId, entry: EntryId) {
+  let cursor: Cursor | undefined
+  do {
+    const page = await host.scanSubmissions(
+      { conversationId: id, order: 'descending' },
+      256,
+      cursor,
+      context,
+    )
+    const found = page.items.find((submission) => submission.entry === entry)
+    if (found) return found
+    cursor = page.next
+  } while (cursor)
+  return undefined
+}
+
+export const retractActions = {
+  retractPreview: implementAction(RetractPreviewAction, async (args, { host }) => {
+    const [conversation, input] = positive(args, ['conversation', 'entry'])
+    const id = parseConversationId(conversation)
+    const retracted = parseEntryId(input)
+    const at = offsetEntryId(retracted, -1)
+    const summaryModel = !!(await host.need(ConversationsApi).summaryModel())
+    const empty = { steps: 0, files: [], commits: [], dependents: [], summaryModel }
+    const submission = await submissionAt(host, id, retracted)
+    if (!submission || submission.type !== 'input')
+      return { ...empty, refused: `Entry ${retracted} is not a user message of #${id}` }
+    const checked = await host.harness().commit(async (tx) => {
+      const refused =
+        (await refusal(host, tx, id, at, retracted)) ??
+        (await (async () => {
+          const found = await placedInputOrRefusal(tx, id, submission.id)
+          return 'refused' in found ? found.refused : undefined
+        })())
+      return refused
+    }, context)
+    if (checked) return { ...empty, refused: checked, submission: submission.id }
+    const kept = (await sameRunInputEntries(host, submission)).filter((entry) => entry > retracted)
+    const { current, plan } = await contextViewsAndRevision(host, id, at, context, new Set(kept))
+    if (notInContext(current, retracted))
+      return { ...empty, refused: alreadyAside, submission: submission.id }
+    if (!plan.edits.length) return { ...empty, refused: nothing, submission: submission.id }
+    return {
+      ...(await checkoutAndTreeFactsAfterEntry(host, id, at, context)),
+      steps: plan.steps,
+      summaryModel,
+      submission: submission.id,
+    }
+  }),
+  retract: implementAction(RetractAction, async (args, { host }) => {
+    const [conversation, input] = positive(args, ['conversation', 'submission'])
+    const id = parseConversationId(conversation)
+    const submissionId = input as SubmissionId
+    const harness = host.harness()
+    const handle = await harness.submission(submissionId, context)
+    const status = handle && (await handle.status(context))
+    if (!handle || !status || status.conversationId !== id)
+      throw new Error(`Unknown submission ${submissionId} in #${id}`)
+    if (status.type !== 'input') throw new Error(`Submission ${submissionId} is not a user message`)
+    const refusedAnywhere = await harness.commit(
+      (tx) => conversationRefusal(host, tx, id, 'retract'),
+      context,
+    )
+    if (refusedAnywhere) throw new Error(refusedAnywhere)
+    if (status.status === 'queued') {
+      const queued = (await harness.snapshot(InboxDoc, id, context))?.items.find(
+        (item) => item.id === submissionId,
+      )
+      if ((await handle.abort(context)) === 'aborted')
+        return {
+          withdrawn: true as const,
+          text: textOfInput(queued?.mode === 'write' ? '' : queued?.content),
+        }
+    }
+    const task = await harness.commit(async (tx) => {
+      const found = await placedInputOrRefusal(tx, id, submissionId)
+      if ('refused' in found) throw new Error(found.refused)
+      const { entry } = found.record
+      const refused = await refusal(host, tx, id, offsetEntryId(entry, -1), entry)
+      if (refused) throw new Error(refused)
+      const text = textOfInput((await tx.entry(entry))?.model?.[0]?.content)
+      const taskId = await tx.createTask(
+        retractTask(host),
+        { submission: submissionId, entry },
+        { conversationId: id, ownership: { kind: 'conversation' }, background: false },
+      )
+      return { taskId, text }
+    }, context)
+    harness.resume()
+    const { outcome } = (await harness.waitForTask(task.taskId, context)).state
+    if (outcome.status === 'completed') return { entry: outcome.result.entry, text: task.text }
+    throw new Error(outcome.status === 'failed' ? outcome.error.message : 'Retracting stopped')
   }),
 }

@@ -115,6 +115,7 @@ declare const ultimate: {
       stopReason?: string
       error?: string | true
       data?: string
+      retracted?: true
     }[]
   >
   /** Case-sensitive substring search over all stored entry JSON, including history before resets and compactions. kinds keeps only those entry kinds. Hits are compact, about 200 characters of the entry JSON around the match; full returns whole entries, or read one with entries(conversation, {before: id + 1, limit: 1}). */
@@ -174,6 +175,7 @@ declare const ultimate: {
   (where an exit code is), arguments and non-`pi.*` data cut, no thinking or usage; `full: true` returns stored
   records. `search` returns hits with about 200 characters around the match instead. Limits default to 100 and are
   clamped to 1–1000; page `entries` with the oldest returned id as the exclusive `before`.
+  Entries a retract set aside (`lineage.rewound` with `retracted`) carry `retracted: true`; `search` skips them.
 - `ultimate.trace(query)` and `traceTree(id)`: recorded service, action, reactor, tool and model calls.
 - `ultimate.doc(kind, conversationId?, options?)`: an exported document or `pi.agent`/`pi.inbox`/`pi.live`/`pi.usage`.
 
