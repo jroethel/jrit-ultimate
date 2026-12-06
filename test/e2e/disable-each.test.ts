@@ -56,6 +56,7 @@ const keptOff: Record<string, string[]> = {
   'page-agent': ['side-chat'],
   questions: ['inbox'],
   'read-aloud': ['side-chat'],
+  shortcuts: ['retract'],
   system: ['ui'],
 }
 

@@ -23,7 +23,7 @@ const componentNamesInStackTraces = true
 const absoluteSourcePath = (source: string, map: string) => resolve(dirname(map), source)
 const minPrecompressedBytes = 1024
 
-const request = JSON.parse(process.argv[2]) as WebBuildRequest
+const request = JSON.parse(await readFile(process.argv[2], 'utf8')) as WebBuildRequest
 let result: WebBuildResult
 try {
   const output = (await build({

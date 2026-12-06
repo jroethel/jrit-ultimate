@@ -106,7 +106,7 @@ test('rebuilds when the settings a build read go back to the published set befor
   const buildReleased = new Promise<void>((resolve) => (finish = resolve))
   let builds = 0
   build.mockImplementation(async (_command, args = []) => {
-    const request = JSON.parse(args[1]) as WebBuildRequest
+    const request = JSON.parse(await readFile(args[1], 'utf8')) as WebBuildRequest
     builds++
     const current = builds
     if (current === 1) {
