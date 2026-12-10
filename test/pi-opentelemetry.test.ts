@@ -10,14 +10,16 @@ import { fauxServer, linkDependencies, temp } from './helpers.ts'
 
 type Recorded = {
   service: { name: string }
+  agentDir: string
   spans: { name: string; parent?: string; attributes: Record<string, unknown> }[]
   closed: boolean
 }
 const recorded = () => (globalThis as { piOpenTelemetry?: Recorded }).piOpenTelemetry
 
 const fakePiOpenTelemetry = `
+import { getAgentDir } from '@earendil-works/pi-coding-agent'
 export async function startHostTelemetry(service) {
-  const state = (globalThis.piOpenTelemetry = { service, spans: [], closed: false })
+  const state = (globalThis.piOpenTelemetry = { service, agentDir: getAgentDir(), spans: [], closed: false })
   const run = (parent, options, callback) => {
     const record = { name: options.name, parent, attributes: { ...options.attributes } }
     state.spans.push(record)
@@ -40,16 +42,23 @@ export async function startHostTelemetry(service) {
 `
 
 const settingsFile = join(process.env.PI_CODING_AGENT_DIR!, 'settings.json')
-const piUserScopeGitClone = join(getAgentDir(), 'git/github.com/akshatagarwl/pi-opentelemetry')
-const gitSource = 'git:github.com/akshatagarwl/pi-opentelemetry'
+const piUserScopeNpmInstall = join(getAgentDir(), 'npm/node_modules/pi-opentelemetry')
 afterAll(async () => {
   await writeFile(settingsFile, '{}\n')
-  await rm(piUserScopeGitClone, { recursive: true, force: true })
+  await rm(piUserScopeNpmInstall, { recursive: true, force: true })
 })
 
 const fakePackage = async (root: string, exports: Record<string, string>) => {
   await mkdir(root, { recursive: true })
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'pi-opentelemetry', exports }))
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({
+      name: 'pi-opentelemetry',
+      type: 'module',
+      exports,
+      peerDependencies: { '@earendil-works/pi-coding-agent': '*' },
+    }),
+  )
   await writeFile(join(root, 'host.js'), fakePiOpenTelemetry)
 }
 
@@ -83,9 +92,9 @@ it('reports a pi-opentelemetry without a ./host export', async () => {
   await expect(startPiOpenTelemetry(await configured([pkg]))).rejects.toThrow(/host/)
 })
 
-it("exports Pi Durable and Pi AI spans through a git-installed pi-opentelemetry's host entry", async () => {
-  await fakePackage(piUserScopeGitClone, { './host': './host.js' })
-  await writeFile(settingsFile, JSON.stringify({ packages: [gitSource] }))
+it("exports Pi Durable and Pi AI spans through an npm-installed pi-opentelemetry's host entry", async () => {
+  await fakePackage(piUserScopeNpmInstall, { './host': './host.js' })
+  await writeFile(settingsFile, JSON.stringify({ packages: ['npm:pi-opentelemetry'] }))
 
   const root = await temp('ultimate-otel-root-')
   await linkDependencies(root)
@@ -105,6 +114,7 @@ it("exports Pi Durable and Pi AI spans through a git-installed pi-opentelemetry'
 
   const state = recorded()!
   expect(state.service.name).toBe('ultimate')
+  expect(state.agentDir).toBe(getAgentDir())
   const names = state.spans.map((span) => span.name)
   expect(names).toContain('pi.durable.submit')
   const request = state.spans.find((span) => span.name === 'pi.ai.request')

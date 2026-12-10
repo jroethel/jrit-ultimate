@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
@@ -24,6 +24,24 @@ const nameAt = (root: string) => {
   } catch {
     return undefined
   }
+}
+
+// Pi upstream: @earendil-works/pi-coding-agent@1.8.0 dist/core/extensions/loader.js — mirrors getAliases(): Pi gives the packages it loads its own @earendil-works/* copies, so the package's declared peers resolve to the host's instances instead of failing in Pi's npm dir.
+const peersFromHost = (root: string) => {
+  const { peerDependencies = {} } = JSON.parse(
+    readFileSync(join(root, 'package.json'), 'utf8'),
+  ) as {
+    peerDependencies?: Record<string, string>
+  }
+  const peers = Object.keys(peerDependencies)
+  const rootUrl = pathToFileURL(join(root, '/')).href
+  registerHooks({
+    resolve: (specifier, context, nextResolve) =>
+      context.parentURL?.startsWith(rootUrl) &&
+      peers.some((peer) => specifier === peer || specifier.startsWith(`${peer}/`))
+        ? nextResolve(specifier, { ...context, parentURL: import.meta.url })
+        : nextResolve(specifier, context),
+  })
 }
 
 const resolveOwnExport = (root: string, subpath: string) =>
@@ -52,6 +70,7 @@ export async function startPiOpenTelemetry(cwd: string): Promise<PiOpenTelemetry
     return undefined
   }
   const entry = resolveOwnExport(root, 'host')
+  peersFromHost(root)
   const host: { startHostTelemetry: StartHostTelemetry } = await import(pathToFileURL(entry).href)
   return host.startHostTelemetry({ name: 'ultimate' })
 }
