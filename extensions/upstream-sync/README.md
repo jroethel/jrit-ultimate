@@ -1,0 +1,63 @@
+Merges the upstream Ultimate repository into this fork once a day, runs the lander's checks, pushes the merge to the fork and fast-forwards the clone.
+
+## When it runs
+
+On by default. Every 30 s a pass runs in the Ultimate whose project is the clone itself (`host.ultimateRoot`, or
+host.json `project`), never in a preview, and only while the clone has an `upstream` remote: a clone without one
+(an ordinary install) never sees it do anything. Each machine has `~/.ultimate/operations/upstream/host.json`,
+read on every pass:
+
+```json
+{ "enabled": true, "at": "01:00", "project": "/path/to/the/clone" }
+```
+
+A missing file or key means on, `01:00` and the clone. `"enabled": false` stops the sync on that machine from the
+next pass; the panel's "On this machine" switch and daily time write it. The same folder keeps the state:
+`status.json`, `memory.json`, the scratch worktree `merge/`, the flags `check`, `approve`, `skip` the actions leave
+for the next pass, and `restarted`.
+
+## The daily check
+
+At `at` in `timeZone` it fetches `upstream` and `origin` and picks a target on `upstream/<branch>` by `freshness`:
+`latest` (newest), `quiet` (newest once upstream has not pushed for 3 h, else hourly retries), `24h` (default) or
+`48h` (newest first-parent commit at least that old). A failed fetch retries `fetchRetries` times (default 3),
+`fetchRetryDelay` seconds apart (default 3600), carrying an approve along; only a fetch that fails every retry is
+refused. A fetch of a GitHub origin retries over the other transport (SSH ↔ HTTPS).
+
+With `autoMerge` off (default) a new range is reported once and waits for Merge or Skip. On Merge (or with
+`autoMerge` on) it merges in the scratch worktree and runs the lander's checks there: `pnpm install
+--frozen-lockfile --prefer-offline`, `pnpm check`, `pnpm test:affected` (one retry), with `ULTIMATE_LANDER_BASE` set
+to the clone's HEAD. Then it pushes the merge to `origin/<branch>` (non-force, retried once over the other
+transport) and only after a successful push fast-forwards the clone. When the push fails:
+
+- origin already holds the target (another machine merged it): the state is `current`, the merge is dropped and the
+  clone is left for the `update` extension to fast-forward;
+- origin is unreachable: the state is `merged`, not pushed yet; the push is retried every minute, then the clone
+  fast-forwards, and @ultimate hears `upstream-sync pushed:`;
+- otherwise: `failed`, with git's message.
+
+Nothing lands on a conflict or a failed check. A conflict waits in the scratch worktree to be resolved, committed
+and approved; Merge again after a failed check of a resolved conflict runs the checks on that resolution again. A
+host restarted during the checks turns `checking` into `failed` (Merge again), back into `conflict` (approve again),
+or `merged` with the push still owed. With `autoRestart` on, a merge that changed the core restarts the host once.
+
+## Preferences
+
+`upstreamSync` in `~/.ultimate/settings.json`, shared by the user's machines: `autoMerge` (false), `autoRestart`
+(false), `freshness` (`24h`), `timeZone` (`America/New_York`), `fetchRetries` (3), `fetchRetryDelay` (3600),
+`branch` (`main`) and `checks` (`[{ command, timeout, retry? }]`, default the lander's).
+
+## Messages to @ultimate
+
+A result the user should hear arrives in @ultimate's conversation as an input starting `upstream-sync
+pending|merged|pushed|conflict|failed|refused|current:`, with one line on how to handle it. Each is sent once
+(its request id is the state, target and check time).
+
+## Panel, Inbox item and actions
+
+The Upstream sync panel (⌘K "Upstream sync…") has the machine switch and daily time, the shared switches,
+freshness, fetch retries, the last check and Merge / Skip / Check now. A sync that waits on the user is an Inbox
+item keyed `upstream-sync:<target>:<state>` (`pending`, `checking`, `failed`, `conflict`, or `merged` with a
+restart owed). Actions, also for agents: `state`, `set {autoMerge?, autoRestart?, freshness?, fetchRetries?,
+fetchRetryDelay?}`, `host {enabled?, at?}`, `check`, `approve`, `skip`. `state` also says `inactive`, why this
+process runs no passes, and in `conflict` `resolved`, whether the scratch merge is committed without conflict markers.
