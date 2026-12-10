@@ -3,7 +3,8 @@ Merges the upstream Ultimate repository into this fork once a day, runs the land
 ## When it runs
 
 On by default. Every 30 s a pass runs in the Ultimate whose project is the clone itself (`host.ultimateRoot`, or
-host.json `project`), never in a preview, and only while the clone has an `upstream` remote: a clone without one
+host.json `project`): several Ultimate servers can run from one clone, and only that one syncs; the others stay
+inactive. Never in a preview, and only while the clone has an `upstream` remote: a clone without one
 (an ordinary install) never sees it do anything. Each machine has `~/.ultimate/operations/upstream/host.json`,
 read on every pass:
 
@@ -34,10 +35,16 @@ transport) and only after a successful push fast-forwards the clone. When the pu
   clone is left for the `update` extension to fast-forward;
 - origin is unreachable: the state is `merged`, not pushed yet; the push is retried every minute, then the clone
   fast-forwards, and @ultimate hears `upstream-sync pushed:`;
-- otherwise: `failed`, with git's message.
+- origin is reachable but refuses the push (a hook, permissions, a branch that moved without the target): `failed`,
+  with git's message; Merge again retries.
+
+The push sends the merge commit, so a clone ahead of origin is pushed together with the merge, as the lander's own
+push does.
 
 Nothing lands on a conflict or a failed check. A conflict waits in the scratch worktree to be resolved, committed
-and approved; Merge again after a failed check of a resolved conflict runs the checks on that resolution again. A
+and approved. While a conflicted merge waits there (`conflict`, or `failed` after its checks), the daily check,
+Check now, auto-merge and a refusal leave it in place; only approve or skip moves on, and Merge again runs the
+checks on the committed resolution again. Uncommitted edits in the worktree fail the landing before the checks. A
 host restarted during the checks turns `checking` into `failed` (Merge again), back into `conflict` (approve again),
 or `merged` with the push still owed. With `autoRestart` on, a merge that changed the core restarts the host once.
 

@@ -35,7 +35,7 @@ const GIT_TIMEOUT_MS = 300_000
 
 const count = (value: unknown, fallback: number, min: number) =>
   typeof value === 'number' && Number.isInteger(value) && value >= min ? value : fallback
-const validAt = (value: unknown): value is string =>
+export const validAt = (value: unknown): value is string =>
   typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 
 export function readPrefs(
@@ -182,6 +182,10 @@ const mergedMessage = (
   push: string,
 ) =>
   `Merged ${status.count} HazAT commits (${short(status.merge)}), ${push}; ${restartNote(config, status.restart)}.`
+const pushedNote = (moved: boolean) =>
+  moved
+    ? 'pushed to origin'
+    : 'pushed to origin; the clone had moved, so the update item fast-forwards it'
 const NO_RETRY = { fetchFailures: undefined, retryAt: undefined, retryApproved: undefined }
 
 export const messageId = (status: Pick<Status, 'state' | 'target' | 'checkedAt'>) =>
@@ -219,7 +223,7 @@ export class Sync {
   }
   private async prior() {
     const status = await this.status()
-    if (status?.state !== 'retrying') return status
+    if (!status?.retryOf) return status
     return status.retryOf && { ...status, ...status.retryOf, retryOf: undefined }
   }
   private async take(flag: string) {
@@ -247,10 +251,10 @@ export class Sync {
     return undefined
   }
 
-  async pass(process: { recovered: boolean }): Promise<Message[]> {
+  async pass(thisProcess: { recovered: boolean }): Promise<Message[]> {
     if (await this.inactive()) return []
-    const recovered = process.recovered ? undefined : await this.recover()
-    process.recovered = true
+    const recovered = thisProcess.recovered ? undefined : await this.recover()
+    thisProcess.recovered = true
     return [...(recovered ? [recovered] : []), ...(await this.tick())]
   }
 
@@ -319,7 +323,24 @@ export class Sync {
       )
       return false
     }
-    return (await tryGit(clone, 'merge', '--quiet', '--ff-only', merge)).ok
+    await git(clone, 'merge', '--quiet', '--ff-only', merge)
+    return true
+  }
+
+  private async mergedStatus(config: Config, info: Partial<Status>, merge: string, note: string) {
+    const files = lines(await git(this.env.clone, 'diff', '--name-only', info.base!, merge))
+    const restart = needsRestart(files)
+    return {
+      ...info,
+      state: 'merged' as const,
+      step: undefined,
+      merge,
+      layers: layersOf(files),
+      restart,
+      conflicts: undefined,
+      log: undefined,
+      message: mergedMessage(config, { ...info, merge, restart }, note),
+    }
   }
 
   private async pushOutcome(config: Config, merge: string, target: string) {
@@ -348,9 +369,11 @@ export class Sync {
       )
       return undefined
     }
-    await this.remember({ landed: undefined, pushAt: undefined })
-    await this.dropWorktree()
     const info = { ...status, base, target, count: status?.count ?? 0 }
+    if (outcome.kind !== 'pushed') {
+      await this.remember({ landed: undefined, pushAt: undefined })
+      await this.dropWorktree()
+    }
     if (outcome.kind === 'elsewhere') return this.mergedElsewhere(config, info)
     if (outcome.kind === 'rejected')
       return this.failed(
@@ -359,26 +382,13 @@ export class Sync {
         `Pushing merge ${short(landed)} to origin was refused: ${outcome.why}`,
       )
     const moved = await this.fastForwardClone(config, base, landed)
-    const files = lines(await git(this.env.clone, 'diff', '--name-only', base, landed))
-    const layers = layersOf(files)
-    const restart = needsRestart(files)
-    const note = moved
-      ? 'pushed to origin'
-      : 'pushed to origin; the clone had moved, so the update item fast-forwards it'
-    const next = await this.setStatus(config, {
-      ...info,
-      state: 'merged',
-      step: undefined,
-      merge: landed,
-      layers,
-      restart,
-      conflicts: undefined,
-      log: undefined,
-      message: mergedMessage(config, { ...info, merge: landed, restart }, note),
-    })
+    await this.remember({ landed: undefined, pushAt: undefined })
+    await this.dropWorktree()
+    const next = await this.mergedStatus(config, info, landed, pushedNote(moved))
+    await this.setStatus(config, next)
     return {
       id: `upstream-sync:pushed:${landed}`,
-      text: `upstream-sync pushed: merge ${short(landed)} (${info.count} HazAT commits up to ${short(target)}) reached origin on a later try; ${moved ? 'the clone fast-forwarded' : 'the clone had moved, so the update item fast-forwards it'}; touches ${layers.join(', ')}; ${restartNote(config, next.restart)}.`,
+      text: `upstream-sync pushed: merge ${short(landed)} (${info.count} HazAT commits up to ${short(target)}) reached origin on a later try; ${moved ? 'the clone fast-forwarded' : 'the clone had moved, so the update item fast-forwards it'}; touches ${next.layers.join(', ')}; ${restartNote(config, next.restart)}.`,
     }
   }
 
@@ -396,7 +406,7 @@ export class Sync {
         state: 'merged',
         step: undefined,
         merge: landed,
-        message: `The checks of ${status.count} HazAT commits passed as ${short(landed)}; the host restarted before the push, which the next pass makes, then fast-forwards the clone.`,
+        message: `The checks of ${status.count} HazAT commits passed as ${short(landed)}; the host restarted before the push or the fast-forward, which the next pass finishes.`,
       })
       return undefined
     }
@@ -462,10 +472,22 @@ export class Sync {
   async check(config: Config, approved: boolean): Promise<Message | undefined> {
     const { branch } = config
     const clone = this.env.clone
+    const current = await this.status()
     const previous = await this.prior()
+    const held = !!previous?.conflicts?.length && existsSync(this.worktree())
     const refuse = async (message: string) => {
-      const repeated = previous?.state === 'refused' && previous.message === message
-      const full = await this.setStatus(config, { state: 'refused', message })
+      const repeated = current?.state === 'refused' && current.message === message
+      const full = await this.setStatus(
+        config,
+        held
+          ? {
+              ...previous,
+              state: 'refused',
+              message,
+              retryOf: { state: previous.state, message: previous.message },
+            }
+          : { state: 'refused', message },
+      )
       return repeated
         ? undefined
         : { id: messageId(full), text: `upstream-sync refused: ${message}` }
@@ -507,19 +529,16 @@ export class Sync {
       return refuse(`${clone} is behind origin/${branch}; update it first`)
     const base = await git(clone, 'rev-parse', 'HEAD')
 
-    if (previous?.state === 'conflict' && existsSync(this.worktree())) {
-      if (!approved) {
-        await this.setStatus(config, { ...previous, message: previous.message })
-        return undefined
-      }
-      return this.finishConflict(config, previous, base)
+    if (held && !approved) {
+      await this.setStatus(config, { ...previous, retryOf: undefined })
+      return undefined
     }
     if (
-      approved &&
-      previous?.state === 'failed' &&
-      previous.conflicts?.length &&
-      previous.base === base &&
-      (await conflictResolved(this.worktree(), previous.target, previous.conflicts))
+      held &&
+      (previous.state === 'conflict' ||
+        (previous.state === 'failed' &&
+          previous.base === base &&
+          (await conflictResolved(this.worktree(), previous.target, previous.conflicts))))
     )
       return this.finishConflict(config, previous, base)
 
@@ -627,6 +646,12 @@ export class Sync {
       )
     if ((await tryGit(worktree, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).ok)
       await git(worktree, 'commit', '--quiet', '--no-edit')
+    if (await git(worktree, 'status', '--porcelain', '--untracked-files=no'))
+      return this.failed(
+        config,
+        previous,
+        `${worktree} has uncommitted changes; commit or discard them there, then approve.`,
+      )
     const target = previous.target!
     if (!(await tryGit(worktree, 'merge-base', '--is-ancestor', target, 'HEAD')).ok)
       return this.failed(
@@ -723,29 +748,17 @@ export class Sync {
       )
     await this.remember({ landed: merge, pushAt: undefined })
     const outcome = await this.pushOutcome(config, merge, info.target)
-    const files = lines(await git(clone, 'diff', '--name-only', info.base, merge))
-    const layers = layersOf(files)
-    const restart = needsRestart(files)
     if (outcome.kind === 'offline') {
       await this.remember({ pushAt: this.now().getTime() + PUSH_RETRY_MS })
       const note = `not pushed yet (${outcome.why}); retried every minute, and the clone fast-forwards after the push`
+      const merged = await this.mergedStatus(config, info, merge, note)
       return this.fire(
         config,
-        {
-          ...info,
-          state: 'merged',
-          step: undefined,
-          merge,
-          layers,
-          restart,
-          conflicts: undefined,
-          log: undefined,
-          message: mergedMessage(config, { ...info, merge, restart }, note),
-        },
-        `upstream-sync merged: ${info.count} HazAT commits up to ${short(info.target)} as ${short(merge)}, ${note}; touches ${layers.join(', ')}.`,
+        merged,
+        `upstream-sync merged: ${info.count} HazAT commits up to ${short(info.target)} as ${short(merge)}, ${note}; touches ${merged.layers.join(', ')}.`,
       )
     }
-    await this.remember({ landed: undefined, pushAt: undefined })
+    if (outcome.kind !== 'pushed') await this.remember({ landed: undefined, pushAt: undefined })
     if (outcome.kind === 'elsewhere') {
       await this.dropWorktree()
       return this.mergedElsewhere(config, info)
@@ -757,24 +770,14 @@ export class Sync {
         `Pushing merge ${short(merge)} to origin was refused: ${outcome.why}`,
       )
     const moved = await this.fastForwardClone(config, info.base, merge)
+    await this.remember({ landed: undefined, pushAt: undefined })
     await this.dropWorktree()
-    const note = moved
-      ? 'pushed to origin'
-      : 'pushed to origin; the clone had moved, so the update item fast-forwards it'
+    const note = pushedNote(moved)
+    const merged = await this.mergedStatus(config, info, merge, note)
     return this.fire(
       config,
-      {
-        ...info,
-        step: undefined,
-        state: 'merged',
-        merge,
-        layers,
-        restart,
-        conflicts: undefined,
-        log: undefined,
-        message: mergedMessage(config, { ...info, merge, restart }, note),
-      },
-      `upstream-sync merged: ${info.count} HazAT commits up to ${short(info.target)} as ${short(merge)}, ${note}; touches ${layers.join(', ')}; ${restartNote(config, restart)}.`,
+      merged,
+      `upstream-sync merged: ${info.count} HazAT commits up to ${short(info.target)} as ${short(merge)}, ${note}; touches ${merged.layers.join(', ')}; ${restartNote(config, merged.restart)}.`,
     )
   }
 }

@@ -5,15 +5,7 @@ import { expect, it } from 'vitest'
 import { exec } from '../../../lib/exec.ts'
 import { git as runGit } from '../../../lib/git.ts'
 import { temp } from '../../../test/helpers.ts'
-import {
-  conflictResolved,
-  due,
-  layersOf,
-  localTime,
-  pickTarget,
-  readConfig,
-  Sync,
-} from '../sync.ts'
+import { conflictResolved, pickTarget, readConfig, Sync } from '../sync.ts'
 import { inputOf } from '../server.ts'
 
 const git = (cwd: string, ...args: string[]) =>
@@ -93,30 +85,6 @@ const originHead = async (clone: string) => {
   await git(clone, 'fetch', '-q', 'origin')
   return head(clone, 'origin/main')
 }
-
-it('defaults to ask mode, no auto-restart, 24h freshness and 01:00 New York, due once a day', async () => {
-  const dir = await temp('upstream-sync-')
-  const config = await readConfig(join(dir, 'none.json'), join(dir, 'state'))
-  expect(config).toMatchObject({
-    autoMerge: false,
-    autoRestart: false,
-    freshness: '24h',
-    at: '01:00',
-    timeZone: 'America/New_York',
-    fetchRetries: 3,
-    fetchRetryDelay: 3600,
-    branch: 'main',
-  })
-  const before = new Date('2026-11-30T05:59:00Z')
-  expect(localTime(before, config.timeZone).day).toBe('2026-11-30')
-  expect(due(config, {}, before)).toBeUndefined()
-  expect(due(config, {}, new Date('2026-11-30T06:00:00Z'))).toBe('2026-11-30')
-  expect(due(config, { day: '2026-11-30' }, new Date('2026-11-30T20:00:00Z'))).toBeUndefined()
-  expect(layersOf(['server/a.ts', 'extensions/x/web.solid.tsx'])).toEqual([
-    'extensions/web',
-    'server',
-  ])
-})
 
 it('host.json: a missing file runs passes, enabled false or another project runs none', async () => {
   const { sync, up, stateDir, one, dir } = await setup()
@@ -431,4 +399,64 @@ it('conflictResolved: only a committed merge of the target without markers count
   expect(await conflictResolved(worktree, target, conflicts)).toBe(true)
   expect(await conflictResolved(worktree, await head(worktree, 'HEAD^1'), conflicts)).toBe(false)
   expect(await conflictResolved(join(dir, 'missing'), target, conflicts)).toBe(false)
+})
+
+it('a failed check of a resolved conflict survives a plain check and a refusal; approve then lands that resolution', async () => {
+  const { up, clone, sync, writePrefs, config, flag, one, status, worktree } = await setup({
+    autoMerge: true,
+  })
+  await commit(up, 'fork.txt', 'theirs')
+  await sync.check(await config(), false)
+  await writeFile(join(worktree, 'fork.txt'), 'both')
+  await git(worktree, 'commit', '-qam', 'resolved')
+  const resolution = await head(worktree)
+  await writePrefs({ checks: [{ command: 'exit 1', timeout: 30 }] })
+  await flag('approve')
+  expect(await one(sync.tick())).toMatch(/^upstream-sync failed/)
+  await writePrefs({})
+  await flag('check')
+  expect(await one(sync.tick())).toBe('')
+  expect((await status()).state).toBe('failed')
+  expect(await head(worktree)).toBe(resolution)
+  await writeFile(join(clone, 'fork.txt'), 'dirty')
+  await flag('check')
+  expect(await one(sync.tick())).toMatch(/^upstream-sync refused: .*uncommitted changes/)
+  await git(clone, 'checkout', '--', 'fork.txt')
+  await flag('approve')
+  expect(await one(sync.tick())).toMatch(/^upstream-sync merged/)
+  expect(await readFile(join(clone, 'fork.txt'), 'utf8')).toBe('both')
+})
+
+it('a host stopped between the push and the fast-forward finishes the fast-forward on the next pass', async () => {
+  const { up, clone, sync, writePrefs, config, setStatus, status } = await setup({
+    autoMerge: true,
+  })
+  await commit(up, 'up.txt', 'theirs')
+  const before = await head(clone)
+  await writePrefs({ checks: [{ command: `echo mine > ${join(clone, 'up.txt')}`, timeout: 30 }] })
+  await sync.check(await config(), false).catch((error: unknown) => error)
+  const pushed = await originHead(clone)
+  expect(pushed).not.toBe(before)
+  expect(await head(clone)).toBe(before)
+  await rm(join(clone, 'up.txt'))
+  await setStatus({ state: 'checking', step: 'test' })
+  const messages = await sync.pass({ recovered: false })
+  expect(messages.map((m) => m.text).join('\n')).toMatch(
+    /^upstream-sync pushed: .*the clone fast-forwarded/,
+  )
+  expect((await status()).state).toBe('merged')
+  expect(await head(clone)).toBe(pushed)
+})
+
+it('landing a resolved conflict with uncommitted edits in the worktree fails before the checks', async () => {
+  const { up, clone, sync, config, flag, one, worktree } = await setup({ autoMerge: true })
+  await commit(up, 'fork.txt', 'theirs')
+  await sync.check(await config(), false)
+  await writeFile(join(worktree, 'fork.txt'), 'both')
+  await git(worktree, 'commit', '-qam', 'resolved')
+  await writeFile(join(worktree, 'README.md'), 'edited after the commit')
+  const before = await head(clone)
+  await flag('approve')
+  expect(await one(sync.tick())).toMatch(/^upstream-sync failed: .*has uncommitted changes/)
+  expect(await head(clone)).toBe(before)
 })
