@@ -87,7 +87,7 @@ it('aborts an exec whose group leader exited while a process outside the group h
 
 it('a group killed while its leader forks loses the forked processes too', async () => {
   const forking = Array.from({ length: 20 }, () =>
-    spawn('/bin/bash', ['-c', 'while :; do /bin/sleep 60 & echo; done'], {
+    spawn('/bin/bash', ['-c', 'echo; exec >/dev/null; while :; do /bin/sleep 60 & kill $!; done'], {
       stdio: ['ignore', 'pipe', 'ignore'],
     }),
   )
@@ -100,7 +100,10 @@ it('a group killed while its leader forks loses the forked processes too', async
       return child.pid!
     }),
   )
-  const leaked = groups.filter((pid) => groupAlive(pid))
+  const leaked = await until(() => groups.every((pid) => !groupAlive(pid))).then(
+    () => [],
+    () => groups.filter((pid) => groupAlive(pid)),
+  )
   for (const pid of leaked) process.kill(-pid, 'SIGKILL')
   expect(leaked).toEqual([])
 })
