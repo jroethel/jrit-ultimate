@@ -50,14 +50,18 @@ it('knows optional extensions and the core tier', () => {
   expect(core).toEqual(expect.arrayContaining(['conversations', 'subagents', 'workspaces']))
 })
 
-/** What turning each required built-in off keeps off with it: the default-on built-ins that declare `requires`. */
-const keptOff: Record<string, string[]> = {
-  dictation: ['side-chat'],
-  'page-agent': ['side-chat'],
-  questions: ['inbox'],
-  'read-aloud': ['side-chat'],
-  shortcuts: ['retract'],
-  system: ['ui'],
+/** What turning each required built-in off keeps off with it: the default-on built-ins that declare `requires`, and what they require. */
+const keptOff: Record<string, [string, string][]> = {
+  dictation: [['side-chat', 'dictation']],
+  'page-agent': [['side-chat', 'page-agent']],
+  inbox: [['upstream-sync', 'inbox']],
+  questions: [
+    ['inbox', 'questions'],
+    ['upstream-sync', 'inbox'],
+  ],
+  'read-aloud': [['side-chat', 'read-aloud']],
+  shortcuts: [['retract', 'shortcuts']],
+  system: [['ui', 'system']],
 }
 
 it.concurrent.each(optional)('boots cleanly with %s disabled', async (name) => {
@@ -65,7 +69,9 @@ it.concurrent.each(optional)('boots cleanly with %s disabled', async (name) => {
   expect(state.enabled).not.toContain(name)
   expect(state.errors).toEqual([])
   expect(state.diagnostics).toEqual(
-    (keptOff[name] ?? []).map((other) => `${other} stays off: it requires ${name}, which is off`),
+    (keptOff[name] ?? []).map(
+      ([other, required]) => `${other} stays off: it requires ${required}, which is off`,
+    ),
   )
   expect(state.missing).toEqual([])
   expect(state.tools).toContain('bash')
