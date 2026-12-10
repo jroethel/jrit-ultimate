@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { ignoring, isMissing } from '../../lib/errors.shared.ts'
 import { exec } from '../../lib/exec.ts'
+import { groupAlive } from '../../lib/process-group.ts'
 import { spawn } from '../../lib/spawn.ts'
 import { temp, until } from '../helpers.ts'
 
@@ -53,6 +54,55 @@ it('an aborted exec stops the whole process group, grandchildren included', asyn
   abort.abort()
   await expect(run).rejects.toMatchObject({ name: 'AbortError' })
   await gone(grandchild)
+})
+
+it('aborts an exec whose group leader exited while a process outside the group holds its output', async () => {
+  const directory = await temp()
+  const leaderFile = join(directory, 'leader')
+  const keeperFile = join(directory, 'keeper')
+  const leaveGroupKeepingOutput = `fork() or exit; setpgrp(0, 0); open my $f, ">", $ARGV[0]; print $f "$$\\n"; close $f; sleep 10`
+  const abort = new AbortController()
+  const run = exec(
+    'sh',
+    [
+      '-c',
+      `echo $$ > "$0"; perl -e '${leaveGroupKeepingOutput}' "$1" & sleep 0.2`,
+      leaderFile,
+      keeperFile,
+    ],
+    { signal: abort.signal },
+  )
+  const recorded = async (file: string) => {
+    await until(
+      async () =>
+        (await readFile(file, 'utf8').catch(ignoring(isMissing)))?.endsWith('\n') ?? false,
+    )
+    return Number((await readFile(file, 'utf8')).trim())
+  }
+  grandchildren.add(await recorded(keeperFile))
+  await gone(await recorded(leaderFile))
+  abort.abort()
+  await expect(run).rejects.toMatchObject({ name: 'AbortError' })
+})
+
+it('a group killed while its leader forks loses the forked processes too', async () => {
+  const forking = Array.from({ length: 20 }, () =>
+    spawn('/bin/bash', ['-c', 'while :; do /bin/sleep 60 & echo; done'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }),
+  )
+  const groups = await Promise.all(
+    forking.map(async (child) => {
+      await new Promise((resolve) => child.stdout.once('data', resolve))
+      child.stdout.resume()
+      process.kill(-child.pid!, 'SIGKILL')
+      await new Promise((resolve) => child.once('close', resolve))
+      return child.pid!
+    }),
+  )
+  const leaked = groups.filter((pid) => groupAlive(pid))
+  for (const pid of leaked) process.kill(-pid, 'SIGKILL')
+  expect(leaked).toEqual([])
 })
 
 it('an exec past its timeout stops the whole process group, grandchildren included', async () => {
