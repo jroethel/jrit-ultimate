@@ -20,7 +20,15 @@ import {
   StateAction,
 } from './refs.ts'
 import type { Freshness, Message, State, Status, SyncState } from './refs.ts'
-import { conflictResolved, FRESHNESS, readConfig, readHostFile, stateDirOf, Sync } from './sync.ts'
+import {
+  conflictResolved,
+  FRESHNESS,
+  readConfig,
+  readHostFile,
+  stateDirOf,
+  Sync,
+  validAt,
+} from './sync.ts'
 
 export const PASS_MS = 30_000
 
@@ -135,8 +143,7 @@ export const actions = {
     const { enabled, at } = (args ?? {}) as { enabled?: unknown; at?: unknown }
     if (enabled !== undefined && typeof enabled !== 'boolean')
       throw new Error('enabled must be a boolean')
-    if (at !== undefined && (typeof at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(at)))
-      throw new Error('at must be a time HH:MM, such as 01:00')
+    if (at !== undefined && !validAt(at)) throw new Error('at must be a time HH:MM, such as 01:00')
     await mkdir(stateDir(host), { recursive: true })
     await updateSettings(join(stateDir(host), 'host.json'), (file) => {
       if (enabled !== undefined) file.enabled = enabled
