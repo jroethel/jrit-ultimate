@@ -69,3 +69,30 @@ export function codexReading(body: unknown, at: number): Reading | undefined {
     ...(typeof body.plan_type === 'string' ? { plan: body.plan_type } : {}),
   }
 }
+
+export function zaiReading(body: unknown, at: number): Reading | undefined {
+  const limits = isObject(body) && isObject(body.data) ? body.data.limits : undefined
+  if (!Array.isArray(limits)) return undefined
+  const entries = limits.filter(isObject).flatMap((entry) => {
+    const used = number(entry.percentage)
+    return used === undefined
+      ? []
+      : [{ type: entry.type, used, resetsAt: number(entry.nextResetTime) }]
+  })
+  const tokens = entries
+    .filter((entry) => entry.type === 'TOKENS_LIMIT')
+    .toSorted((a, b) => (a.resetsAt ?? Infinity) - (b.resetsAt ?? Infinity))
+  const names = ['five_hour', 'seven_day']
+  const windows: Window[] = [
+    ...tokens.slice(0, names.length).map((entry, index) => ({ ...entry, name: names[index] })),
+    ...entries
+      .filter((entry) => entry.type === 'TIME_LIMIT')
+      .map((entry) => ({ ...entry, name: 'mcp_month' })),
+  ].map(({ name, used, resetsAt }) => ({
+    name,
+    used,
+    ...(resetsAt === undefined ? {} : { resetsAt }),
+    ...(used >= 100 ? { limited: true as const } : {}),
+  }))
+  return windows.length ? { at, windows } : undefined
+}
