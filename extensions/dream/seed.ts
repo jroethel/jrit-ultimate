@@ -14,7 +14,7 @@ import { Memory, Roots } from '../lineage/api.ts'
 import { Messages } from '../messages/api.ts'
 import type { Automation } from '../automations/types.shared.ts'
 import { BuiltInDoc, PauseDoc } from './built-ins.ts'
-import type { Prepared } from './refs.ts'
+import type { ChapterEntry, Prepared } from './refs.ts'
 import type { Seed } from './types.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -277,7 +277,50 @@ function openWorkText({ from, open, questions }: Seed) {
   ]
 }
 
-function chapterText(host: ExtensionHost, seed: Seed) {
+type ProjectAutomations = NonNullable<ChapterEntry['automations']>
+
+async function resumeProjectAutomations(host: ExtensionHost, seed: Seed) {
+  const signal = new AbortController().signal
+  const ranBefore = seed.scripts.filter((item) => item.scope === 'project')
+  const found = ((await host.invoke('automations', 'list', null, signal)) as Automation[]).filter(
+    (item) => item.scope === 'project',
+  )
+  const result: ProjectAutomations = { resumed: [], stopped: [] }
+  for (const { id, name, enabled } of found) {
+    if (!ranBefore.some((item) => item.id === id)) result.stopped.push({ id, name })
+    else if (enabled) result.resumed.push({ id, name })
+    else
+      try {
+        await host.invoke('automations', 'resume', { id }, signal)
+        result.resumed.push({ id, name })
+      } catch (error) {
+        result.stopped.push({ id, name, reason: String(error) })
+      }
+  }
+  for (const { id, name } of ranBefore)
+    if (!found.some((item) => item.id === id))
+      result.stopped.push({
+        id,
+        name,
+        reason: `no trusted .ultimate/automations/${id}/automation.json in this checkout`,
+      })
+  return result
+}
+
+const namesOf = (items: ProjectAutomations['stopped']) =>
+  items.map(({ id, name, reason }) => `${id} (${name})${reason ? `: ${reason}` : ''}`).join('; ')
+
+function projectAutomationsText({ resumed, stopped }: ProjectAutomations) {
+  if (!resumed.length && !stopped.length) return []
+  return [
+    '',
+    'Project automations in this chapter:',
+    ...(resumed.length ? [`- Resumed, as they ran before: ${namesOf(resumed)}`] : []),
+    ...(stopped.length ? [`- Still stopped: ${namesOf(stopped)}`] : []),
+  ]
+}
+
+function chapterText(host: ExtensionHost, seed: Seed, automations: ProjectAutomations) {
   const { from } = seed
   return [
     `We just woke up in Chapter ${host.chapter.number} · ${host.chapter.name}. Chapter ${from.number} · ${from.name} stays on disk: read it with codemode \`ultimate.entries(id, { chapter: '${from.name}' })\` / \`search\` / \`conversations\`; ids continue across chapters, so \`#123\` sources and links into it still name one conversation; write cross-chapter links as \`${from.name}#123\`.`,
@@ -291,8 +334,9 @@ function chapterText(host: ExtensionHost, seed: Seed) {
     seed.continues.handoff,
     '</handoff>',
     ...openWorkText(seed),
+    ...projectAutomationsText(automations),
     '',
-    'Greet the user in one or two lines, say you are ready, then continue that work: check what is still open (branches, questions, to-dos) and pick it up. The user may check you in a side chat: what this project is, what is open, what the rules are and who you work with.',
+    `Greet the user in one or two lines, say you are ready${automations.resumed.length || automations.stopped.length ? ', name the project automations that were resumed and those still stopped and ask the user to review them' : ''}, then continue that work: check what is still open (branches, questions, to-dos) and pick it up. The user may check you in a side chat: what this project is, what is open, what the rules are and who you work with.`,
   ].join('\n')
 }
 
@@ -313,6 +357,7 @@ export async function applySeed(host: ExtensionHost) {
       await host.need(SubagentsApi).standing('ultimate', context),
       context,
     ))!
+    const automations = await resumeProjectAutomations(host, seed)
     await harness.commit(async function seedDocumentsAndEntry(tx) {
       const receipt = await tx.doc(SeedState, ROOT_CONVERSATION_ID)
       if (receipt.applied !== undefined) return
@@ -344,7 +389,7 @@ export async function applySeed(host: ExtensionHost) {
       await ultimate.admit(tx, {
         type: 'input',
         requestId: `dream.chapter:${host.chapter.name}`,
-        content: chapterText(host, seed),
+        content: chapterText(host, seed, automations),
         entry: {
           kind: 'dream.chapter',
           data: {
@@ -353,6 +398,7 @@ export async function applySeed(host: ExtensionHost) {
             name: host.chapter.name,
             learned: seed.learned,
             carried: seed.counts,
+            ...(automations.resumed.length || automations.stopped.length ? { automations } : {}),
           },
         },
         whenBusy: 'followUp',

@@ -94,6 +94,7 @@ function Morning(props: { data: ChapterEntry; at?: number }) {
           </ul>
         )}
         <Show when={props.data.carried}>{(counts) => <Carried counts={counts()} />}</Show>
+        <Show when={props.data.automations}>{(found) => <Automations found={found()} />}</Show>
       </div>
       <Show when={sideChats()}>
         <Awake data={props.data} />
@@ -113,6 +114,28 @@ function Carried(props: { counts: Seed['counts'] }) {
       <span class="text-foreground/80">Carried</span>{' '}
       {parts() || 'nothing: no memory or open work came along'}
     </p>
+  )
+}
+
+function Automations(props: { found: NonNullable<ChapterEntry['automations']> }) {
+  return (
+    <div class="space-y-1 text-[12.5px] leading-snug text-muted-foreground" data-dream-automations>
+      <p class="text-foreground/85">Review your project automations:</p>
+      <Show when={props.found.resumed.length}>
+        <p>
+          <span class="text-foreground/80">Resumed</span>{' '}
+          {props.found.resumed.map((item) => item.name).join(' · ')}
+        </p>
+      </Show>
+      <Show when={props.found.stopped.length}>
+        <p>
+          <span class="text-foreground/80">Still stopped</span>{' '}
+          {props.found.stopped
+            .map((item) => (item.reason ? `${item.name} (${item.reason})` : item.name))
+            .join(' · ')}
+        </p>
+      </Show>
+    </div>
   )
 }
 
