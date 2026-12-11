@@ -38,10 +38,11 @@ export function paceOf(
       : window.used / elapsed
   const projected = window.used + rate * Math.max(0, left)
   const hits = rate > 0 ? at + (100 - window.used) / rate : undefined
+  if (hits !== undefined && hits <= now) return undefined
   return {
     projected,
     ...(hits !== undefined && hits < window.resetsAt ? { hitsAt: hits } : {}),
-    ...(rate > 0 ? { headroom: 100 / projected } : {}),
+    ...(rate > 0 ? { headroom: (100 - window.used) / (projected - window.used) } : {}),
   }
 }
 
@@ -82,6 +83,8 @@ export function summarize(
 const SHORT: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' }
 
 export function band(window: Window, at: number, now: number) {
+  if (isOverage(window.name) || (window.resetsAt !== undefined && window.resetsAt <= now))
+    return undefined
   if (window.limited) return 'limited'
   const pace = paceOf(window, at, now)
   if (!pace) return undefined
