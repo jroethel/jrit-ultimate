@@ -94,6 +94,7 @@ export function OverlayChanges(props: {
     !changes().settings.length &&
     !tools().added.length &&
     !tools().removed.length &&
+    !skills().narrowsEverySkill &&
     !skills().added.length &&
     !skills().removed.length
   const inherited = () => props.base.instructions.split('\n').length
@@ -126,7 +127,9 @@ export function OverlayChanges(props: {
                 <Names items={tools().removed} sign="−" />
               </Row>
             </Show>
-            <Show when={skills().added.length || skills().removed.length}>
+            <Show
+              when={skills().narrowsEverySkill || skills().added.length || skills().removed.length}
+            >
               <Row label="skills">
                 <Show
                   when={skills().narrowsEverySkill}
@@ -140,7 +143,9 @@ export function OverlayChanges(props: {
                   <span class="text-muted-foreground/70 line-through decoration-muted-foreground/40">
                     every skill
                   </span>
-                  <span class="text-muted-foreground/70">→ only</span>
+                  <span class="text-muted-foreground/70">
+                    → {skills().added.length ? 'only' : 'none'}
+                  </span>
                   <Names items={skills().added} />
                 </Show>
               </Row>

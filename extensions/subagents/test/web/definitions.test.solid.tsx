@@ -318,9 +318,7 @@ it('shows what an overlay changes, apart from what it inherits', async () => {
   harness.fetch.mockImplementation(async (url, init) =>
     (url as string).endsWith('/definition')
       ? Response.json({
-          result: (init!.body as string).includes('bodyless')
-            ? shown({ skills: ['solid-ui'] })
-            : withBody,
+          result: (init!.body as string).includes('bodyless') ? shown({ skills: [] }) : withBody,
         })
       : originalFetch(url, init),
   )
@@ -344,6 +342,6 @@ it('shows what an overlay changes, apart from what it inherits', async () => {
   expect(instructions).not.toContain('# review')
 
   await open('bodyless')
-  expect(section('Settings the overlay changes')).toContain('solid-ui')
+  expect(section('Settings the overlay changes')).toContain('every skill→ none')
   expect(section('Instructions the overlay adds')).toContain('Instructions unchanged')
 })
