@@ -9,7 +9,8 @@ import { identify } from '../lib/process-group.ts'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { FauxProviderHandle } from '@earendil-works/pi-ai/providers/faux'
-import { startPiOpenTelemetry } from './pi-opentelemetry.ts'
+import { SERVICE, startPiOpenTelemetry } from './pi-opentelemetry.ts'
+import type { TelemetryStatus } from './pi-opentelemetry.ts'
 import { ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent'
 import { AgentDoc, createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -143,11 +144,10 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     ...(startedOnOwnUserHome ? { modelsStorePath: privateModelsStore(userHome) } : {}),
   })
   const settings = SettingsManager.create(projectRoot)
+  let telemetryError: string | undefined
   const otel = await startPiOpenTelemetry(projectRoot).catch((error: unknown) => {
-    options.report?.({
-      level: 'error',
-      message: `OpenTelemetry export is off: ${error instanceof Error ? error.message : String(error)}`,
-    })
+    telemetryError = error instanceof Error ? error.message : String(error)
+    options.report?.({ level: 'error', message: `OpenTelemetry export is off: ${telemetryError}` })
     return undefined
   })
   applyHttpProxySettings(settings.getGlobalSettings().httpProxy)
@@ -226,6 +226,10 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
       return chapter
     },
     callTrace: trace,
+    telemetry: (): TelemetryStatus =>
+      otel
+        ? { on: true, receiver: otel.receiver, service: SERVICE }
+        : { on: false, ...(telemetryError === undefined ? {} : { error: telemetryError }) },
     closeTelemetry: async () => {
       await otel?.close()
     },
