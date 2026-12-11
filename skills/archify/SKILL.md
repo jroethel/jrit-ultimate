@@ -8,7 +8,7 @@ description: Generate an Archify diagram set (explorable standalone HTML, backed
 [Archify](https://github.com/tt-a1i/archify) renders diagrams from JSON you write: you read the repository, write
 one candidate JSON per diagram, and its `finalize` command validates the JSON, checks every cited source range against
 the pinned commit, renders one standalone HTML file and checks it in a real browser. This skill wraps a local checkout
-of it. Nothing is installed, and generating a set makes no network request.
+of it. Nothing is installed, and its update check stays off.
 
 ## Before you start
 
