@@ -1,4 +1,4 @@
-A **Rex** surface: the terminal sessions of the [Rex](https://rex.dev) server on this machine in a list, the selected one's screen live beside it, and what you type while the screen has focus sent to it. A prototype.
+A **Rex** surface: the terminal sessions of the [Rex](https://rex.dev) server on this machine in a list, the selected one's screen live beside it, and what you type while the screen has focus sent to it.
 
 It runs the `rex` CLI, so it needs Rex installed and its server running; otherwise the surface says what is missing.
 
@@ -6,4 +6,4 @@ It runs the `rex` CLI, so it needs Rex installed and its server running; otherwi
 - Click the screen to type. Printable keys go as text (`rex send`), the others as Rex key names (`rex send-key`: `enter`, `ctrl+c`, `shift+tab`). Keys the browser keeps (⌘W, ⌘T) never arrive.
 - The selected session is UI state `ext.rex.session`.
 
-Actions (contracts in `refs.ts`): `sessions` → the sessions or a setup state; `screen { session }` → `{ vt }`; `send { session, text | keys }`, user-only: an agent types with `rex send` in bash.
+Actions (refs in `web.solid.tsx`): `sessions` → the sessions or a setup state; `screen { session }` → `{ vt }`; `send { session, text | keys }`, user-only: an agent types with `rex send` in bash.

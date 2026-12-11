@@ -8,6 +8,7 @@ import {
   Conversation,
   Dock,
   Header,
+  actionRef,
   StatusLine,
   api,
   cn,
@@ -18,8 +19,15 @@ import {
   usePageVisible,
   useSurface,
 } from '@/sdk/solid'
-import { ScreenAction, SendAction, SessionsAction } from './refs.ts'
-import type { RexSession } from './refs.ts'
+type RexSession = { id: string; label: string }
+type RexSessions = { status: 'ok'; sessions: RexSession[] } | { status: 'setup'; reason: string }
+
+const SessionsAction = actionRef<null, RexSessions>('rex', 'sessions')
+const ScreenAction = actionRef<{ session: string }, { vt: string }>('rex', 'screen')
+const SendAction = actionRef<{ session: string; text?: string; keys?: string[] }, null>(
+  'rex',
+  'send',
+)
 
 const SURFACE = 'rex'
 

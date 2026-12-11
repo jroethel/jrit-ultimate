@@ -1,6 +1,9 @@
 import { defineExtension } from '@earendil-works/pi-durable'
-import { implementAction } from '../../lib/actions.ts'
-import { ScreenAction, SendAction, SessionsAction } from './refs.ts'
+import type { JsonValue } from '@earendil-works/chord/json'
+
+type Ctx = {
+  exec(command: string, args: string[]): Promise<{ stdout: string; stderr: string }>
+}
 
 export default defineExtension({ name: 'rex' })
 
@@ -20,7 +23,7 @@ function sessionOf(args: unknown) {
 export const userActions = ['send']
 export const pollActions = ['sessions', 'screen']
 export const actions = {
-  sessions: implementAction(SessionsAction, async (_args, ctx) => {
+  async sessions(_args: JsonValue, ctx: Ctx) {
     try {
       const { stdout } = await ctx.exec('rex', ['--autostart=false', 'ls', '--json'])
       const { sessions } = JSON.parse(stdout) as {
@@ -38,8 +41,8 @@ export const actions = {
         reason: `rex ls failed: ${(error as Error).message.slice(0, 300)}. Start the Rex server (rex server start).`,
       }
     }
-  }),
-  screen: implementAction(ScreenAction, async (args, ctx) => {
+  },
+  async screen(args: JsonValue, ctx: Ctx) {
     const session = sessionOf(args)
     const call = async (method: string, input: object) => {
       const { stdout } = await ctx.exec('rex', [
@@ -83,8 +86,8 @@ export const actions = {
         .slice(-LINES)
         .join('\n'),
     }
-  }),
-  send: implementAction(SendAction, async (args, ctx) => {
+  },
+  async send(args: JsonValue, ctx: Ctx) {
     const session = sessionOf(args)
     const { text, keys } = args as { text?: unknown; keys?: unknown }
     if (typeof text === 'string' && text.length > 0 && text.length <= 4096) {
@@ -98,5 +101,5 @@ export const actions = {
       await ctx.exec('rex', ['--autostart=false', 'send-key', '-s', session, ...(keys as string[])])
     } else throw new Error('send takes text (1 to 4096 characters) or keys (1 to 64 Rex key names)')
     return null
-  }),
+  },
 }
