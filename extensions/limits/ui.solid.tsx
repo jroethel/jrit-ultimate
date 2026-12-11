@@ -18,10 +18,9 @@ const LABELS: Record<string, string> = {
   seven_day_opus: 'Weekly · Opus',
   seven_day_sonnet: 'Weekly · Sonnet',
   seven_day_overage_included: 'Weekly · overage included',
-  mcp_month: 'MCP tools · monthly',
 }
 const label = (name: string) => LABELS[name] ?? name.replaceAll('_', ' ')
-const rank = (name: string) => (name.startsWith('seven_day') ? 0 : name === 'five_hour' ? 1 : 2)
+const rank = (name: string) => (name.startsWith('seven_day') ? 0 : 1)
 
 export const hasReset = (window: Window, now: number) =>
   window.resetsAt !== undefined && window.resetsAt <= now
