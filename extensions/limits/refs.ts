@@ -10,8 +10,22 @@ export type Window = { name: string; used: number; resetsAt?: number; limited?: 
  */
 export type Reading = { at: number; plan?: string; windows: Window[]; error?: string }
 
-/** On conversation 1: the latest reading per provider (`claude-code`, `openai-codex`), and when Codex was last asked (ms). */
-export type LimitsState = { readings: Record<string, Reading>; codexAskedAt?: number }
+/** A window's share used (0–100) at a reading's time (ms). */
+export type Sample = { at: number; used: number }
+
+/** The last hour of a window's samples, at most one per 5 minutes; dropped when `resetsAt` changes. */
+export type Ring = { resetsAt?: number; points: Sample[] }
+
+/**
+ * On conversation 1: the latest reading per provider (`claude-code`, `openai-codex`, `zai`), when Codex and Z.AI were
+ * last asked (ms), and each provider's recent samples per window name (`samples`, absent in older documents).
+ */
+export type LimitsState = {
+  readings: Record<string, Reading>
+  codexAskedAt?: number
+  zaiAskedAt?: number
+  samples?: Record<string, Record<string, Ring>>
+}
 
 /** On conversation 1: the latest usage reading of each subscription. */
 export const LimitsDoc = docRef<LimitsState>('limits.state')
