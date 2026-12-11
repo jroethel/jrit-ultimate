@@ -46,9 +46,9 @@ your report which values you used.
 
 The steering never changes the facts, only what is shown and how it is worded; every primary element keeps its
 `sources` in all four combinations. Archify has no quota for nodes, edges or cards: the counts its `guide` names are
-a ceiling for an overview, never a target to fill.
+a suggestion for an overview, never a target or a ceiling.
 
-**`depth: abstract`** is Archify's system overview: "a high-level architecture diagram" with "8–12 core components,
+**`depth: abstract`** is Archify's system overview: "a high-level architecture diagram" with "8–12 core runtime components,
 one primary request or data path, external dependencies, ownership or trust boundaries", and "supporting detail in
 cards instead of adding more edges". Group cooperating roles into accurately named subsystems. Leave secondary and
 opt-in capabilities to a card.
@@ -93,7 +93,7 @@ that call or name it.
 4. Decide the diagrams: one question each. Run `guide` alone once to see Archify's scenarios, then
    `guide "<scenario title>: <question>" --json` per diagram: it names the type, what the diagram must include and
    a copy-ready prompt, which, narrowed by the steering, is your brief. A plain question often matches no scenario
-   (`confidence: "low"`, always the system overview): then take the type from the Type router and the brief from
+   (`confidence: "low"`, usually the system overview): then take the type from the Type router and the brief from
    the steering. The manual tells its reader to skip `guide` and `doctor`; here they run.
 5. Write one `<name>.<type>.json` per diagram into the set folder, with `meta.output` `<name>.html`,
    `meta.quality_profile` `showcase`, `meta.locale` and `meta.feedback_links: false` (it removes the footer's links
