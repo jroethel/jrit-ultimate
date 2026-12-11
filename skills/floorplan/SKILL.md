@@ -94,7 +94,7 @@ hand.
 
 ```bash
 cd "<repository>" && p="" && for seg in <each folder of the path, in order>; do
-  ls -A "./$p" | grep -vx "$seg" | sed "s|^|$p|"; p="$p$seg/"
+  ls -A "./$p" | grep -vxF "$seg" | sed "s|^|$p|"; p="$p$seg/"
 done
 ```
 
@@ -118,9 +118,9 @@ locale; the page's own chrome stays English, and the plain-language check only k
 3. Read the slice of the repository the focus needs: its README, its entry points, then enough of each file to
    say what it does today, not what its name suggests.
 4. Write `floorplan/architecture.json` in the set folder as the steering says, every path in it relative to the
-   repository root, with `project`, `nodes`, `flows` and a `tour` of 3–8
-   stops (Floorplan appends the first flow as one more), plus `ignore`, `edges` and `annotations` where they apply. A file path in an edge, flow, tour stop or
-   annotation must be a file on the map.
+   repository root, with `project`, `nodes`, `flows` and a `tour` of 3–8 stops (Floorplan appends the first flow
+   as one more), plus `ignore`, `edges` and `annotations` where they apply. A file path in an edge, flow, tour
+   stop or annotation must be a file on the map.
 5. Build (the second command) and read `build.txt`. Repair from what it names until it exits 0 with no errors,
    nothing unassigned under the focus and no warning you can act on; a warning about a file outside the focus is
    not yours to fix. After three failed builds, report the errors instead of thinning the map.
@@ -150,11 +150,12 @@ python3 -I -m http.server <port> --bind 127.0.0.1 --directory "<set folder>"
 
 The server stops when your conversation concludes or Ultimate restarts; the exported HTML file is standalone and
 stays. Say what to click: double-click a part to go inside it, **Flows** for the walkthroughs, **Start here** for
-the tour, and **Filters → Show technical detail** for developer terms and exports on a layman map. The
-`floorplan/` folder beside the export holds the working files, and its `index.html` and scan name absolute local
-paths: only the exported file is for sharing, and it still carries the "Made with Floorplan" badge and every file
-path and description.
+the tour, and the filter icon beside it → **Show technical detail** for developer terms and exports on a layman
+map. The `floorplan/` folder beside the export holds the working files, and its `index.html` and scan name
+absolute local paths: only the exported file is for sharing, and it still carries the "Made with Floorplan" badge
+and every file path and description.
 
 Add one or two sentences with the key takeaway, the steering you used, and anything that changes how the map
 should be read: ignored areas, a "generated names" notice, and every high-severity item of the `HEALTH` section
-in `build.txt` (it covers the whole repository, also outside the focus), never repeating a secret's value. Leave out commands, repair rounds and warnings you fixed.
+in `build.txt` (it covers the whole repository, also outside the focus), never repeating a secret's value. Leave
+out commands, repair rounds and warnings you fixed.
