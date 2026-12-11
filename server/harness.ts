@@ -29,7 +29,7 @@ import type { HoldWebForSwap } from './supervisor-protocol.ts'
 import { activeChapter, prepareChapterSwitch } from '../lib/chapters.ts'
 import { defaultAgent } from '../lib/agents.ts'
 import { secretsAuthContext } from '../lib/secrets.ts'
-import { userEnv } from '../lib/settings.ts'
+import { userEnv, userSettingsPath } from '../lib/settings.ts'
 import type {
   ConversationId,
   Cursor,
@@ -140,7 +140,10 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   Object.assign(
     process.env,
     await userEnv(userHome).catch((error: unknown) => {
-      options.report?.({ level: 'error', message: `Settings env is not applied: ${String(error)}` })
+      options.report?.({
+        level: 'error',
+        message: `env in ${userSettingsPath(userHome)} is not applied: ${String(error)}`,
+      })
       return {}
     }),
   )

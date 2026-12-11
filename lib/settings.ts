@@ -18,9 +18,7 @@ export async function userEnv(userHome: string): Promise<Record<string, string>>
     Array.isArray(env) ||
     Object.values(env).some((value) => typeof value !== 'string')
   )
-    throw new Error(
-      `env in ${userSettingsPath(userHome)} must be an object of string values, like { "VITEST_MAX_WORKERS": "4" }`,
-    )
+    throw new Error('env must be an object of string values, like { "VITEST_MAX_WORKERS": "4" }')
   return env as Record<string, string>
 }
 
