@@ -297,3 +297,53 @@ it('shows a denied tool as unchecked and preserves the denial until it is rechec
   expect(rechecked.tools).toEqual(['read', 'bash'])
   expect(rechecked).not.toHaveProperty('denyTools')
 })
+
+it('shows what an overlay changes, apart from what it inherits', async () => {
+  const base = { ...created.definition!, name: 'overlaid', source: 'builtin' as const }
+  const shown = (definition: Partial<Shown['definition']>): Shown => ({
+    ...created,
+    source: 'builtin',
+    files: ['builtin', 'project'],
+    definition: { ...base, ...definition, overlays: ['/project/agents/overlaid.md'] },
+    base,
+  })
+  const withBody = shown({
+    model: undefined,
+    family: 'lead',
+    tools: ['read', 'bash', 'web'],
+    skills: ['solid-ui'],
+    instructions: '# review\n\n## Project additions\n\nAsk first.',
+  })
+  const originalFetch = harness.fetch.getMockImplementation()!
+  harness.fetch.mockImplementation(async (url, init) =>
+    (url as string).endsWith('/definition')
+      ? Response.json({
+          result: (init!.body as string).includes('bodyless')
+            ? shown({ skills: ['solid-ui'] })
+            : withBody,
+        })
+      : originalFetch(url, init),
+  )
+  const panel = await openPanel()
+  const open = async (name: string) => {
+    events.emit('subagents:open-definition', { name })
+    await settle()
+    flush()
+  }
+  const section = (label: string) => panel.querySelector(`[aria-label="${label}"]`)?.textContent
+  await open('overlaid')
+  expect(agent.snapshot().find((entry) => entry.label === 'Prompt view')?.value).toBe('changes')
+  const settings = section('Settings the overlay changes')
+  expect(settings).toContain('faux/orion→lead family')
+  expect(settings).toContain('+ web')
+  expect(settings).toContain('every skill→ onlysolid-ui')
+  expect(settings).not.toContain('description')
+  const instructions = section('Instructions the overlay adds')
+  expect(instructions).toContain('1 inherited line')
+  expect(instructions).toContain('Ask first.')
+  expect(instructions).not.toContain('# review')
+
+  await open('bodyless')
+  expect(section('Settings the overlay changes')).toContain('solid-ui')
+  expect(section('Instructions the overlay adds')).toContain('Instructions unchanged')
+})

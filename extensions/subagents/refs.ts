@@ -27,6 +27,8 @@ export type Definition = {
   /** What it runs on once the families apply: its pin, its family, else the default. */
   runs?: { family?: string; model?: ModelRef; thinking?: string; via: 'pin' | 'family' }
   tools?: string[]
+  /** Tools overlays add to one that inherits every tool, which has no `tools` list. */
+  addTools?: string[]
   denyTools?: string[]
   /** The skills it is given by name; absent, every skill. */
   skills?: string[]
@@ -56,6 +58,8 @@ export type Discovery = {
 /** The definition of one name: the one that applies, a later file of that name that fails to parse, the raw file. */
 export type Shown = {
   definition?: Definition & { instructions: string }
+  /** The definition as it applies without its last overlay, the file a save writes; only when it has overlays. */
+  base?: Definition & { instructions: string }
   invalid?: Invalid
   source: Source
   path: string
