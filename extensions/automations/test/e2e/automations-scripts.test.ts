@@ -1078,6 +1078,7 @@ it('resets a script when an update changes its ask or once: re-enabled, no old f
   await writeRun(folder(sub.id), 'exit 1')
   await invoke('resume', { id: sub.id })
   await until(async () => (await get(sub.id)).script!.failures === 1)
+  await until(async () => (await entries(watcher, 'automations.failed')).length === 1)
   expect(await update({ ask: 'Watch branch 2' }, 'Ask: Watch branch 2')).toMatchObject({
     enabled: true,
     script: { state: 'writing', ask: 'Watch branch 2' },
