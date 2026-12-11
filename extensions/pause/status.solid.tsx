@@ -117,7 +117,12 @@ function AutoPlay(props: { minutes?: number }) {
   )
 }
 
-function Popup(props: { state: PauseState; error?: string; toggle: () => Promise<unknown> }) {
+function Popup(props: {
+  state: PauseState
+  error?: string
+  toggle: () => Promise<unknown>
+  pauseHost: () => Promise<unknown>
+}) {
   const state = () => props.state
   const now = useNow(1000, () => state().paused)
   const since = () => state().since
@@ -193,7 +198,20 @@ function Popup(props: { state: PauseState; error?: string; toggle: () => Promise
         </Show>
         <AutoPlay minutes={state().autoPlay} />
       </div>
-      <div class="flex justify-end border-t border-border/70 px-3 py-1.5">
+      <div class="flex justify-end gap-2 border-t border-border/70 px-3 py-1.5">
+        <Show when={state().scope === 'providers'}>
+          <Button
+            aria-label="Pause: stop starting new work"
+            class="h-7 font-sans text-[12px]"
+            data-pause-host
+            onClick={props.pauseHost}
+            size="sm"
+            variant="outline"
+          >
+            <Pause class="size-3" />
+            Pause all
+          </Button>
+        </Show>
         <Button
           aria-label={
             state().paused ? 'Play: continue paused work' : 'Pause: stop starting new work'
@@ -226,6 +244,12 @@ export function Item() {
     <Show when={data()}>
       {(state) => {
         const pausing = () => state().paused && state().running.length > 0
+        const pauseHost = () => {
+          setError(undefined)
+          return api
+            .action(PauseAction, null, { conversationId: ROOT })
+            .catch((failure: unknown) => setError(errorMessage(failure)))
+        }
         const toggle = () => {
           setError(undefined)
           return api
@@ -270,7 +294,7 @@ export function Item() {
               class="w-[24rem] max-w-[calc(100vw-1rem)] p-0 font-mono"
               side="top"
             >
-              <Popup error={error()} state={state()} toggle={toggle} />
+              <Popup error={error()} pauseHost={pauseHost} state={state()} toggle={toggle} />
             </PopoverContent>
           </Popover>
         )

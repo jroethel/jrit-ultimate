@@ -5,6 +5,9 @@ import { ROOT, cn, keepLast, useAction } from '@/sdk/solid'
 import { LoadAction } from './refs.ts'
 import type { ProviderLoad } from './refs.ts'
 
+const active = (load: ProviderLoad) =>
+  load.held === true || (load.max !== undefined && (load.running > 0 || load.waiting > 0))
+
 export const busy = (load: ProviderLoad) =>
   load.held === true || load.waiting > 0 || (load.max !== undefined && load.running >= load.max)
 
@@ -15,13 +18,9 @@ export function Chip() {
   const { data } = useAction(LoadAction, null, {
     conversation: ROOT,
     onError: keepLast,
-    every: (loads) => (loads && Object.keys(loads).length ? 1000 : 5000),
+    every: (loads) => (loads && Object.values(loads).some(active) ? 1000 : 5000),
   })
-  const shown = createMemo(() =>
-    Object.entries(data() ?? {}).filter(
-      ([, load]) => load.held || (load.max !== undefined && (load.running > 0 || load.waiting > 0)),
-    ),
-  )
+  const shown = createMemo(() => Object.entries(data() ?? {}).filter(([, load]) => active(load)))
   const top = createMemo(() => shown().find(([, load]) => busy(load)) ?? shown()[0])
   return (
     <Show when={top()}>
