@@ -12,7 +12,7 @@ import {
 import type { Extension } from '@earendil-works/pi-durable'
 import { afterEach, expect, it, vi } from 'vitest'
 import { until } from '../../../test/helpers.ts'
-import { paceOf, summarize } from '../pace.shared.ts'
+import { paceLines, paceOf, summarize } from '../pace.shared.ts'
 import { claudeReading, codexReading, zaiReading } from '../readings.ts'
 import limits, { apply, CODEX_EVERY, codexDue, docs, fetchCodex, fetchZai } from '../server.ts'
 import type { LimitsState } from '../refs.ts'
@@ -187,7 +187,7 @@ it('projects where a window lands at its reset', () => {
   })
   const live = paceOf(five(23, 2 * H + 23 * 60_000), now, now)!
   expect(live.projected).toBeCloseTo(44, 0)
-  expect(live.headroom).toBeCloseTo(2.2, 0)
+  expect(live.headroom).toBeCloseTo(2.28, 1)
   expect(live.hitsAt).toBeUndefined()
   const hot = paceOf(five(80, 2 * H), now, now)!
   expect(hot.hitsAt).toBeCloseTo(now + 45 * 60_000, -3)
@@ -272,4 +272,22 @@ it('keeps at most one sample per 5 minutes, drops old ones and resets with the w
   expect(doc.samples!.p.five_hour.points.map((point) => point.used)).toEqual([20])
   apply(doc, 'p', reading(now + 80 * 60_000, 1, now + 6 * H), now + 80 * 60_000)
   expect(doc.samples!.p.five_hour.points).toEqual([{ at: now + 80 * 60_000, used: 1 }])
+})
+
+it('names a pace band per window for the prompt, the same line until a band changes', () => {
+  const reading = (five: number, week: number) => ({
+    'claude-code': {
+      at: now,
+      windows: [
+        { name: 'seven_day', used: week, resetsAt: now + 42 * H },
+        { name: 'five_hour', used: five, resetsAt: now + 2 * H },
+        { name: 'seven_day_overage_included', used: 6, resetsAt: now + 42 * H },
+      ],
+    },
+  })
+  const calm = ['claude-code: weekly under pace, 5-hour under pace']
+  expect(paceLines(reading(23, 36), now)).toEqual(calm)
+  expect(paceLines(reading(25, 37), now + 60_000)).toEqual(calm)
+  expect(paceLines(reading(80, 60), now)).toEqual(['claude-code: weekly on pace, 5-hour over pace'])
+  expect(paceLines(reading(23, 36), now + 7 * H)).toEqual([])
 })

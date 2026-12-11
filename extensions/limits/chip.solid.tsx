@@ -2,12 +2,10 @@ import { For, Show, createMemo } from 'solid-js'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import { ROOT, cn, useDocOf, useNow } from '@/sdk/solid'
-import { isOverage, summarize } from './pace.shared.ts'
+import { STALE, isOverage, summarize } from './pace.shared.ts'
 import { Bar, PROVIDERS, Section, hasReset } from './ui.solid.tsx'
 import { LimitsDoc } from './refs.ts'
 import type { Reading } from './refs.ts'
-
-export const STALE = 6 * 3600_000
 
 export function highest(readings: Record<string, Reading>, now: number) {
   const open = Object.values(readings)
