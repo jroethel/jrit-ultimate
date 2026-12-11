@@ -70,29 +70,28 @@ export function codexReading(body: unknown, at: number): Reading | undefined {
   }
 }
 
+const zaiWindow = (unit: unknown, count: unknown) => {
+  if (unit === 3 && count === 5) return 'five_hour'
+  return unit === 6 && count === 1 ? 'seven_day' : undefined
+}
+
 export function zaiReading(body: unknown, at: number): Reading | undefined {
-  const limits = isObject(body) && isObject(body.data) ? body.data.limits : undefined
-  if (!Array.isArray(limits)) return undefined
-  const entries = limits.filter(isObject).flatMap((entry) => {
-    const used = number(entry.percentage)
-    return used === undefined
-      ? []
-      : [{ type: entry.type, used, resetsAt: number(entry.nextResetTime) }]
-  })
-  const tokens = entries
-    .filter((entry) => entry.type === 'TOKENS_LIMIT')
-    .toSorted((a, b) => (a.resetsAt ?? Infinity) - (b.resetsAt ?? Infinity))
-  const names = ['five_hour', 'seven_day']
-  const windows: Window[] = [
-    ...tokens.slice(0, names.length).map((entry, index) => ({ ...entry, name: names[index] })),
-    ...entries
-      .filter((entry) => entry.type === 'TIME_LIMIT')
-      .map((entry) => ({ ...entry, name: 'mcp_month' })),
-  ].map(({ name, used, resetsAt }) => ({
-    name,
-    used,
-    ...(resetsAt === undefined ? {} : { resetsAt }),
-    ...(used >= 100 ? { limited: true as const } : {}),
-  }))
-  return windows.length ? { at, windows } : undefined
+  const data = isObject(body) && isObject(body.data) ? body.data : undefined
+  if (!data || !Array.isArray(data.limits)) return undefined
+  const windows: Window[] = []
+  for (const value of data.limits) {
+    if (!isObject(value) || value.type !== 'CREDIT_LIMIT') continue
+    const name = zaiWindow(value.unit, value.number)
+    const used = number(value.percentage)
+    if (!name || used === undefined) continue
+    const resetsAt = number(value.nextResetTime)
+    windows.push({
+      name,
+      used,
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(used >= 100 ? { limited: true as const } : {}),
+    })
+  }
+  if (!windows.length) return undefined
+  return { at, windows, ...(typeof data.level === 'string' ? { plan: data.level } : {}) }
 }

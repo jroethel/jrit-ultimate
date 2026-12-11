@@ -219,20 +219,24 @@ it('tones the chip from pace, not from the share used', () => {
 })
 
 it('reads the Z.AI quota and keeps the last windows when a refresh fails', async () => {
+  const limit = { type: 'CREDIT_LIMIT', usage: 12000, currentValue: 471, remaining: 11528 }
   const body = {
+    code: 200,
+    success: true,
     data: {
+      level: 'pro',
       limits: [
-        { type: 'TIME_LIMIT', percentage: 3, currentValue: 3, usage: 100 },
-        { type: 'TOKENS_LIMIT', percentage: 40, nextResetTime: now + 6 * 24 * H },
-        { type: 'TOKENS_LIMIT', percentage: 12, nextResetTime: now + 2 * H },
+        { ...limit, unit: 6, number: 1, percentage: 40, nextResetTime: now + 6 * 24 * H },
+        { ...limit, unit: 3, number: 5, percentage: 12, nextResetTime: now + 2 * H },
+        { ...limit, unit: 5, number: 1, percentage: 3 },
       ],
     },
   }
   const good = zaiReading(body, now)!
+  expect(good.plan).toBe('pro')
   expect(good.windows).toEqual([
-    { name: 'five_hour', used: 12, resetsAt: now + 2 * H },
     { name: 'seven_day', used: 40, resetsAt: now + 6 * 24 * H },
-    { name: 'mcp_month', used: 3 },
+    { name: 'five_hour', used: 12, resetsAt: now + 2 * H },
   ])
   expect(zaiReading({ data: {} }, now)).toBeUndefined()
   const doc: LimitsState = { readings: {} }
