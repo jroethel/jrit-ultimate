@@ -12,6 +12,7 @@ import type { MemoryItem } from '../lineage/refs.ts'
 import { TodosApi } from '../todos/api.ts'
 import { Memory, Roots } from '../lineage/api.ts'
 import { Messages } from '../messages/api.ts'
+import { AutomationsApi } from '../automations/api.ts'
 import type { Automation } from '../automations/types.shared.ts'
 import { BuiltInDoc, PauseDoc } from './built-ins.ts'
 import type { ChapterEntry, Prepared } from './refs.ts'
@@ -291,7 +292,7 @@ async function resumeProjectAutomations(host: ExtensionHost, seed: Seed) {
     else if (enabled) result.resumed.push({ id, name })
     else
       try {
-        await host.invoke('automations', 'resume', { id }, signal)
+        await host.need(AutomationsApi).resume(id)
         result.resumed.push({ id, name })
       } catch (error) {
         result.stopped.push({ id, name, reason: String(error) })
