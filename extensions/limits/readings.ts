@@ -69,3 +69,29 @@ export function codexReading(body: unknown, at: number): Reading | undefined {
     ...(typeof body.plan_type === 'string' ? { plan: body.plan_type } : {}),
   }
 }
+
+const zaiWindow = (unit: unknown, count: unknown) => {
+  if (unit === 3 && count === 5) return 'five_hour'
+  return unit === 6 && count === 1 ? 'seven_day' : undefined
+}
+
+export function zaiReading(body: unknown, at: number): Reading | undefined {
+  const data = isObject(body) && isObject(body.data) ? body.data : undefined
+  if (!data || !Array.isArray(data.limits)) return undefined
+  const windows: Window[] = []
+  for (const value of data.limits) {
+    if (!isObject(value) || value.type !== 'CREDIT_LIMIT') continue
+    const name = zaiWindow(value.unit, value.number)
+    const used = number(value.percentage)
+    if (!name || used === undefined) continue
+    const resetsAt = number(value.nextResetTime)
+    windows.push({
+      name,
+      used,
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(used >= 100 ? { limited: true as const } : {}),
+    })
+  }
+  if (!windows.length) return undefined
+  return { at, windows, ...(typeof data.level === 'string' ? { plan: data.level } : {}) }
+}
