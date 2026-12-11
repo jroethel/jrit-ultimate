@@ -31,7 +31,7 @@ const PaceLastToldWithInput = defineDoc<{ key?: string }>({
   version: 1,
   scope: 'conversation',
   history: 'latest',
-  fork: 'initial',
+  fork: 'current',
   initial: () => ({}),
 })
 export const docs = [State, PaceLastToldWithInput]
@@ -59,7 +59,7 @@ export async function noteFor(
           {
             role: 'user' as const,
             content: key
-              ? `Plan pace (usage windows past half their quota):\n${key}\n${RULE}`
+              ? `Plan pace:\n${key}\n${RULE}`
               : 'Plan pace: no usage window needs steering now; earlier plan pace notes no longer apply.',
             timestamp: now,
           },
