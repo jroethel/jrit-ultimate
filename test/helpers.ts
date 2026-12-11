@@ -46,6 +46,7 @@ const hostMembers = {
   userHome: true,
   home: true,
   modelRuntime: true,
+  modelGate: true,
   settings: true,
   build: true,
   images: true,

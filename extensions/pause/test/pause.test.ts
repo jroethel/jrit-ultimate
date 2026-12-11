@@ -120,6 +120,7 @@ async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
     })(),
     onOpen: lifecycle.onOpen,
     conversations: () => [],
+    modelGate: prepared.modelGate,
   })
   prepared.registry.install(pauseExtension(host))
   /** Open as the server does: the openers settle first, then scheduling resumes. */
@@ -143,6 +144,7 @@ async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
       actions.autoPlay({ minutes }, { host } as unknown as ActionContext),
     autoPlay: (now: number) => autoPlay(host, now),
     paused: () => services.want(PauseApi)!.paused(),
+    held: () => prepared.modelGate.load().faux?.held === true,
     get opened() {
       return opened!
     },
@@ -424,7 +426,9 @@ it('pauses on the first rate-limited answer: the run waits in its retry, fails n
     paused: true,
     limit: { error: limit, conversationId: root.id },
   })
-  expect(f.paused()).toBe(true)
+  expect(f.held()).toBe(true)
+  expect(f.paused()).toBe(false)
+  expect((await harness.inspect(context)).scheduling).toBe('running')
   // Pi's retry was due after 1 ms; held, it never asks again, and the run neither fails nor ends.
   for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve))
   expect(responses).toBe(1)
@@ -635,9 +639,9 @@ it('plays a rate-limit pause by itself once, 30 minutes in, with no setting reco
   const { since } = await f.action('state')
   expect(await f.action('state')).toMatchObject({ autoPlay: 30, autoPlayAt: since! + 30 * 60_000 })
   expect(await f.autoPlay(since! + 29 * 60_000)).toBe(false)
-  expect(f.paused()).toBe(true)
+  expect(f.held()).toBe(true)
   expect(await f.autoPlay(since! + 30 * 60_000)).toBe(true)
-  expect(f.paused()).toBe(false)
+  expect(f.held()).toBe(false)
   expect((await submission.wait(context)).status).toBe('done')
   expect(responses).toBe(2)
   // Once: the pause is over, so a second due timer finds nothing to play.
@@ -665,7 +669,7 @@ it('holds a rate-limit pause until Play once the user turned playing by itself o
   const { since, autoPlayAt } = await f.action('state')
   expect(autoPlayAt).toBeUndefined()
   expect(await f.autoPlay(since! + 365 * 86_400_000)).toBe(false)
-  expect(f.paused()).toBe(true)
+  expect(f.held()).toBe(true)
   await f.action('play')
   expect((await submission.wait(context)).status).toBe('done')
 })
@@ -734,4 +738,40 @@ it('stays Pausing… while a background task executes, not for passive waiters',
   expect(pausing.running.map((task) => task.what)).toEqual(['pause-test.stream'])
   f.background.resolve()
   await until(async () => (await f.action('state')).running.length === 0)
+})
+
+it('holds only the rate-limited provider: another provider’s run keeps going and Play releases the held one', async () => {
+  const f = await fixture()
+  const other = fauxProvider({ provider: 'other' })
+  f.prepared.modelRuntime.registerNativeProvider(other.provider)
+  f.prepared.faux!.setResponses([
+    () => fauxAssistantMessage('', { stopReason: 'error', errorMessage: limit }),
+    () => fauxAssistantMessage([fauxText('done')]),
+  ])
+  other.setResponses([() => fauxAssistantMessage([fauxText('other done')])])
+  const { root, harness } = await f.open()
+  await root.submit({ type: 'input', content: 'go' }, context)
+  await until(async () => (await f.action('state')).limit !== undefined)
+  expect(await f.action('state')).toMatchObject({ scope: 'providers', held: ['faux'] })
+  const second = await harness.createConversation(
+    {
+      ownership: { kind: 'ownerless' },
+      agent: { model: { provider: 'other', modelId: other.getModel().id } },
+    },
+    context,
+  )
+  const run = await second.submit({ type: 'input', content: 'go' }, context)
+  expect((await run.wait(context)).status).toBe('done')
+  await f.close()
+  const reopened = await f.open()
+  expect(f.held()).toBe(true)
+  await f.action('play')
+  expect(f.held()).toBe(false)
+  await until(
+    async () => (await reopened.harness.snapshot(LiveDoc, root.id, context))?.run === undefined,
+  )
+  const answers = (await reopened.root.context(context)).entries.filter(
+    (entry) => entry.kind === 'pi.assistant',
+  )
+  expect(answers.at(-1)?.model?.[0]).toMatchObject({ stopReason: 'stop' })
 })

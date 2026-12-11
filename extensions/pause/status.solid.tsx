@@ -22,6 +22,7 @@ import {
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { defaultAutoPlayMinutes } from './autoplay.shared.ts'
+import { holdsHost } from './scope.shared.ts'
 import { unwrappedProviderError } from './provider-error.web.ts'
 import { AutoPlayAction, PauseAction, PauseDoc, PlayAction, StateAction } from './refs.ts'
 import type { PauseState, RunningTask } from './refs.ts'
@@ -166,6 +167,12 @@ function Popup(props: { state: PauseState; error?: string; toggle: () => Promise
             </div>
             <Running tasks={state().running} />
           </Match>
+          <Match when={state().scope === 'providers'}>
+            <div>
+              <span class="text-warning">Only {state().held!.join(', ')} waits</span>: its requests
+              continue on Play; everything else keeps running.
+            </div>
+          </Match>
           <Match when={state().limit}>
             <div>
               <span class="text-warning">Paused · safe</span>: held runs continue where they stopped
@@ -299,7 +306,7 @@ export function Play() {
 export function Hint() {
   const doc = useDocOf(() => ROOT, PauseDoc)
   return (
-    <Show when={doc()?.paused}>
+    <Show when={doc() && holdsHost(doc()!)}>
       <span class="flex items-center gap-1.5 text-warning" data-pause-hint>
         <Pause class="size-3" />
         Paused — your message runs on Play
