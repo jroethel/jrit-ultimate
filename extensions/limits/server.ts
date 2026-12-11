@@ -5,10 +5,12 @@ import {
   GenerationTask,
   hook,
   ROOT_CONVERSATION_ID,
+  section,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import { paceLines } from './pace.shared.ts'
 import { claudeReading, codexReading, zaiReading } from './readings.ts'
 import { LimitsDoc } from './refs.ts'
 import type { LimitsState, Reading, Ring } from './refs.ts'
@@ -194,6 +196,14 @@ export default function limits(host: Host) {
   })
   return defineExtension({
     name: 'limits',
+    sections: [
+      section('plan_pace', async (input, ctx) => {
+        if (!input.agent.tools.some((tool) => tool.name === 'subagent')) return undefined
+        const state = await host.harness().snapshot(State, ROOT_CONVERSATION_ID, ctx)
+        const lines = paceLines(state?.readings ?? {}, Date.now())
+        return lines.length ? lines.join('\n') : undefined
+      }),
+    ],
     hooks: [
       hook(GenerationTask, {
         afterResponse(message) {

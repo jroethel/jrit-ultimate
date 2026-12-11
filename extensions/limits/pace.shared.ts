@@ -4,6 +4,8 @@ const HOUR = 3600_000
 const MIN_SPAN = 15 * 60_000
 const MIN_ELAPSED = 0.1
 export const EARLY = 30 * 60_000
+export const STALE = 6 * HOUR
+const UNDER = 70
 
 export type Pace = { projected: number; hitsAt?: number; headroom?: number }
 export type Tone = 'error' | 'warning' | undefined
@@ -75,4 +77,25 @@ export function summarize(
   return {
     tone: open.includes('error') ? 'error' : open.includes('warning') ? 'warning' : undefined,
   }
+}
+
+const SHORT: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' }
+
+export function band(window: Window, at: number, now: number) {
+  if (window.limited) return 'limited'
+  const pace = paceOf(window, at, now)
+  if (!pace) return undefined
+  if (hitsEarly(window, pace)) return 'over pace'
+  return pace.projected < UNDER ? 'under pace' : 'on pace'
+}
+
+export function paceLines(readings: Record<string, Reading>, now: number) {
+  return Object.entries(readings).flatMap(([provider, reading]) => {
+    if (reading.at + STALE < now) return []
+    const windows = reading.windows.flatMap((window) => {
+      const found = band(window, reading.at, now)
+      return found ? [`${SHORT[window.name] ?? window.name.replaceAll('_', ' ')} ${found}`] : []
+    })
+    return windows.length ? [`${provider}: ${windows.join(', ')}`] : []
+  })
 }

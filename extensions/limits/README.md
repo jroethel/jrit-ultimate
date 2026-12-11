@@ -20,3 +20,7 @@ Samples are kept per provider and window in `limits.state` (`samples`): at most 
 The Telemetry tab's **Plans** card shows the same sections (`Plans` in `ui.solid.tsx`) while `limits` is on.
 
 The Claude and OpenAI marks are from Simple Icons (CC0).
+
+## What agents see
+
+Agents that can start subagents get a `<plan_pace>` prompt section: one line per subscription with a fresh reading (under 6 hours old), each window as `under pace` (projected under 70 % at reset), `on pace`, `over pace` (hits 100 % more than 30 minutes before the reset) or `limited`, for example `claude-code: weekly under pace, 5-hour on pace`. It uses the window's average rate, not the samples, and names a band rather than a number, so the prompt changes only when a band does and the prompt cache survives ordinary readings. What to do about it is in the `ultimate` and `coordinator` definitions ("Plan pace"); no code holds or reroutes a request.
