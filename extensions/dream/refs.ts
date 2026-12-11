@@ -69,6 +69,11 @@ export type ChapterEntry = {
   name: string
   learned?: string[]
   carried?: Seed['counts']
+  /** The project automations of the new chapter: those resumed because they ran in the old one, and the rest. */
+  automations?: {
+    resumed: { id: string; name: string }[]
+    stopped: { id: string; name: string; reason?: string }[]
+  }
 }
 
 /**

@@ -106,7 +106,9 @@ Automations are recreated through their create action after the commit, with per
 A seed carries at most one enabled automation per name: building rejects duplicates. The destination starts empty;
 before each create, dream checks existing names, so a create committed just before a crash is not repeated when its
 receipt is missing. Project scripts are rediscovered, stopped, from trusted `.ultimate/automations` manifests by
-automations' own open hook; each enabled user script becomes an @ultimate-owned "Recreate script" to-do.
+automations; before the seed commit, dream resumes those that were enabled in the old chapter, and the morning card
+and its model text list which were resumed and which stay stopped (with the reason when a resume failed), so the user
+reviews them. Each enabled user script becomes an @ultimate-owned "Recreate script" to-do.
 
 ### Fall asleep and switch
 

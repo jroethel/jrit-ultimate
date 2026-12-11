@@ -54,6 +54,12 @@ async function fixture({ todos = true } = {}) {
   const tokens = [...lineageDocs, Messages, Next]
   const resources = new Map<string, unknown>()
   const invoke = vi.fn<ExtensionHost['invoke']>(async (extension, action, args) => {
+    if (extension === 'automations' && action === 'resume') {
+      const script = scripts.find((item) => item.id === (args as { id: string }).id)!
+      if (script.id === 'broken') throw new Error('Missing or non-executable run')
+      script.enabled = true
+      return script
+    }
     if (extension !== 'automations' || !['list', 'create', 'describe'].includes(action))
       throw new Error(`Unexpected action ${extension}/${action}`)
     const result = await automationActions[action as 'list' | 'create' | 'describe'](args, {
@@ -238,6 +244,7 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
   f.scripts([
     { id: 'A1', name: 'Watch it', ask: 'Watch the build', prompt: 'Summarise', enabled: true },
     { id: 'build-watch', scope: 'project', name: 'Project watch', ask: 'Watch CI', enabled: true },
+    { id: 'broken', scope: 'project', name: 'Broken', ask: 'Watch', enabled: true },
     { id: 'A2', name: 'Stopped', ask: 'Ignore', enabled: false },
   ])
   const ultimate = (await f.harness.snapshot(Standing, ROOT_CONVERSATION_ID, context))!.ultimate
@@ -267,7 +274,7 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
     todos: 1,
     questions: 3,
     automations: 1,
-    scripts: 2,
+    scripts: 3,
   })
   expect(seed.memories.constructor).toMatchObject({ line: 'Builds' })
   expect(seed.continues).toEqual({
@@ -294,7 +301,26 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
   await writeSeed(join(f.home, 'chapters', 'fresh-roots'), seed)
   await f.close()
   await prepareChapterRequest(f.home, 'fresh-roots')()
+  // Regression: a new chapter rediscovers project automations stopped, so one that ran before stayed stopped for a
+  // day after a chapter switch. The seed resumes those that ran and names the rest.
+  f.scripts([
+    { id: 'build-watch', scope: 'project', name: 'Project watch', ask: 'Watch CI', enabled: false },
+    { id: 'broken', scope: 'project', name: 'Broken', ask: 'Watch', enabled: false },
+    { id: 'never-ran', scope: 'project', name: 'Never ran', ask: 'Idle', enabled: false },
+  ])
   await f.open()
+  expect(f.invoke).toHaveBeenCalledWith(
+    'automations',
+    'resume',
+    { id: 'build-watch' },
+    expect.anything(),
+  )
+  expect(f.invoke).not.toHaveBeenCalledWith(
+    'automations',
+    'resume',
+    { id: 'never-ran' },
+    expect.anything(),
+  )
   const contents = async () => ({
     memory: (await f.harness.snapshot(
       f.host.doc('lineage.memory')!,
@@ -342,6 +368,13 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
     name: 'fresh-roots',
     learned: PREPARED.learned,
     carried: seed.counts,
+    automations: {
+      resumed: [{ id: 'build-watch', name: 'Project watch' }],
+      stopped: [
+        { id: 'broken', name: 'Broken', reason: 'Error: Missing or non-executable run' },
+        { id: 'never-ran', name: 'Never ran' },
+      ],
+    },
   })
   expect(JSON.stringify(entry.model)).toContain('the-beginning#123')
   for (const line of PREPARED.learned) expect(JSON.stringify(entry.model)).toContain(line)
@@ -351,8 +384,13 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
   expect(said).toContain('- the-beginning#40 (coordinator): Preview round\n')
   expect(said).toContain('- the-beginning#41 (side-chat): Is it hand-written?\n')
   expect(said).toContain('- Question the-beginning#100 from the-beginning#1: Which 100?\n')
+  expect(said).toContain('ask the user to review them')
+  expect(said).toContain('- Resumed, as they ran before: build-watch (Project watch)\n')
+  expect(said).toContain(
+    '- Still stopped: broken (Broken): Error: Missing or non-executable run; never-ran (Never ran)\n',
+  )
   expect(JSON.stringify(entry.model)).toContain(
-    '3 memories, 1 todos, 3 questions, 1 automations, 2 scripts',
+    '3 memories, 1 todos, 3 questions, 1 automations, 3 scripts',
   )
   // Simulate the crash window: creation committed but dream did not record its automation receipt.
   await f.harness.commit(async (tx) => {
