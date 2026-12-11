@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { agentDefinitions } from '../lib/agents.ts'
 import { git, isolatable, noCommit, noRepository } from '../lib/git.ts'
 import { readJson, updateJson, writeJson } from '../lib/json-file.ts'
-import { readSettings, updateSettings } from '../lib/settings.ts'
+import { readSettings, updateSettings, userEnv } from '../lib/settings.ts'
 import { shortTitle } from '../lib/title.ts'
 import { temp } from './helpers.ts'
 
@@ -87,6 +87,17 @@ it('serialises concurrent updates of one file, and a failed update does not bloc
     ...Array.from({ length: 10 }, increment),
   ])
   expect(await readCounter(path)).toEqual({ count: 20 })
+})
+
+it('reads the user settings env block and refuses values that are not strings', async () => {
+  const userHome = await temp('ultimate-lib-')
+  const path = join(userHome, '.ultimate/settings.json')
+  expect(await userEnv(userHome)).toEqual({})
+  await mkdir(join(userHome, '.ultimate'))
+  await writeJson(path, { env: { VITEST_MAX_WORKERS: '4' } })
+  expect(await userEnv(userHome)).toEqual({ VITEST_MAX_WORKERS: '4' })
+  await writeJson(path, { env: { VITEST_MAX_WORKERS: 4 } })
+  await expect(userEnv(userHome)).rejects.toThrow('must be an object of string values')
 })
 
 it('keeps other settings keys and refuses a settings file that is not an object', async () => {
