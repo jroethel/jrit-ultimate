@@ -10,12 +10,14 @@ import {
   provide,
   useAction,
   useExtensionUiState,
+  useEnabled,
   useNow,
   usePageVisible,
   useSurface,
 } from '@/sdk/solid'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
+import { Plans } from '../limits/ui.solid.tsx'
 import { SystemTab } from '../system/ui.solid.tsx'
 import { TelemetryAction } from './refs.ts'
 import type { Telemetry as Data, Usage } from './refs.ts'
@@ -201,7 +203,19 @@ function Today(props: { data: Data | undefined }) {
   )
 }
 
+function PlansCard(props: { now: number }) {
+  return (
+    <div class={card}>
+      <div class={head}>
+        <span class="section-label">Plans</span>
+      </div>
+      <Plans now={props.now} />
+    </div>
+  )
+}
+
 function Telemetry() {
+  const limits = useEnabled('limits')
   const surface = useSurface()
   const visible = usePageVisible()
   const live = () => surface() === 'system' && visible()
@@ -218,6 +232,9 @@ function Telemetry() {
           {(error) => <p class="font-mono text-[11px] text-destructive">{error().message}</p>}
         </Show>
         <Export status={read.data()?.export} />
+        <Show when={limits()}>
+          <PlansCard now={now()} />
+        </Show>
         <Today data={read.data()} />
       </section>
     </main>
