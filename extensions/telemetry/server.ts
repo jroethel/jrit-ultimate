@@ -49,6 +49,8 @@ function* modelCalls(host: ActionContext['host'], since: number) {
   }
 }
 
+export const pollActions = ['telemetry']
+
 export const actions = {
   telemetry: implementAction(TelemetryAction, (args, { host }: Pick<ActionContext, 'host'>) => {
     const since = typeof args === 'object' && args && 'since' in args ? args.since : undefined
