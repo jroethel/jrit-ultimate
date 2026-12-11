@@ -41,15 +41,17 @@ it('resizes a pasted image over the limit and sends it', async () => {
   await page.goto(server.url)
   const editor = page.locator('#app [data-ui="composer"] textarea')
   await editor.waitFor()
-  // A 3000×2400 PNG of noise: far over 2 MiB, as a phone photo or 5K screenshot would be. It takes a while to make,
-  // and the composer may render a new editor meanwhile, so the paste goes to the one on the page once it is made.
+  // A 3000×2400 PNG over 2 MiB, as a phone photo or 5K screenshot would be: a band of noise over a flat rest, so the
+  // browser encodes it quickly even on a loaded machine. The composer may render a new editor meanwhile, so the paste
+  // goes to the one on the page once it is made.
   const size = await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(3000, 2400)
     const context = canvas.getContext('2d')!
     const pixels = context.createImageData(3000, 2400)
+    const band = 3000 * 400 * 4
     crypto.getRandomValues(pixels.data.subarray(0, 65536))
-    for (let i = 65536; i < pixels.data.length; i += 65536)
-      pixels.data.copyWithin(i, ((i * 7) % 65536) & ~3, Math.min(i + 65536, pixels.data.length))
+    for (let i = 65536; i < band; i += 65536)
+      pixels.data.copyWithin(i, ((i * 7) % 65536) & ~3, Math.min(i + 65536, band))
     for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = 255
     context.putImageData(pixels, 0, 0)
     const blob = await canvas.convertToBlob({ type: 'image/png' })
