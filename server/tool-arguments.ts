@@ -1,6 +1,6 @@
 import type { HookApi, ConversationId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
-import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
+import { createAssistantMessageEventStream, lazyStream } from '@earendil-works/pi-ai'
 import type {
   Api,
   AssistantMessage,
@@ -14,6 +14,7 @@ import { inProcess } from '../lib/errors.shared.ts'
 import { deadline } from '../lib/timers.shared.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
 import type { CallTrace } from './trace.ts'
+import type { ModelGate } from './model-gate.ts'
 
 export const MAX_WHITESPACE_RUN = 1000
 
@@ -48,14 +49,20 @@ export function modelTrace(trace: Pick<CallTrace, 'begin'>) {
   } satisfies ModelTrace & { extension: unknown }
 }
 
-export function guardToolArguments<T extends Models>(models: T, trace?: ModelTrace): T {
+export function guardToolArguments<T extends Models>(
+  models: T,
+  trace?: ModelTrace,
+  gate?: ModelGate,
+): T {
   const streamSimple: Models['streamSimple'] = (model, context, options) => {
-    const stream = guardStream(
-      (signal) => models.streamSimple(model, context, { ...options, signal }),
-      model,
-      options?.signal,
-      options?.timeoutMs,
-    )
+    const guarded = () =>
+      guardStream(
+        (signal) => models.streamSimple(model, context, { ...options, signal }),
+        model,
+        options?.signal,
+        options?.timeoutMs,
+      )
+    const stream = gate ? admitted(gate, model, options?.signal, guarded) : guarded()
     if (trace) record(trace, stream, model, options?.sessionId)
     return stream
   }
@@ -69,6 +76,27 @@ export function guardToolArguments<T extends Models>(models: T, trace?: ModelTra
       return typeof value === 'function' ? value.bind(target) : value
     },
   })
+}
+
+function admitted(
+  gate: ModelGate,
+  model: Model<Api>,
+  signal: AbortSignal | undefined,
+  open: () => AssistantMessageEventStream,
+) {
+  const run = (leave: () => void) => {
+    const stream = open()
+    inProcess('a model request slot belongs to this process', stream.result().finally(leave))
+    return stream
+  }
+  const slot = gate.tryEnter(model.provider)
+  if (slot) return run(slot)
+  return lazyStream(
+    model,
+    async () => run(await gate.enterInOrder(model.provider, signal)),
+    undefined,
+    signal,
+  )
 }
 
 function record(

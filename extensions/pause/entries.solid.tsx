@@ -88,7 +88,9 @@ export function Held(props: { entry: EntryRecord }) {
         />
         <span class="truncate">
           hit {data().provider}’s rate limit ·{' '}
-          <span class="text-warning">Ultimate paused until Play</span>
+          <span class="text-warning">
+            {data().scope === 'provider' ? `${data().provider} held` : 'Ultimate paused'} until Play
+          </span>
         </span>
       </Divider>
     </Show>
@@ -107,7 +109,9 @@ export function Limit(props: { entry: EntryRecord }) {
         <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
           <Pause class="size-3.5 text-warning" />
           <span class="text-foreground">{limit().provider}</span>
-          <span>rate limited · Ultimate paused</span>
+          <span>
+            rate limited · {limit().scope === 'provider' ? 'its requests wait' : 'Ultimate paused'}
+          </span>
           <span class="ml-auto truncate">{limit().model}</span>
         </header>
         <div class="space-y-2 px-3 py-3 text-[13px] leading-relaxed">

@@ -266,3 +266,5 @@ export interface ServerEvents {
   read: ReadEvent
   heartbeat: Record<string, never>
 }
+
+export type ProviderLoad = { running: number; waiting: number; max?: number; held?: true }

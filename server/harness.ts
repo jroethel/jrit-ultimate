@@ -17,6 +17,7 @@ import type { Context } from '@earendil-works/chord/context'
 import { UiState } from '../shared/ui-state.ts'
 import { listModels } from './models.ts'
 import { guardToolArguments, modelTrace } from './tool-arguments.ts'
+import { createModelGate } from './model-gate.ts'
 import { readFamilies } from '../lib/families-settings.ts'
 import { callTrace } from './trace.ts'
 import { projectSkills } from './skills.ts'
@@ -167,7 +168,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   const trace = callTrace(() => chapter.trace)
   const modelCalls = modelTrace(trace)
   registry.install(modelCalls.extension)
-  const guardedRuntime = guardToolArguments(runtime, modelCalls)
+  const modelGate = createModelGate()
+  const guardedRuntime = guardToolArguments(runtime, modelCalls, modelGate)
   const contextWindow = (provider: string, modelId: string) =>
     guardedRuntime.getModel(provider, modelId)?.contextWindow
   const { faux } = options
@@ -230,6 +232,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
       await otel?.close()
     },
     modelRuntime: guardedRuntime,
+    modelGate,
     settings,
     registry,
     extensionOrders,

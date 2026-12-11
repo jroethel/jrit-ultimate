@@ -1,8 +1,8 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import type { ConversationId, Cursor, SubmissionId } from '@earendil-works/pi-durable'
+import type { ConversationId, Cursor, SubmissionId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { onCommit } from '../../lib/commits.ts'
-import { defineDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { AgentDoc, defineDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { rebuiltOnOpen, inProcess, settled } from '../../lib/errors.shared.ts'
@@ -14,6 +14,7 @@ import { PauseApi } from './api.ts'
 import { formatDuration } from '../../lib/format.shared.ts'
 import { autoPlayMinutes } from './autoplay.shared.ts'
 import { AutoPlayAction, PauseAction, PauseDoc, PlayAction, StateAction } from './refs.ts'
+import { holdsHost } from './scope.shared.ts'
 import type {
   AutoPlayed,
   HeldNote,
@@ -39,14 +40,18 @@ const State = defineDoc<PauseDocState>({
 })
 export const docs = [State]
 
-type Host = Pick<ExtensionHost, 'harness' | 'resource' | 'onOpen' | 'implement' | 'conversations'>
+type Host = Pick<
+  ExtensionHost,
+  'harness' | 'resource' | 'onOpen' | 'implement' | 'conversations' | 'modelGate'
+>
 
 const sharedPauseFlag = (host: Pick<ExtensionHost, 'resource'>) =>
   host.resource('pause.flag', () => ({ paused: false }))
 
-function holdRetryDuringPublication(host: Host) {
-  sharedPauseFlag(host).paused = true
-  hold(host, HOLDER)
+function applyHolds(host: Host, doc: PauseDocState) {
+  sharedPauseFlag(host).paused = holdsHost(doc)
+  if (holdsHost(doc)) hold(host, HOLDER)
+  for (const provider of doc.held ?? []) host.modelGate.hold(provider)
 }
 
 const read = async (host: Host) =>
@@ -118,45 +123,65 @@ async function state(host: Host): Promise<PauseState> {
   const doc = await read(host)
   return {
     paused: doc.paused,
+    ...(doc.paused ? { scope: holdsHost(doc) ? ('host' as const) : ('providers' as const) } : {}),
+    ...(doc.held?.length ? { held: doc.held } : {}),
     ...(doc.since === undefined ? {} : { since: doc.since }),
     ...(doc.limit === undefined ? {} : { limit: doc.limit }),
     ...(autoPlayMinutes(doc) === undefined ? {} : { autoPlay: autoPlayMinutes(doc) }),
     ...(autoPlayAt(doc) === undefined ? {} : { autoPlayAt: autoPlayAt(doc) }),
-    running: await activeTasks(host),
+    running: holdsHost(doc) ? await activeTasks(host) : [],
   }
+}
+
+async function recordRuns(tx: Tx, runs: NonNullable<PauseDocState['runs']>, provider?: string) {
+  const statusesWithRetryBackoff = ['pending', 'running', 'waiting', 'sleeping'] as const
+  for (const status of statusesWithRetryBackoff) {
+    let cursor: Cursor | undefined
+    do {
+      const page = await tx.scanTasks({ kind: 'pi.generation', status }, 100, cursor)
+      for (const task of page.items) {
+        if (Object.hasOwn(runs, task.conversationId)) continue
+        if (
+          provider !== undefined &&
+          (await tx.doc(AgentDoc, task.conversationId)).model?.provider !== provider
+        )
+          continue
+        const run = (await tx.doc(LiveDoc, task.conversationId)).run
+        if (run?.taskId === task.id)
+          runs[task.conversationId] = { task: task.id, input: run.inputs[0] }
+      }
+      cursor = page.next
+    } while (cursor)
+  }
+  return runs
 }
 
 async function holdAndRecordPause(host: Host, limit?: RateLimit) {
   const harness = host.harness()
-  hold(host, HOLDER)
-  sharedPauseFlag(host).paused = true
+  if (limit) host.modelGate.hold(limit.provider)
+  else {
+    hold(host, HOLDER)
+    sharedPauseFlag(host).paused = true
+  }
   await harness.commit(async (tx) => {
     const doc = await tx.doc(State, ROOT_CONVERSATION_ID)
+    const held = new Set(doc.paused ? (doc.held ?? []) : [])
+    if (limit) held.add(limit.provider)
     if (doc.paused) {
       if (limit && !doc.limit) doc.limit = limit
       const userPressedPause = !limit
       if (userPressedPause) doc.manual = true
+      const newlyHeld = limit && !doc.held?.includes(limit.provider)
+      if (newlyHeld || userPressedPause)
+        doc.runs = await recordRuns(tx, { ...doc.runs }, limit?.provider)
+      if (held.size) doc.held = [...held]
       return
-    }
-    const runs: NonNullable<PauseDocState['runs']> = {}
-    const statusesWithRetryBackoff = ['pending', 'running', 'waiting', 'sleeping'] as const
-    for (const status of statusesWithRetryBackoff) {
-      let cursor: Cursor | undefined
-      do {
-        const page = await tx.scanTasks({ kind: 'pi.generation', status }, 100, cursor)
-        for (const task of page.items) {
-          const run = (await tx.doc(LiveDoc, task.conversationId)).run
-          if (run?.taskId === task.id)
-            runs[task.conversationId] = { task: task.id, input: run.inputs[0] }
-        }
-        cursor = page.next
-      } while (cursor)
     }
     Object.assign(doc, {
       paused: true,
       since: Date.now(),
-      runs,
-      ...(limit ? { limit } : { manual: true }),
+      runs: await recordRuns(tx, {}, limit?.provider),
+      ...(limit ? { limit, held: [...held] } : { manual: true }),
     })
   }, context)
   rearmAutoPlay(host, await read(host))
@@ -248,9 +273,8 @@ async function holdRetryOrRelease(host: Host, limit: RateLimit) {
   try {
     await holdAndRecordPause(host, limit)
   } catch (error) {
-    const { paused } = await read(host)
-    sharedPauseFlag(host).paused = paused
-    if (!paused) release(host, HOLDER)
+    const doc = await read(host)
+    if (!doc.held?.includes(limit.provider)) host.modelGate.release(limit.provider)
     throw error
   }
   await writePauseLimitOnce(host, await read(host))
@@ -267,7 +291,13 @@ async function writeHeldRunOnce(host: Host, limit: RateLimit) {
   const input = (await harness.snapshot(LiveDoc, child, context))?.run?.inputs[0]
   if (parent === undefined || input === undefined) return
   if (!(await harness.snapshot(LiveDoc, parent, context))?.run) return
-  const data: HeldNote = { child, provider: limit.provider, model: limit.model, at: limit.at }
+  const data: HeldNote = {
+    child,
+    provider: limit.provider,
+    model: limit.model,
+    at: limit.at,
+    scope: 'provider',
+  }
   await (
     await harness.conversation(parent, context)
   )?.submit(
@@ -359,10 +389,12 @@ async function noteRunsThenRelease(host: Host, auto = false) {
     delete current.runs
     delete current.limit
     delete current.manual
+    delete current.held
   }, context)
   rearmAutoPlay(host, await read(host))
   sharedPauseFlag(host).paused = false
   release(host, HOLDER)
+  for (const provider of doc.held ?? []) host.modelGate.release(provider)
   return state(host)
 }
 
@@ -372,9 +404,8 @@ export default function pauseExtension(host: Host) {
     opened.defer(() => outsideSchedulerTimer(host).cancel?.())
     await serializePause(host, async () => {
       const doc = await read(host)
-      sharedPauseFlag(host).paused = doc.paused
+      applyHolds(host, doc)
       if (!doc.paused) return
-      hold(host, HOLDER)
       rearmAutoPlay(host, doc)
       await writePauseLimitOnce(host, doc)
     })
@@ -404,8 +435,9 @@ export default function pauseExtension(host: Host) {
           error: message.errorMessage!,
           at: message.timestamp,
           conversationId: change.value.conversationId,
+          scope: 'provider',
         }
-        holdRetryDuringPublication(host)
+        host.modelGate.hold(limit.provider)
         inProcess(
           'the rate-limit hold controls generation retries in this process',
           serializePause(host, () => holdRetryOrRelease(host, limit)).catch((error: unknown) => {

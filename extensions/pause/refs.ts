@@ -12,17 +12,22 @@ export type RateLimit = {
   error: string
   at: number
   conversationId: ConversationId
+  /** `provider`: only that provider's requests waited; unset on limits recorded when a limit paused the whole host. */
+  scope?: 'provider'
 }
 
 /**
  * The pause on conversation 1: `since` when it began; `runs` each conversation mid-turn then, by id, with its run's
- * generation task and first input submission, so Play notes that run only; `limit` when a rate limit paused it.
+ * generation task and first input submission, so Play notes that run only; `limit` the first rate limit in it;
+ * `held` the providers whose requests wait until Play. A pause with `held` and without `manual` holds only those
+ * providers; one the user pressed holds the whole host.
  */
 export type PauseDocState = {
   paused: boolean
   since?: number
   runs?: Record<string, { task: number; input?: number }>
   limit?: RateLimit
+  held?: string[]
   /** The user pressed Pause during this pause: it never plays by itself. */
   manual?: boolean
   /**
@@ -46,6 +51,10 @@ export type RunningTask = {
 
 export type PauseState = {
   paused: boolean
+  /** While paused: `host` when nothing new starts, `providers` when only the `held` providers' requests wait. */
+  scope?: 'host' | 'providers'
+  /** The rate-limited providers whose requests wait until Play. */
+  held?: string[]
   since?: number
   /** The rate limit that paused Ultimate, if one did. */
   limit?: RateLimit
@@ -53,7 +62,7 @@ export type PauseState = {
   autoPlay?: number
   /** When this pause plays by itself (ms): a rate-limit pause the user did not also pause, with the setting on. */
   autoPlayAt?: number
-  /** Foreground tasks still running: while paused, the pause is safe once this is empty. */
+  /** Foreground tasks still running while the whole host is paused: it is safe once this is empty. */
   running: RunningTask[]
 }
 
@@ -62,7 +71,7 @@ export const PauseDoc = docRef<PauseDocState>('pause.state')
 /** No arguments → the pause and the foreground tasks still running. */
 export const StateAction = actionRef<null, PauseState>('pause', 'state')
 /**
- * User-only: pause the whole host. Running tasks (a bash call, a model response) finish on their own; no task starts
+ * User-only: pause the whole host, also while a rate limit holds one provider. Running tasks (a bash call, a model response) finish on their own; no task starts
  * after them, and inputs queue. Survives a restart. Returns the state.
  */
 export const PauseAction = actionRef<null, PauseState>('pause', 'pause')
@@ -83,9 +92,16 @@ export type PauseNote = { since: number; until: number; finished?: boolean; auto
 
 /**
  * The `pause.held` entry in a subagent's parent, mid-turn when the subagent hit a rate limit: subagent `child` hit
- * `provider`'s limit for `model` at `at` (ms), and Ultimate is paused until Play.
+ * `provider`'s limit for `model` at `at` (ms), and that provider (`scope: 'provider'`; unset on older entries:
+ * Ultimate) is held until Play.
  */
-export type HeldNote = { child: ConversationId; provider: string; model: string; at: number }
+export type HeldNote = {
+  child: ConversationId
+  provider: string
+  model: string
+  at: number
+  scope?: 'provider'
+}
 
 /** The `pause.autoplay` entry in @ultimate's transcript: the rate-limit pause from `since` played by itself at `at`. */
 export type AutoPlayed = { since: number; at: number; minutes: number }
