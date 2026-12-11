@@ -11,6 +11,19 @@ export async function readSettings(path: string): Promise<JsonObject> {
   return value as JsonObject
 }
 
+export async function userEnv(userHome: string): Promise<Record<string, string>> {
+  const env = (await readSettings(userSettingsPath(userHome))).env ?? {}
+  if (
+    typeof env !== 'object' ||
+    Array.isArray(env) ||
+    Object.values(env).some((value) => typeof value !== 'string')
+  )
+    throw new Error(
+      `env in ${userSettingsPath(userHome)} must be an object of string values, like { "VITEST_MAX_WORKERS": "4" }`,
+    )
+  return env as Record<string, string>
+}
+
 export const updateSettings = (path: string, modify: (value: JsonObject) => void) =>
   updateJson(path, readSettings, modify)
 

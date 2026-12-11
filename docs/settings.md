@@ -31,6 +31,10 @@ the "Summary model…" command, and it applies to the next request. `fastModels`
 user) runs those models on the priority tier through the `fast` extension, at a higher usage rate. `instance.model`
 (`"provider/id"`, project over user, default the previews family's model, the fast family's `openai-codex/gpt-6.1-sol`; `null` turns it off) is the one model every
 agent in a preview (`instance start`) runs on, fast tier included; see `extensions/instance/README.md`.
+`env` (user settings only, `{ "<NAME>": "<value>" }`) sets environment variables of the host process, which the bash
+tool, test runs, lander checks and previews inherit; a command's own `NAME=value` prefix still wins. For example
+`{ "VITEST_MAX_WORKERS": "4" }` (Vitest's own variable, over the 8 workers both test configs name) keeps a machine with few
+performance cores responsive during whole-suite runs. Read at start; a removed name leaves with the next start.
 `modelConcurrency` (user settings only, `{ "<provider>": <n> }`, for example `{ "zai": 4 }`) caps the model requests in flight per provider in this process; more wait in order (`extensions/model-gate/README.md`). Changes apply live.
 `work.memoryMax` (bytes or a cgroup size such as `"12G"`, project over user, default 70% of RAM) caps the memory of
 the bash tool (foreground and background), previews, lander checks and automation scripts when the service runs with a delegated

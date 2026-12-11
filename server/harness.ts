@@ -29,6 +29,7 @@ import type { HoldWebForSwap } from './supervisor-protocol.ts'
 import { activeChapter, prepareChapterSwitch } from '../lib/chapters.ts'
 import { defaultAgent } from '../lib/agents.ts'
 import { secretsAuthContext } from '../lib/secrets.ts'
+import { userEnv } from '../lib/settings.ts'
 import type {
   ConversationId,
   Cursor,
@@ -136,6 +137,13 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   const projectRoot = await realpath(options.projectRoot ?? ultimateRoot)
   const startedOnOwnUserHome = process.env.ULTIMATE_USER_HOME
   const userHome = options.userHome ?? startedOnOwnUserHome ?? homedir()
+  Object.assign(
+    process.env,
+    await userEnv(userHome).catch((error: unknown) => {
+      options.report?.({ level: 'error', message: `Settings env is not applied: ${String(error)}` })
+      return {}
+    }),
+  )
   const builds = createBuild(ultimateRoot)
   const home = options.home ?? process.env.ULTIMATE_HOME ?? projectHome(projectRoot, userHome)
   await mkdir(home, { recursive: true })
