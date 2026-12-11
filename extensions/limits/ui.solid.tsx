@@ -30,6 +30,8 @@ const TONES = { error: 'text-error', warning: 'text-warning' }
 const resetLine = (at: number, now: number) =>
   `resets ${new Date(at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · in ${formatDuration(at - now).replace(/ \d+[ms]$/, '')}`
 
+const multiple = (headroom: number) => (headroom >= 10 ? '10×+' : `${headroom.toFixed(1)}×`)
+
 const clock = (at: number) =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
@@ -105,7 +107,7 @@ export function Section(props: {
                   >
                     {shown().hitsAt !== undefined
                       ? `hits 100% at ${clock(shown().hitsAt!)} · resets ${clock(window().resetsAt!)}`
-                      : `on pace for ${Math.round(shown().projected)}% at reset${shown().headroom ? ` · ${shown().headroom!.toFixed(1)}× headroom` : ''}`}
+                      : `on pace for ${Math.round(shown().projected)}% at reset${shown().headroom ? ` · ${multiple(shown().headroom!)} headroom` : ''}`}
                   </div>
                 )}
               </Show>
