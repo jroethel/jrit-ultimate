@@ -258,6 +258,7 @@ it('records one model row per request with tokens and stop reason, never content
       'output',
       'cacheRead',
       'cacheWrite',
+      'cost',
       'stopReason',
     ])
     expect(JSON.parse(row.result!).output).toBeGreaterThan(0)

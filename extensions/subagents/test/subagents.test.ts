@@ -2557,6 +2557,7 @@ describe('subagents', () => {
         instructions: 'Original instructions\n\n## User additions\n\nMore.\nEven more.',
         overlays: [overlay],
       },
+      base: { tools: ['read', 'bash'], instructions: 'Original instructions' },
     })
     const denied = '---\nname: scout\naddTools: [write]\ndenyTools: [bash]\n---\n'
     await save({ tools: ['read', 'write'] }, 'Original instructions')

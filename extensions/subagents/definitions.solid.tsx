@@ -46,6 +46,7 @@ import {
   thinkingLevels,
   ToggleField,
 } from './fields.solid.tsx'
+import { OverlayChanges } from './overlay.solid.tsx'
 import {
   DefinitionAction,
   DefinitionsAction,
@@ -332,6 +333,11 @@ function DefinitionForm(props: {
     const next = afterDeletion()
     return next && sourceLabel[next]
   }
+  const overlaid = createMemo(() => {
+    const base = creating() ? undefined : props.shown?.base
+    const definition = props.shown?.definition
+    return base && definition ? { base, definition } : undefined
+  })
   const canSave = () => needsSave() && !!name() && !nameError() && !pending() && !shadowedOverlay()
 
   async function save(writer: string) {
@@ -597,6 +603,19 @@ function DefinitionForm(props: {
             </p>
           </Show>
           <InstructionsEditor
+            changes={
+              overlaid()
+                ? () => (
+                    <OverlayChanges
+                      base={overlaid()!.base}
+                      definition={overlaid()!.definition}
+                      file={display(overlays().at(-1) ?? '')}
+                      over={`${display(props.shown?.path ?? '')}${overlays().length > 1 ? ' and its earlier overlay' : ''}`}
+                      scope={overlayScope(overlays(), props.discovery) ?? 'project'}
+                    />
+                  )
+                : undefined
+            }
             file={!creating() || !props.shown?.definition ? props.shown?.raw : undefined}
             onChange={(instructions) => set({ instructions })}
             value={draft.instructions}

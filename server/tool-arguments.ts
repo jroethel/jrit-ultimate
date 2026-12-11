@@ -128,8 +128,15 @@ function record(
     'the model trace records a stream owned by this process',
     stream.result().then(
       (message) => {
-        const { input, output, cacheRead, cacheWrite } = message.usage
-        const result = { input, output, cacheRead, cacheWrite, stopReason: message.stopReason }
+        const { input, output, cacheRead, cacheWrite, cost } = message.usage
+        const result = {
+          input,
+          output,
+          cacheRead,
+          cacheWrite,
+          cost: cost.total,
+          stopReason: message.stopReason,
+        }
         if (message.stopReason === 'error' || message.stopReason === 'aborted')
           finish(false, new Error(classify(message.stopReason, message.errorMessage)))
         else finish(true, result)

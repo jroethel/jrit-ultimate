@@ -63,6 +63,7 @@ export type ExtensionHost = Pick<
   | 'skills'
   | 'restart'
   | 'chapter'
+  | 'telemetry'
 > & {
   access: Pick<Access, 'allow'>
   viewers: Pick<Viewers, 'identify'>
@@ -496,6 +497,7 @@ export async function loadExtensions(
     scanSubmissions: (query, limit, cursor, caller) =>
       host.scanSubmissions(query, limit, cursor, caller),
     models: () => host.models(),
+    telemetry: () => host.telemetry(),
     skills: (cwd) => host.skills(cwd),
     restart: async (approved) => (await preparationError()) ?? host.restart(approved),
     get chapter() {
