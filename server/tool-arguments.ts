@@ -55,16 +55,17 @@ export function guardToolArguments<T extends Models>(
   gate?: ModelGate,
 ): T {
   const streamSimple: Models['streamSimple'] = (model, context, options) => {
-    const guarded = () =>
-      guardStream(
+    const guarded = () => {
+      const stream = guardStream(
         (signal) => models.streamSimple(model, context, { ...options, signal }),
         model,
         options?.signal,
         options?.timeoutMs,
       )
-    const stream = gate ? admitted(gate, model, options?.signal, guarded) : guarded()
-    if (trace) record(trace, stream, model, options?.sessionId)
-    return stream
+      if (trace) record(trace, stream, model, options?.sessionId)
+      return stream
+    }
+    return gate ? admitted(gate, model, options?.signal, guarded) : guarded()
   }
   const completeThroughGuardedStream: Models['completeSimple'] = (model, context, options) =>
     streamSimple(model, context, options).result()
@@ -85,7 +86,13 @@ function admitted(
   open: () => AssistantMessageEventStream,
 ) {
   const run = (leave: () => void) => {
-    const stream = open()
+    let stream: AssistantMessageEventStream
+    try {
+      stream = open()
+    } catch (error) {
+      leave()
+      throw error
+    }
     inProcess('a model request slot belongs to this process', stream.result().finally(leave))
     return stream
   }
