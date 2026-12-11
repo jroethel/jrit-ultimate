@@ -1,10 +1,11 @@
 import { For, Show, createMemo } from 'solid-js'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
-import { ROOT, cn, useDocOf, useNow } from '@/sdk/solid'
+import { Switch } from '@/components/ui/switch.solid.tsx'
+import { ROOT, api, cn, useDocOf, useNow } from '@/sdk/solid'
 import { STALE, isOverage, summarize } from './pace.shared.ts'
 import { Bar, PROVIDERS, Section, hasReset } from './ui.solid.tsx'
-import { LimitsDoc } from './refs.ts'
+import { LimitsDoc, SetAction } from './refs.ts'
 import type { Reading } from './refs.ts'
 
 export function highest(readings: Record<string, Reading>, now: number) {
@@ -17,6 +18,9 @@ export function highest(readings: Record<string, Reading>, now: number) {
 
 export const stale = (readings: Record<string, Reading>, now: number) =>
   Object.values(readings).every((reading) => !reading.windows.length || reading.at + STALE < now)
+
+const tell = (tellAgents: boolean) =>
+  api.action(SetAction, { tellAgents }).catch((error: unknown) => console.warn('Limits', error))
 
 export function Chip() {
   const doc = useDocOf(() => ROOT, LimitsDoc)
@@ -63,6 +67,10 @@ export function Chip() {
               />
             )}
           </For>
+          <label class="flex h-8 items-center justify-between px-2 text-[11px] text-muted-foreground">
+            Tell agents the pace
+            <Switch bind={[() => !!doc()?.tellAgents, (on) => void tell(on)]} />
+          </label>
         </PopoverContent>
       </Popover>
     </Show>

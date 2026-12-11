@@ -2,7 +2,8 @@ import type { Reading, Ring, Sample, Window } from './refs.ts'
 
 const HOUR = 3600_000
 const MIN_SPAN = 15 * 60_000
-const MIN_ELAPSED = 0.1
+const MIN_ELAPSED = 0.2
+const QUIET_BELOW = 50
 export const EARLY = 30 * 60_000
 export const STALE = 6 * HOUR
 const UNDER = 70
@@ -30,7 +31,8 @@ export function paceOf(
   }
   const left = window.resetsAt - at
   const elapsed = length - left
-  if (elapsed < length * MIN_ELAPSED || window.used >= 100) return undefined
+  if (elapsed < length * MIN_ELAPSED || window.used < QUIET_BELOW || window.used >= 100)
+    return undefined
   const first = samples.find((sample) => sample.at < at)
   const rate =
     first && at - first.at >= MIN_SPAN

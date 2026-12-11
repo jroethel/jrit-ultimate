@@ -14,7 +14,15 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { until } from '../../../test/helpers.ts'
 import { paceLines, paceOf, summarize } from '../pace.shared.ts'
 import { claudeReading, codexReading, zaiReading } from '../readings.ts'
-import limits, { apply, CODEX_EVERY, codexDue, docs, fetchCodex, fetchZai } from '../server.ts'
+import limits, {
+  apply,
+  CODEX_EVERY,
+  codexDue,
+  fetchCodex,
+  fetchZai,
+  noteFor,
+  State,
+} from '../server.ts'
 import type { LimitsState } from '../refs.ts'
 
 const now = Date.parse('2026-11-29T12:00:00Z')
@@ -130,7 +138,7 @@ async function launch(storage = new MemoryStorage(), codex = false, seed?: Limit
   await harness.root(context, { agent: { model: { provider: 'claude-code', modelId: 'faux-1' } } })
   if (seed)
     await harness.commit(
-      async (tx) => Object.assign(await tx.doc(docs[0], ROOT_CONVERSATION_ID), seed),
+      async (tx) => Object.assign(await tx.doc(State, ROOT_CONVERSATION_ID), seed),
       context,
     )
   for (const opener of openers) await opener()
@@ -144,7 +152,7 @@ it('a failed Codex request is not repeated by a reopen within 10 minutes', async
     const hourAgo = Date.now() - 3600_000
     const old = { at: hourAgo, windows: [{ name: 'seven_day', used: 65 }] }
     const first = await launch(undefined, true, { readings: { 'openai-codex': old } })
-    const read = (harness: Harness) => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
+    const read = (harness: Harness) => harness.snapshot(State, ROOT_CONVERSATION_ID, context)
     await until(async () => !!(await read(first.harness))?.readings['openai-codex'].error)
     expect((await read(first.harness))!.readings['openai-codex'].at).toBe(hourAgo)
     expect((await read(first.harness))!.readings['openai-codex'].error).toBe('HTTP 503')
@@ -169,12 +177,12 @@ it("a Claude Code answer in any conversation updates conversation 1's reading", 
   faux.setResponses([{ ...fauxAssistantMessage('ok'), diagnostics: [rateLimit] }])
   const run = await child.submit({ type: 'input', content: 'hi' }, context)
   expect((await run.wait(context)).status).toBe('done')
-  const read = () => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
+  const read = () => harness.snapshot(State, ROOT_CONVERSATION_ID, context)
   await until(async () => !!(await read())?.readings['claude-code'])
   expect((await read())!.readings['claude-code'].windows.map((window) => window.used)).toEqual([
     49, 100,
   ])
-  expect(await harness.snapshot(docs[0], child.id, context)).toBeUndefined()
+  expect(await harness.snapshot(State, child.id, context)).toBeUndefined()
 })
 
 const H = 3600_000
@@ -185,18 +193,18 @@ it('projects where a window lands at its reset', () => {
     used,
     resetsAt: now + left,
   })
-  const live = paceOf(five(23, 2 * H + 23 * 60_000), now, now)!
-  expect(live.projected).toBeCloseTo(44, 0)
-  expect(live.headroom).toBeCloseTo(3.68, 1)
-  expect(paceOf(five(80, 2 * H), now, now + 90 * 60_000)).toBeUndefined()
+  const live = paceOf(five(60, H), now, now)!
+  expect(live.projected).toBeCloseTo(75, 5)
+  expect(live.headroom).toBeCloseTo(2.67, 2)
   expect(live.hitsAt).toBeUndefined()
   const hot = paceOf(five(80, 2 * H), now, now)!
   expect(hot.hitsAt).toBeCloseTo(now + 45 * 60_000, -3)
-  expect(paceOf(five(5, 4.8 * H), now, now)).toBeUndefined()
-  expect(paceOf(five(50, -1), now, now)).toBeUndefined()
-  expect(paceOf({ name: 'window', used: 50, resetsAt: now + H }, now, now)).toBeUndefined()
-  const recent = [{ at: now - 30 * 60_000, used: 23 }]
-  expect(paceOf(five(23, 2 * H), now, now, recent)!.projected).toBeCloseTo(23, 5)
+  expect(paceOf(five(80, 2 * H), now, now + 90 * 60_000)).toBeUndefined()
+  expect(paceOf(five(49, 2 * H), now, now)).toBeUndefined()
+  expect(paceOf(five(60, 4.2 * H), now, now)).toBeUndefined()
+  expect(paceOf(five(60, -1), now, now)).toBeUndefined()
+  const recent = [{ at: now - 30 * 60_000, used: 60 }]
+  expect(paceOf(five(60, 2 * H), now, now, recent)!.projected).toBeCloseTo(60, 5)
 })
 
 it('tones the chip from pace, not from the share used', () => {
@@ -279,7 +287,7 @@ it('keeps at most one sample per 5 minutes, drops old ones and resets with the w
   expect(doc.samples!.p.five_hour.points).toEqual([{ at: now + 80 * 60_000, used: 1 }])
 })
 
-it('names a pace band per window for the prompt, the same line until a band changes', () => {
+it('names a pace band per window past half its quota, the same line until a band changes', () => {
   const reading = (five: number, week: number) => ({
     'claude-code': {
       at: now,
@@ -290,11 +298,12 @@ it('names a pace band per window for the prompt, the same line until a band chan
       ],
     },
   })
-  const calm = ['claude-code: weekly under pace, 5-hour under pace']
-  expect(paceLines(reading(23, 36), now)).toEqual(calm)
-  expect(paceLines(reading(25, 37), now + 60_000)).toEqual(calm)
+  const calm = ['claude-code: weekly under pace, 5-hour on pace']
+  expect(paceLines(reading(55, 51), now)).toEqual(calm)
+  expect(paceLines(reading(56, 52), now + 60_000)).toEqual(calm)
   expect(paceLines(reading(80, 60), now)).toEqual(['claude-code: weekly on pace, 5-hour over pace'])
-  expect(paceLines(reading(23, 36), now + 7 * H)).toEqual([])
+  expect(paceLines(reading(23, 36), now)).toEqual([])
+  expect(paceLines(reading(55, 51), now + 7 * H)).toEqual([])
   const spent = (name: string) => ({
     'openai-codex': {
       at: now,
@@ -304,4 +313,33 @@ it('names a pace band per window for the prompt, the same line until a band chan
   expect(paceLines(spent('five_hour'), now)).toEqual(['openai-codex: 5-hour limited'])
   expect(paceLines(spent('five_hour'), now + H)).toEqual([])
   expect(paceLines(spent('seven_day_overage_included'), now)).toEqual([])
+})
+
+it('tells an agent the pace only while the user turned it on, and only when it changed', async () => {
+  const held = new Map<string, object>()
+  const tx = {
+    doc: async (
+      { definition }: { definition: { kind: string; initial: () => object } },
+      id: number,
+    ) => {
+      const key = `${definition.kind}:${id}`
+      if (!held.has(key)) held.set(key, definition.initial())
+      return held.get(key)
+    },
+  } as unknown as Parameters<typeof noteFor>[0]
+  const state = await tx.doc(State, ROOT_CONVERSATION_ID)
+  state.readings = {
+    'claude-code': { at: now, windows: [{ name: 'five_hour', used: 80, resetsAt: now + 2 * H }] },
+  }
+  const told = async (id: number, delegates = true) =>
+    (await noteFor(tx, id as Parameters<typeof noteFor>[1], async () => delegates, now))?.entries[0]
+      .model[0].content
+  expect(await told(7)).toBeUndefined()
+  state.tellAgents = true
+  expect(await told(7)).toContain('claude-code: 5-hour over pace')
+  expect(await told(7)).toBeUndefined()
+  expect(await told(8, false)).toBeUndefined()
+  delete state.tellAgents
+  expect(await told(7)).toContain('no longer apply')
+  expect(await told(7)).toBeUndefined()
 })
