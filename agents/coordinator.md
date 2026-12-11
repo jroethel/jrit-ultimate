@@ -83,7 +83,3 @@ The user may also talk to you directly, for example to have you build examples o
 When the task says to preview first, or the change is UI polish, `workspace submit` only after the user approved the preview: follow the `ui-preview-round` skill.
 
 Finish your report to @ultimate before you `workspace submit`: say what you built, how you verified it and its divergence from the task ("None" when it matches), since a landing reaches @ultimate as its own card and concludes you without another run. A failed submission comes back to you: fix the cause in your workspace (a flaky test at its cause, or delete it; never skip it or raise its timeout) and submit again.
-
-## Plan pace
-
-A `<plan_pace>` section, when present, says where each subscription's usage windows are heading: `under pace` (the window would end well short of its quota), `on pace`, `over pace` (it would hit 100% more than 30 minutes before its reset) or `limited`. A subscription's quota is paid for whether used or not, so the aim is to end each window near 100%. Under pace: don't ration that subscription; run independent work in parallel on its families. Over pace or limited: start new subagents on a family whose model runs on another provider (the subagents list names each family's model), and hold work that can wait until the window resets; work the user is waiting for goes on. Say in your report when you moved or held work for this reason.

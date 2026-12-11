@@ -5,17 +5,18 @@ import {
   GenerationTask,
   hook,
   ROOT_CONVERSATION_ID,
-  section,
 } from '@earendil-works/pi-durable'
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { implementAction } from '../../lib/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { paceLines } from './pace.shared.ts'
 import { claudeReading, codexReading, zaiReading } from './readings.ts'
-import { LimitsDoc } from './refs.ts'
+import { LimitsDoc, SetAction } from './refs.ts'
 import type { LimitsState, Reading, Ring } from './refs.ts'
 
-const State = defineDoc<LimitsState>({
+export const State = defineDoc<LimitsState>({
   kind: LimitsDoc.kind,
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -24,7 +25,49 @@ const State = defineDoc<LimitsState>({
   fork: 'initial',
   initial: () => ({ readings: {} }),
 })
-export const docs = [State]
+const PaceLastToldWithInput = defineDoc<{ key?: string }>({
+  kind: 'limits.told',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({}),
+})
+export const docs = [State, PaceLastToldWithInput]
+
+const RULE =
+  '`over pace` would hit 100% more than 30 minutes before its reset, and `limited` is refused until its reset: start new subagents on a family whose model runs on another provider, and hold work that can wait until the reset; work the user is waiting for goes on. `on pace` and `under pace` need nothing: the quota is paid for whether used or not, so do not ration it.'
+
+export async function noteFor(
+  tx: Tx,
+  conversationId: ConversationId,
+  delegates: () => Promise<boolean>,
+  now: number,
+) {
+  const state = await tx.doc(State, ROOT_CONVERSATION_ID)
+  const lines = state.tellAgents && (await delegates()) ? paceLines(state.readings, now) : []
+  const key = lines.join('\n')
+  const told = await tx.doc(PaceLastToldWithInput, conversationId)
+  if ((told.key ?? '') === key) return undefined
+  told.key = key
+  return {
+    entries: [
+      {
+        kind: 'limits.note',
+        model: [
+          {
+            role: 'user' as const,
+            content: key
+              ? `Plan pace (usage windows past half their quota):\n${key}\n${RULE}`
+              : 'Plan pace: no usage window needs steering now; earlier plan pace notes no longer apply.',
+            timestamp: now,
+          },
+        ],
+      },
+    ],
+  }
+}
 
 export const CODEX = 'openai-codex'
 export const ZAI = 'zai'
@@ -196,16 +239,17 @@ export default function limits(host: Host) {
   })
   return defineExtension({
     name: 'limits',
-    sections: [
-      section('plan_pace', async (input, ctx) => {
-        if (!input.agent.tools.some((tool) => tool.name === 'subagent')) return undefined
-        const state = await host.harness().snapshot(State, ROOT_CONVERSATION_ID, ctx)
-        const lines = paceLines(state?.readings ?? {}, Date.now())
-        return lines.length ? lines.join('\n') : undefined
-      }),
-    ],
     hooks: [
       hook(GenerationTask, {
+        // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
+        beforeInput: async (_input, { tx, conversationId, agent }) =>
+          noteFor(
+            tx,
+            conversationId,
+            async () =>
+              (await agent(conversationId)).tools.some((tool) => tool.name === 'subagent'),
+            Date.now(),
+          ),
         afterResponse(message) {
           if (message.provider === CODEX)
             record('a usage reading is advisory: the next Codex answer asks again', refreshCodex())
@@ -224,3 +268,19 @@ export default function limits(host: Host) {
     ],
   })
 }
+
+export const actions = {
+  set: implementAction(SetAction, async (args, action) => {
+    const on = (args as { tellAgents?: unknown } | null)?.tellAgents
+    if (typeof on !== 'boolean') throw new Error('Expected { tellAgents: boolean }')
+    await action.host.harness().commit(async (tx) => {
+      const doc = await tx.doc(State, ROOT_CONVERSATION_ID)
+      if (on === !!doc.tellAgents) return
+      if (on) doc.tellAgents = true
+      else delete doc.tellAgents
+      await action.uiChanged(tx, { key: 'limits.tellAgents', value: on, previous: !on })
+    }, context)
+    return { tellAgents: on }
+  }),
+}
+export const userActions = ['set']

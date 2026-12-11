@@ -1,5 +1,5 @@
 /** Usage limits in the browser: the latest reading of each subscription's usage windows. Browser-safe. */
-import { docRef } from '../../shared/extension-api.ts'
+import { actionRef, docRef } from '../../shared/extension-api.ts'
 
 /** One usage window: its share used (0–100), its length (`seven_day`, `five_hour`, …) and when it resets (ms). */
 export type Window = { name: string; used: number; resetsAt?: number; limited?: true }
@@ -18,14 +18,22 @@ export type Ring = { resetsAt?: number; points: Sample[] }
 
 /**
  * On conversation 1: the latest reading per provider (`claude-code`, `openai-codex`, `zai`), when Codex and Z.AI were
- * last asked (ms), and each provider's recent samples per window name (`samples`, absent in older documents).
+ * last asked (ms), each provider's recent samples per window name (`samples`, absent in older documents), and
+ * `tellAgents` once the user turned the pace note for agents on.
  */
 export type LimitsState = {
   readings: Record<string, Reading>
   codexAskedAt?: number
   zaiAskedAt?: number
   samples?: Record<string, Record<string, Ring>>
+  tellAgents?: true
 }
 
 /** On conversation 1: the latest usage reading of each subscription. */
 export const LimitsDoc = docRef<LimitsState>('limits.state')
+
+/** User-only `{ tellAgents }`: send agents that can start subagents a note when a plan window's pace changes, or stop. */
+export const SetAction = actionRef<{ tellAgents: boolean }, { tellAgents: boolean }>(
+  'limits',
+  'set',
+)
