@@ -53,13 +53,11 @@ async function fixture({ todos = true } = {}) {
   const services = apis()
   const tokens = [...lineageDocs, Messages, Next]
   const resources = new Map<string, unknown>()
+  const resume = vi.fn<(id: string) => Promise<void>>(async (id) => {
+    if (id === 'broken') throw new Error('Missing or non-executable run')
+    scripts.find((item) => item.id === id)!.enabled = true
+  })
   const invoke = vi.fn<ExtensionHost['invoke']>(async (extension, action, args) => {
-    if (extension === 'automations' && action === 'resume') {
-      const script = scripts.find((item) => item.id === (args as { id: string }).id)!
-      if (script.id === 'broken') throw new Error('Missing or non-executable run')
-      script.enabled = true
-      return script
-    }
     if (extension !== 'automations' || !['list', 'create', 'describe'].includes(action))
       throw new Error(`Unexpected action ${extension}/${action}`)
     const result = await automationActions[action as 'list' | 'create' | 'describe'](args, {
@@ -97,6 +95,7 @@ async function fixture({ todos = true } = {}) {
     want: services.want,
     conversations: () => summaries,
     need: () => ({
+      resume,
       concludedIn: async () => concluded,
       residents: async () => [{ name: 'ultimate', description: '' }],
       standing: async () =>
@@ -134,6 +133,7 @@ async function fixture({ todos = true } = {}) {
     home,
     host,
     invoke,
+    resume,
     open,
     close,
     /** What a facet reload does: onOpen again on the open harness. */
@@ -301,26 +301,14 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
   await writeSeed(join(f.home, 'chapters', 'fresh-roots'), seed)
   await f.close()
   await prepareChapterRequest(f.home, 'fresh-roots')()
-  // Regression: a new chapter rediscovers project automations stopped, so one that ran before stayed stopped for a
-  // day after a chapter switch. The seed resumes those that ran and names the rest.
+  // A new chapter rediscovers project automations stopped: the seed resumes those that ran and names the rest.
   f.scripts([
     { id: 'build-watch', scope: 'project', name: 'Project watch', ask: 'Watch CI', enabled: false },
     { id: 'broken', scope: 'project', name: 'Broken', ask: 'Watch', enabled: false },
     { id: 'never-ran', scope: 'project', name: 'Never ran', ask: 'Idle', enabled: false },
   ])
   await f.open()
-  expect(f.invoke).toHaveBeenCalledWith(
-    'automations',
-    'resume',
-    { id: 'build-watch' },
-    expect.anything(),
-  )
-  expect(f.invoke).not.toHaveBeenCalledWith(
-    'automations',
-    'resume',
-    { id: 'never-ran' },
-    expect.anything(),
-  )
+  expect(f.resume.mock.calls).toEqual([['build-watch'], ['broken']])
   const contents = async () => ({
     memory: (await f.harness.snapshot(
       f.host.doc('lineage.memory')!,
