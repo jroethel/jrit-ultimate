@@ -187,7 +187,8 @@ it('projects where a window lands at its reset', () => {
   })
   const live = paceOf(five(23, 2 * H + 23 * 60_000), now, now)!
   expect(live.projected).toBeCloseTo(44, 0)
-  expect(live.headroom).toBeCloseTo(2.28, 1)
+  expect(live.headroom).toBeCloseTo(3.68, 1)
+  expect(paceOf(five(80, 2 * H), now, now + 90 * 60_000)).toBeUndefined()
   expect(live.hitsAt).toBeUndefined()
   const hot = paceOf(five(80, 2 * H), now, now)!
   expect(hot.hitsAt).toBeCloseTo(now + 45 * 60_000, -3)
@@ -294,4 +295,13 @@ it('names a pace band per window for the prompt, the same line until a band chan
   expect(paceLines(reading(25, 37), now + 60_000)).toEqual(calm)
   expect(paceLines(reading(80, 60), now)).toEqual(['claude-code: weekly on pace, 5-hour over pace'])
   expect(paceLines(reading(23, 36), now + 7 * H)).toEqual([])
+  const spent = (name: string) => ({
+    'openai-codex': {
+      at: now,
+      windows: [{ name, used: 100, resetsAt: now + 10 * 60_000, limited: true as const }],
+    },
+  })
+  expect(paceLines(spent('five_hour'), now)).toEqual(['openai-codex: 5-hour limited'])
+  expect(paceLines(spent('five_hour'), now + H)).toEqual([])
+  expect(paceLines(spent('seven_day_overage_included'), now)).toEqual([])
 })
