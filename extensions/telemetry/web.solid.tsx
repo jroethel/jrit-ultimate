@@ -51,7 +51,7 @@ function Export(props: { status: Data['export'] | undefined }) {
     const status = props.status
     return (
       (status && !status.on && status.error) ||
-      'no endpoint in ~/.pi/agent/pi-opentelemetry.json or PI_OTEL_ENDPOINT'
+      'not configured: pi install npm:pi-opentelemetry, then set an endpoint in its pi-opentelemetry.json or PI_OTEL_ENDPOINT'
     )
   }
   return (
@@ -195,7 +195,7 @@ function Today(props: { data: Data | undefined }) {
           ? 'loading…'
           : rows().length === 0
             ? 'no model calls since midnight'
-            : "From Ultimate's call trace since local midnight. $ is the provider's or the model table's price; on a subscription it is notional."}
+            : "From Ultimate's call trace since local midnight. $ is the provider's or the model table's price: notional on a subscription, $0 for unpriced models and failed calls."}
       </p>
     </div>
   )
