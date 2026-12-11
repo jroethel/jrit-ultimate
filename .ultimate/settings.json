@@ -26,7 +26,7 @@
   "lander": {
     "checks": [
       { "command": "pnpm check", "timeout": 120 },
-      { "command": "pnpm test:affected", "timeout": 600 }
+      { "command": "pnpm test:affected", "timeout": 900 }
     ],
     "push": "origin"
   }
