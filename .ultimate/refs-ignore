@@ -7,3 +7,5 @@
 .ultimate/extensions/
 docs/agents.md
 lib/chapters.ts
+bin/archify.mjs
+scripts/build.mjs
