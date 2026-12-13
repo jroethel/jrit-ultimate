@@ -45,5 +45,5 @@ fails, a notice says why, the desktop links keep working and the next check (eve
 
 All published pages share one origin, so a page's script can read the others, and every allowed login sees all of
 them. While no Ultimate runs, the Serve mapping stays and points at the stored loopback port, as Ultimate's own does
-after a crash; the next Ultimate to start removes it if nothing serves there, then maps it again once it holds the
+after a crash; the next Ultimate to start removes it (its owner is dead), then maps it again once it holds the
 lock.
