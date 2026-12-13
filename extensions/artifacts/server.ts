@@ -40,9 +40,12 @@ export default function artifacts(host: ExtensionHost) {
     try {
       await current.server.setTailnet(await tailscale.publish(current.root, current.server.port()!))
     } catch (error) {
+      tailnetTried = false
       const message = error instanceof Error ? error.message : String(error)
       await current.server.setTailnet(undefined, message)
-      host.notice(`Published pages have no tailnet link (desktop links work): ${message}`)
+      host.notice(
+        `Published pages have no tailnet link yet (desktop links work; retried every ${STANDBY_MS / 1000} s): ${message}`,
+      )
     }
   }
   async function tick() {
@@ -60,12 +63,10 @@ export default function artifacts(host: ExtensionHost) {
       await server.close()
     })
     tailnetTried = false
-    await tick()
-    opened.defer(
-      every(STANDBY_MS, () =>
-        tick().catch((error: unknown) => host.notice(`Published pages: ${String(error)}`)),
-      ),
-    )
+    const checked = () =>
+      tick().catch((error: unknown) => host.notice(`Published pages: ${String(error)}`))
+    await checked()
+    opened.defer(every(STANDBY_MS, checked))
   })
 
   return defineExtension({

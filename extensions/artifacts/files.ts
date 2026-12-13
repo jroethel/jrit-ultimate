@@ -130,7 +130,8 @@ async function copyOnce(root: string, source: string, slug: string, title: strin
   if (stat.isSymbolicLink())
     throw new Error(`${source} is a symlink; publish the file or folder it points to.`)
   if (stat.isDirectory()) await collect(source, '', files, skipped)
-  else if (isPage(source)) files.push([source, basename(source)])
+  else if (isPage(source) && !basename(source).startsWith('.'))
+    files.push([source, basename(source)])
   else
     throw new Error(
       `${source} is not an HTML page; publish an .html file or the folder holding one.`,
@@ -151,6 +152,13 @@ async function copyOnce(root: string, source: string, slug: string, title: strin
     const meta: Meta = { title, pages: pages.toSorted() }
     await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
     const target = join(root, slug)
+    if (
+      (await lstat(target).catch(ignoring(isMissing))) &&
+      !(await lstat(join(target, '.artifact.json')).catch(ignoring(isMissing)))
+    )
+      throw new Error(
+        `${target} exists and was not published; choose another slug, or move that folder out of the pages root.`,
+      )
     const replaced = await rename(target, retired).then(() => true, ignoring(isMissing))
     await rename(staging, target).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error

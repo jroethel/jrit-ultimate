@@ -134,8 +134,9 @@ export function artifactServer(root: string) {
       inProcess(
         'a request belongs to this process; the client retries',
         respond(request, response).catch((error: unknown) => {
+          console.error('Published pages: a request failed', error)
           if (!response.headersSent) response.writeHead(500, HEADERS)
-          response.end(`Failed: ${String(error)}`)
+          response.end('Failed; the error is in the Ultimate log.')
         }),
       ),
     )
