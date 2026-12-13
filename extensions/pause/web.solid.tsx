@@ -13,14 +13,20 @@ import {
 import { AutoPlayedNote, Held, Limit, Note } from './entries.solid.tsx'
 import { parkedConversations } from './parked.web.ts'
 import { PauseAction, PauseDoc, PlayAction } from './refs.ts'
+import type { PauseDocState } from './refs.ts'
+import { holdsHost } from './scope.shared.ts'
 import { Hint, Item, Play } from './status.solid.tsx'
 
-const paused = () => getState().docsOf[ROOT]?.[PauseDoc.kind]?.paused === true
+const doc = () => getState().docsOf[ROOT]?.[PauseDoc.kind] as PauseDocState | undefined
+const paused = () => doc()?.paused === true
+const hostHeld = () => doc() !== undefined && holdsHost(doc()!)
 
 function parked() {
   const pause = useDocOf(() => ROOT, PauseDoc)
   const graph = useTasks()
-  return createMemo(() => parkedConversations(graph(), pause()?.paused === true))
+  return createMemo(() =>
+    parkedConversations(graph(), pause() !== undefined && holdsHost(pause()!)),
+  )
 }
 
 export default defineWebExtension({
@@ -43,7 +49,7 @@ export default defineWebExtension({
       id: 'pause.pause',
       title: 'Pause: stop starting new work',
       group: 'Ultimate',
-      when: () => !paused(),
+      when: () => !hostHeld(),
       run: () => api.action(PauseAction),
     },
     {

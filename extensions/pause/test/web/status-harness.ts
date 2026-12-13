@@ -73,8 +73,11 @@ export function pause() {
   harness.state.paused = true
   updateDoc()
 }
-export function rateLimit(limit: NonNullable<PauseState['limit']>) {
-  harness.state = { ...harness.state, limit, since: limit.at }
+export function rateLimit(
+  limit: NonNullable<PauseState['limit']>,
+  held: Pick<PauseState, 'scope' | 'held'> = {},
+) {
+  harness.state = { ...harness.state, ...held, limit, since: limit.at }
   pause()
 }
 export const tick = async (ms = 10) => {
