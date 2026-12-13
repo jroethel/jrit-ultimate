@@ -103,7 +103,7 @@ the variable when done.
 
 Two installers stay, with one rule:
 
-- `~/.ultimate/tools.sh` installs personal CLIs and login-adjacent tools: what a person uses at a prompt, on every
+- `~/.ultimate/tools.sh` (a script of the person's own home setup, not part of this repository) installs personal CLIs and login-adjacent tools: what a person uses at a prompt, on every
   machine of theirs.
 - `tools.json` holds what a wrapper skill or extension of this fork needs to run, chosen per machine.
 
