@@ -219,10 +219,10 @@ const link = obj({
 })
 
 export default function doneExtension(host: ExtensionHost) {
-  host.react('landed', [SubmissionLanded], (tx, { data }) => void landed(tx, data), {
+  host.react('landed', [SubmissionLanded], async (tx, { data }) => void (await landed(tx, data)), {
     from: 'now',
   })
-  host.react('published', [Published], (tx, { data }) => void published(tx, data), {
+  host.react('published', [Published], async (tx, { data }) => void (await published(tx, data)), {
     from: 'now',
   })
   return defineExtension({

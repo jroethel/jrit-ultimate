@@ -1,7 +1,7 @@
 import { CheckCheck, CircleCheckBig } from '@lucide/solid'
-import { For, Show, createMemo } from 'solid-js'
+import { For, Show, createEffect, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { Header, Sidebar, api, useNow, useUiState, useViewport } from '@/sdk/solid'
+import { Header, Sidebar, api, useNow, useUiState, useViewport, writingAs } from '@/sdk/solid'
 import { useGithubRepo } from '../workspaces/ui.solid.tsx'
 import { Badge, Filters, Pick, Zero, useDone } from './chrome.solid.tsx'
 import { FILTER, SELECTED, asFilter, filtered, shown } from './items.web.ts'
@@ -22,6 +22,15 @@ export function DoneSurface() {
   const now = useNow(60_000)
   const item = createMemo(() => shown(rows(), selected()))
   const reading = () => !!item() && !!selected()?.open
+  createEffect(
+    () => {
+      const row = item()
+      return row && !row.read && (!phone() || reading()) ? row.id : undefined
+    },
+    (id) => {
+      if (id !== undefined) writingAs('app', () => void api.action(ReadAction, { id }))
+    },
+  )
   const close = () => setSelected((current) => current && { ...current, open: false })
   const head = () => (
     <div class="px-3 pt-3 pb-1">
