@@ -1,7 +1,10 @@
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { createModels } from '@earendil-works/pi-ai/models'
+import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
+import { context } from '../../../server/harness.ts'
 import doneExtension, { Done, LIMIT, file, landed, markRead, published, update } from '../server.ts'
-import { createTestExtensionHost } from '../../../test/helpers.ts'
+import { createTestExtensionHost, eventHost, until } from '../../../test/helpers.ts'
 import { Published } from '../../artifacts/api.ts'
 import { SubmissionLanded } from '../../workspaces/api.ts'
 import type { LandedData } from '../../workspaces/api.ts'
@@ -213,4 +216,35 @@ it('lets only @ultimate use the tool', async () => {
   })
   expect((await rows(tx))[0].notes).toMatchObject([{ text: 'From #30', conversation: 30 }])
   await expect(run(tx, ULTIMATE, { action: 'add', title: 'x' })).rejects.toThrow('needs a kind')
+})
+
+it('files rows from real landed and published events, through the event log', async () => {
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    { models: createModels(), registry: createRegistry() },
+    context,
+  )
+  await harness.root(context)
+  const events = eventHost(() => harness, 'done')
+  doneExtension(createTestExtensionHost(events))
+  await events.start()
+  try {
+    await harness.commit((tx) => events.emit(tx, SubmissionLanded, landing), context)
+    await harness.commit(
+      (tx) =>
+        events.emit(tx, Published, {
+          slug: 'packs',
+          title: 'Knowledge packs',
+          desktop: 'http://127.0.0.1:4790/packs/',
+          conversation: 7 as ConversationId,
+        }),
+      context,
+    )
+    await until(events.settled)
+    const done = await harness.snapshot(Done, 1 as ConversationId, context)
+    expect(done?.items.map((item) => item.kind)).toEqual(['landed', 'artefact'])
+  } finally {
+    await events.stop()
+    await harness.close(context)
+  }
 })
