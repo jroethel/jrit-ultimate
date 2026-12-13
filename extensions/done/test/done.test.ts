@@ -1,0 +1,216 @@
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { expect, it } from 'vitest'
+import doneExtension, { Done, LIMIT, file, landed, markRead, published, update } from '../server.ts'
+import { createTestExtensionHost } from '../../../test/helpers.ts'
+import { Published } from '../../artifacts/api.ts'
+import { SubmissionLanded } from '../../workspaces/api.ts'
+import type { LandedData } from '../../workspaces/api.ts'
+
+const ULTIMATE = 5 as ConversationId
+
+function fakeTx() {
+  const docs = new Map<string, object>()
+  return {
+    doc: async (
+      { definition: def }: { definition: { kind: string; initial: () => object } },
+      id: number,
+    ) => {
+      const key = `${def.kind}:${id}`
+      if (!docs.has(key))
+        docs.set(
+          key,
+          def.kind === 'ultimate.standing-agents' ? { ultimate: ULTIMATE } : def.initial(),
+        )
+      return docs.get(key)
+    },
+  } as unknown as Tx
+}
+const rows = async (tx: Tx) => (await tx.doc(Done, 1 as ConversationId)).items
+
+const landing: LandedData = {
+  submission: 's1',
+  conversationId: 12 as ConversationId,
+  at: 40 as never,
+  sha: 'b'.repeat(40),
+  base: 'a'.repeat(40),
+  target: 'main',
+  lander: 3 as ConversationId,
+  divergence: 'Skipped the phone check: Tailscale was down.',
+  title: 'Build the recipe list',
+  summary: 'Recipes show on the home page.\nMore detail.',
+  feature: 'Recipe List',
+  commits: [{ sha: 'bbbbbbb', subject: 'recipes: list' }],
+  commitCount: 3,
+  paths: [],
+  pushed: 'origin/main',
+}
+
+function extension() {
+  const reactors = new Map<string, (tx: Tx, event: { data: unknown }) => unknown>()
+  const ext = doneExtension(
+    createTestExtensionHost({
+      react: (_name: string, events: readonly { name: string }[], handler: never) =>
+        void reactors.set(events[0].name, handler),
+    }),
+  )
+  const tool = ext.tools!.find((candidate) => candidate.name === 'done')!
+  const run = (tx: Tx, conversationId: number, args: object) =>
+    tool.execute(
+      args as never,
+      { conversationId, commit: (fn: (tx: Tx) => unknown) => fn(tx) } as never,
+      undefined as never,
+    )
+  return { reactors, run }
+}
+
+it('keeps the newest 1000 rows by time', async () => {
+  const tx = fakeTx()
+  for (let i = 0; i < LIMIT + 2; i++) await file(tx, { kind: 'decision', title: `d${i}` }, 1000 + i)
+  const items = await rows(tx)
+  expect(items).toHaveLength(LIMIT)
+  expect(items[0]).toMatchObject({
+    title: 'd2',
+    read: false,
+    links: [],
+    notes: [],
+  })
+})
+
+it('files a landing with its range, summary line and divergence as a note', async () => {
+  const { reactors } = extension()
+  const tx = fakeTx()
+  await reactors.get(SubmissionLanded.name)!(tx, { data: landing })
+  await landed(tx, { ...landing, divergence: 'None.', summary: undefined })
+  const [first, second] = await rows(tx)
+  expect(first).toMatchObject({
+    kind: 'landed',
+    title: 'Build the recipe list',
+    gist: 'Recipes show on the home page.',
+    feature: 'Recipe List',
+    conversation: 12,
+    landing: {
+      base: landing.base,
+      sha: landing.sha,
+      commits: 3,
+      subjects: ['recipes: list'],
+    },
+    notes: [
+      {
+        conversation: 12,
+        text: 'Skipped the phone check: Tailscale was down.',
+      },
+    ],
+  })
+  expect(second.notes).toEqual([])
+  expect(second.gist).toBeUndefined()
+})
+
+it('files a published page once per slug; publishing it again updates the row and marks it unread', async () => {
+  const { reactors } = extension()
+  const tx = fakeTx()
+  const page = {
+    slug: 'packs',
+    title: 'Knowledge packs',
+    desktop: 'http://127.0.0.1:4790/packs/index.html',
+    conversation: 7,
+  }
+  await reactors.get(Published.name)!(tx, { data: page })
+  await markRead(tx, { id: 1 })
+  await published(
+    tx,
+    {
+      ...page,
+      title: 'Knowledge packs v2',
+      tailnet: 'https://box.ts.net:4753/packs/index.html',
+      conversation: 8 as ConversationId,
+    },
+    5000,
+  )
+  expect(await rows(tx)).toMatchObject([
+    {
+      id: 1,
+      kind: 'artefact',
+      slug: 'packs',
+      title: 'Knowledge packs v2',
+      conversation: 8,
+      at: 5000,
+      read: false,
+      links: [
+        {
+          label: 'page',
+          url: page.desktop,
+          tailnet: 'https://box.ts.net:4753/packs/index.html',
+        },
+      ],
+    },
+  ])
+})
+
+it('marks one row or all rows read', async () => {
+  const tx = fakeTx()
+  for (const title of ['a', 'b', 'c']) await file(tx, { kind: 'decision', title })
+  expect(await markRead(tx, { id: 2 })).toEqual({ read: 1 })
+  expect(await markRead(tx, { id: 2 })).toEqual({ read: 0 })
+  expect(await markRead(tx, { all: true })).toEqual({ read: 2 })
+  expect((await rows(tx)).every((item) => item.read)).toBe(true)
+  await expect(markRead(tx, { id: 9 })).rejects.toThrow('No Done row 9')
+})
+
+it('attaches branch notes to a row and refuses a link that is not http', async () => {
+  const tx = fakeTx()
+  const { id } = await file(tx, { kind: 'assessment', title: 'Assess Done' })
+  await update(
+    tx,
+    id,
+    {
+      note: {
+        text: 'Scout: the inbox is core tier',
+        conversation: 21 as ConversationId,
+      },
+    },
+    10,
+  )
+  await update(
+    tx,
+    id,
+    {
+      gist: 'Build it as its own tab',
+      note: { text: 'Reviewer: no blockers' },
+    },
+    11,
+  )
+  expect((await rows(tx))[0]).toMatchObject({
+    gist: 'Build it as its own tab',
+    notes: [
+      { text: 'Scout: the inbox is core tier', conversation: 21, at: 10 },
+      { text: 'Reviewer: no blockers', at: 11 },
+    ],
+  })
+  await expect(update(tx, id, { links: [{ url: 'javascript:alert(1)' }] })).rejects.toThrow(
+    'http:// or https://',
+  )
+})
+
+it('lets only @ultimate use the tool', async () => {
+  const { run } = extension()
+  const tx = fakeTx()
+  await expect(run(tx, 9, { action: 'list' })).rejects.toThrow('Only @ultimate')
+  await run(tx, ULTIMATE, {
+    action: 'add',
+    kind: 'settings',
+    title: 'Thinking set to medium for scouts',
+    gist: 'Scouts spend less quota',
+    links: [{ path: '~/.ultimate/settings.json' }],
+  })
+  await run(tx, ULTIMATE, {
+    action: 'update',
+    id: 1,
+    note: { text: 'From #30', conversation: 30 },
+  })
+  const listed = await run(tx, ULTIMATE, { action: 'list' })
+  expect(listed.output?.[0]).toMatchObject({
+    text: '- 1 settings (unread): Thinking set to medium for scouts — Scouts spend less quota',
+  })
+  expect((await rows(tx))[0].notes).toMatchObject([{ text: 'From #30', conversation: 30 }])
+  await expect(run(tx, ULTIMATE, { action: 'add', title: 'x' })).rejects.toThrow('needs a kind')
+})
