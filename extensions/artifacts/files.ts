@@ -11,7 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { basename, extname, join, sep } from 'node:path'
-import { ignoring, isMissing } from '../../lib/errors.shared.ts'
+import { ignoring, isMissing, settled } from '../../lib/errors.shared.ts'
 
 export const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -107,7 +107,20 @@ async function collect(source: string, into: string, files: [string, string][], 
   }
 }
 
-export async function copyInto(root: string, source: string, slug: string, title: string) {
+const publishing = new Map<string, Promise<unknown>>()
+
+export function copyInto(root: string, source: string, slug: string, title: string) {
+  const target = join(root, slug)
+  const turn = settled(publishing.get(target) ?? Promise.resolve()).then(() =>
+    copyOnce(root, source, slug, title),
+  )
+  publishing.set(target, turn)
+  return turn.finally(() => {
+    if (publishing.get(target) === turn) publishing.delete(target)
+  })
+}
+
+async function copyOnce(root: string, source: string, slug: string, title: string) {
   const stat = await lstat(source).catch((error: unknown) => {
     ignoring(isMissing)(error)
     throw new Error(`Nothing to publish at ${source}; pass the path of an HTML page or its folder.`)
@@ -139,7 +152,13 @@ export async function copyInto(root: string, source: string, slug: string, title
     await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
     const target = join(root, slug)
     const replaced = await rename(target, retired).then(() => true, ignoring(isMissing))
-    await rename(staging, target)
+    await rename(staging, target).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error
+      throw new Error(
+        `Another publish of ${slug} finished at the same moment (another Ultimate); call publish again.`,
+        { cause: error },
+      )
+    })
     if (replaced) await rm(retired, { recursive: true, force: true })
     return { pages: meta.pages, skipped }
   } finally {
