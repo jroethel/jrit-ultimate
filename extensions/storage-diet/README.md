@@ -9,7 +9,7 @@ The `prune` action (`{ apply?: boolean }`) looks at every conversation concluded
 - Without `apply: true` it is a dry run: it returns the images and base64 bytes it would remove, per conversation, and changes nothing.
 - With `apply: true` it replaces each of those image blocks with a text block, `[image removed 2026-01-31: image/png, 187 KB]`, and returns the same report. This cannot be undone.
 
-Images the user attached and images forwarded in messages stay. A screenshot's full-resolution PNG in `<home>/screenshots/` stays too; its path is in the tool result's text.
+Images the user attached and images forwarded in messages stay. A screenshot's full-resolution PNG in `<home>/screenshots/` stays too; its path is in the tool result's text. A subagent of a thread closed that long ago is pruned with it, also when it was written to since.
 
 Nothing runs it by itself. Call it from a script (`tools.action({ extension: 'storage-diet', action: 'prune', args: {} })`), read the dry run, then apply.
 

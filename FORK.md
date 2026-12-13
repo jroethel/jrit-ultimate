@@ -23,7 +23,8 @@ when only one platform made it necessary.
 | Remove on a family from a settings file names the file (`extensions/models/families.ts`) | All      | Remove in Settings closed the editor and the family stayed when `modelFamilies.families` in a settings file defined it, because the save writes only `model-families.json`. The save now fails with the file to edit.                                                                                                                                                                                        | `b60e1982`             |
 | `tester.select` puts `node_modules/.bin` on PATH (`.ultimate/settings.json`)             | All      | The tester runs the selector through `/bin/bash` without the project's binaries on PATH, so `scripts/test.ts` failed with `spawn vitest ENOENT` and no pass was ever reused for an unrelated change.                                                                                                                                                                                                         |
 | `extensions/storage-diet`: prune of tool-result images in long-concluded conversations   | All      | Screenshots and other tool images are stored as base64 in their entries and nothing removes them; on a project with much UI work they were 58% of `state.sqlite`. The `prune` action replaces them with a text line in conversations concluded longer than `storageDiet.days` (default 7), after a dry run. Nothing schedules it. The screenshot card shows the line (`extensions/browser/calls.solid.tsx`). |                        |
-| Nothing here is specific to a Linux VM or VPS.                                           |
+
+Nothing here is specific to a Linux VM or VPS.
 
 ## Not ported yet (in `pre-v2`)
 
