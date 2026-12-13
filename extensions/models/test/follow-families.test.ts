@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
@@ -103,6 +104,35 @@ it('moves standing conversations following an edited family, not branches or pin
     })
     expect(await agent(pinned)).toMatchObject(runs('other'))
     expect(await agent(branch.id)).toMatchObject(runs('old'))
+  } finally {
+    await server.close()
+    await removeTemp(home)
+  }
+})
+
+it('says where a family from the settings file is removed, instead of keeping it silently', async () => {
+  // 2026-12-13: Remove on a family from ~/.ultimate/settings.json closed the editor and the family stayed.
+  const home = await temp('ultimate-remove-family-')
+  await mkdir(join(home, '.ultimate'))
+  await writeFile(
+    join(home, '.ultimate/settings.json'),
+    JSON.stringify({ modelFamilies: { families: { mine: { model: 'faux/old' } } } }),
+  )
+  const server = await fauxServer({
+    ultimateRoot: resolve('.'),
+    projectRoot: home,
+    userHome: home,
+    home: join(home, 'state'),
+    faux: fauxProvider({ models: [{ id: 'old' }] }),
+  })
+  try {
+    const removed = await post(server, '/api/extensions/models/actions/saveFamilies', {
+      args: { families: {}, assign: {}, unpin: [] },
+    })
+    expect(removed.status).not.toBe(200)
+    expect(JSON.stringify(removed.data)).toContain(
+      '.ultimate/settings.json (modelFamilies.families)',
+    )
   } finally {
     await server.close()
     await removeTemp(home)

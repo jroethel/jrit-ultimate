@@ -210,6 +210,13 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
   )
   const value = { families, assign: args.assign }
   parseFamilies(value)
+  for (const [where, layer] of [
+    [`${userSettingsPath(host.userHome)} (modelFamilies.families)`, layers.user],
+    ["the project's .ultimate/settings.json (modelFamilies.families)", layers.project],
+  ] as const)
+    for (const name of Object.keys(layer.families))
+      if (!Object.hasOwn(args.families, name) && !Object.hasOwn(BUILTIN_FAMILIES, name))
+        throw new Error(`The ${name} family is defined in ${where}: remove it there`)
   for (const user of Object.keys(args.assign))
     if (!Object.hasOwn(FEATURES, user))
       throw new Error(
