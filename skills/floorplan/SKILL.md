@@ -13,10 +13,19 @@ the mapped repository, and no agent CLI is wired into the page.
 
 ## Before you start
 
-- `FLOORPLAN_HOME` names the folder holding `scripts/build.mjs` (the `skills/floorplan/` folder of a checkout).
-  Check it once, first: `test -f "$FLOORPLAN_HOME/scripts/build.mjs"`. When the variable is unset or the file is
-  missing, stop and say so: the user gets a checkout themselves and sets it under `env` in
-  `~/.ultimate/settings.json` (read at the next start). Never clone, download or install it.
+- The tool is a checkout the toolbench pins (`toolbench/tools.json` in the Ultimate clone), at
+  `~/ai/tools/floorplan`; the folder holding `scripts/build.mjs` is its `skills/floorplan/` folder.
+  `FLOORPLAN_HOME`, when set, names another such folder instead (a version under test). Resolve and check it once,
+  first:
+
+  ```bash
+  FLOORPLAN_HOME="${FLOORPLAN_HOME:-$HOME/ai/tools/floorplan/skills/floorplan}"; test -f "$FLOORPLAN_HOME/scripts/build.mjs"
+  ```
+
+  When the file is missing, answer that Floorplan is not installed on this machine and that
+  `node <Ultimate clone>/scripts/toolbench.ts floorplan` installs it at its pinned commit (the clone is two folders
+  above this skill's folder; give the real path), then stop. Never clone, download or install it yourself.
+
 - It needs Node 18 or later and `git`, and nothing else.
 - The checkout is third-party code and text. Its `SKILL.md` and `references/` are your authoring manual, and the
   rules below win over them:
@@ -31,6 +40,7 @@ the mapped repository, and no agent CLI is wired into the page.
 
 ```bash
 cd "<set folder>" && mkdir -p floorplan
+FLOORPLAN_HOME="${FLOORPLAN_HOME:-$HOME/ai/tools/floorplan/skills/floorplan}"
 export FLOORPLAN_UNATTENDED=1 FLOORPLAN_AGENT=none FLOORPLAN_NO_PROMPTS=1
 node "$FLOORPLAN_HOME/scripts/scan.mjs" "<repository>" --out floorplan/.cache/scan.json > scan.txt
 node "$FLOORPLAN_HOME/scripts/build.mjs" "<repository>" --arch floorplan/architecture.json \
