@@ -34,7 +34,7 @@ export const PASS_MS = 30_000
 
 const GUIDANCE: Partial<Record<State | 'pushed', string>> = {
   pending:
-    'The Inbox item and the Upstream sync panel carry Merge and Skip, so send no card: write up what the batch brings and why, what it means for the user, a conflict check with `git merge-tree`, and whether a restart follows. When the user answers you instead, call upstream-sync approve or skip.',
+    'The Inbox item and the Upstream sync panel carry Merge and Skip, so send no card: write up what the batch brings and why, what it means for the user, a conflict check with `git merge-tree`, and whether a restart follows. When the range adds a migration guide (migrations/*.md), read it with `git show <target>:<path>` and work through its steps before the merge with the user first. When the user answers you instead, call upstream-sync approve or skip.',
   merged:
     'Tell the user in one or two lines what landed and whether a restart is owed (Restart now on the update item or the Inbox item; with autoRestart on, the host restarts by itself).',
   pushed: 'Tell the user in one line that the merge reached origin; nothing to click.',
@@ -172,6 +172,7 @@ async function restartAfterMerge(host: ExtensionHost) {
   const dir = stateDir(host)
   const status = await readJson<Status | undefined>(join(dir, 'status.json'), undefined)
   if (status?.state !== 'merged' || !status.restart || !status.merge) return
+  if (status.migrations?.length) return
   const settings = await readSettings(userSettingsPath(host.userHome))
   const autoRestart = (settings.upstreamSync as { autoRestart?: unknown } | undefined)?.autoRestart
   if (autoRestart !== true || !host.coreChanged()) return

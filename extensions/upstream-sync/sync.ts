@@ -170,18 +170,20 @@ export function layersOf(files: string[]) {
   return [...layers].toSorted()
 }
 
-const restartNote = (config: Config, restart: boolean | undefined) =>
-  restart
-    ? config.autoRestart
+const restartNote = (config: Config, status: Pick<Status, 'restart' | 'migrations'>) =>
+  status.restart
+    ? config.autoRestart && !status.migrations?.length
       ? 'the host restarts on the new core'
       : 'the core changed: restart owed (Restart now on the update item)'
     : 'reloads by itself'
+const migrationGuides = (added: string[]) =>
+  added.filter((file) => /^migrations\/[^/]+\.md$/.test(file) && file !== 'migrations/README.md')
 const mergedMessage = (
   config: Config,
-  status: { count?: number; merge: string; restart?: boolean },
+  status: { count?: number; merge: string; restart?: boolean; migrations?: string[] },
   push: string,
 ) =>
-  `Merged ${status.count} HazAT commits (${short(status.merge)}), ${push}; ${restartNote(config, status.restart)}.`
+  `Merged ${status.count} HazAT commits (${short(status.merge)}), ${push}; ${restartNote(config, status)}.`
 const pushedNote = (moved: boolean) =>
   moved
     ? 'pushed to origin'
@@ -388,7 +390,7 @@ export class Sync {
     await this.setStatus(config, next)
     return {
       id: `upstream-sync:pushed:${landed}`,
-      text: `upstream-sync pushed: merge ${short(landed)} (${info.count} HazAT commits up to ${short(target)}) reached origin on a later try; ${moved ? 'the clone fast-forwarded' : 'the clone had moved, so the update item fast-forwards it'}; touches ${next.layers.join(', ')}; ${restartNote(config, next.restart)}.`,
+      text: `upstream-sync pushed: merge ${short(landed)} (${info.count} HazAT commits up to ${short(target)}) reached origin on a later try; ${moved ? 'the clone fast-forwarded' : 'the clone had moved, so the update item fast-forwards it'}; touches ${next.layers.join(', ')}; ${restartNote(config, next)}.`,
     }
   }
 
@@ -570,13 +572,19 @@ export class Sync {
       count: commits,
       targetDate: await git(clone, 'log', '-1', '--format=%cI', target),
       layers: layersOf(lines(await git(clone, 'diff', '--name-only', `HEAD...${target}`))),
+      migrations: migrationGuides(
+        lines(await git(clone, 'diff', '--name-only', '--diff-filter=A', `HEAD...${target}`)),
+      ),
       subjects: lines(
         await git(clone, 'log', '--first-parent', '--format=%s', '-8', `HEAD..${target}`),
       ),
     }
-    const summary = `${commits} HazAT commits up to ${short(target)} (${info.targetDate.slice(0, 16)}), touching ${info.layers.join(', ')}`
+    const guides = info.migrations.length
+      ? `; it adds the migration guide ${info.migrations.join(', ')}, whose steps come before the merge, so it waits for an approve even with auto-merge on and never restarts by itself`
+      : ''
+    const summary = `${commits} HazAT commits up to ${short(target)} (${info.targetDate.slice(0, 16)}), touching ${info.layers.join(', ')}${guides}`
     const memory = await this.memory()
-    if ((!config.autoMerge || memory.skipped === target) && !approved) {
+    if ((!config.autoMerge || info.migrations.length || memory.skipped === target) && !approved) {
       const seen = memory.reported === target || memory.skipped === target
       const full = await this.setStatus(config, {
         state: memory.skipped === target ? 'skipped' : 'pending',
@@ -777,7 +785,7 @@ export class Sync {
     return this.fire(
       config,
       merged,
-      `upstream-sync merged: ${info.count} HazAT commits up to ${short(info.target)} as ${short(merge)}, ${note}; touches ${merged.layers.join(', ')}; ${restartNote(config, merged.restart)}.`,
+      `upstream-sync merged: ${info.count} HazAT commits up to ${short(info.target)} as ${short(merge)}, ${note}; touches ${merged.layers.join(', ')}; ${restartNote(config, merged)}.`,
     )
   }
 }
