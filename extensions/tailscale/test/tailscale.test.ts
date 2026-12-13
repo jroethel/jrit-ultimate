@@ -2,7 +2,7 @@ import { chmod, cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import tailscale, { actions } from '../server.ts'
-import type { Status } from '../api.ts'
+import type { Status, TailscaleService } from '../api.ts'
 import { admit, createAccess } from '../../../server/request-security.ts'
 import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import { createServer } from '../../../server/main.ts'
@@ -96,6 +96,7 @@ else if (args[0] === 'serve') {
     const cleanups: (() => Promise<void>)[] = []
     const notices: string[] = []
     const access = createAccess()
+    let service: TailscaleService | undefined
     const host = createTestExtensionHost({
       userHome: home,
       home: serverHome,
@@ -106,7 +107,7 @@ else if (args[0] === 'serve') {
       system: () => ({ process: { url: `http://127.0.0.1:${localPort}` } }),
       onOpen: (fn: () => Promise<void>) => openers.push(fn),
       onClose: (fn: () => Promise<void>) => cleanups.push(fn),
-      implement: () => {},
+      implement: (_api: unknown, value: TailscaleService) => (service = value),
       want: () => undefined,
     })
     tailscale(host)
@@ -124,6 +125,7 @@ else if (args[0] === 'serve') {
       notices,
       access,
       close,
+      service: () => service!,
       status: async () =>
         (await actions.status(null, { host } as Parameters<typeof actions.status>[1])) as Status,
     }
@@ -609,4 +611,34 @@ it('reports failed teardown without throwing and classifies filesystem failures 
   await writeFile(join(f.home, '.ultimate/tailscale.json'), '{permission denied')
   const invalid = await f.instance('/new', 4751)
   expect((await invalid.status()).state).toBe('error')
+})
+it('publishes another local server on a stable port that survives restarts and other projects starting', async () => {
+  const f = await fixture()
+  const pages = join(f.home, 'pages')
+  await mkdir(pages)
+  await f.instance()
+  const first = await f.instance('/project/b', 4800)
+  expect((await first.status()).state).toBe('ready')
+  const mapped = await first.service().publish(pages, 4790)
+  expect(mapped.url).toBe('https://rog.example.ts.net:4748')
+  expect(await mapped.verify({ headers: { 'tailscale-user-login': 'owner@example.com' } })).toBe(
+    true,
+  )
+  expect(await mapped.verify({ headers: { 'tailscale-user-login': 'other@example.com' } })).toBe(
+    false,
+  )
+  expect(await mapped.verify({ headers: {} })).toBe(false)
+  await first.close()
+  const third = await f.instance('/project/c', 4801)
+  expect((await third.status()).state).toBe('ready')
+  const registry = JSON.parse(await readFile(join(f.home, '.ultimate/tailscale.json'), 'utf8'))
+  expect(registry.ports[pages].port).toBe(4748)
+  expect((await third.service().publish(pages, 4790)).url).toBe(mapped.url)
+  expect(await f.invocations()).toContainEqual([
+    'serve',
+    '--bg',
+    '--yes',
+    '--https=4748',
+    'http://127.0.0.1:4790',
+  ])
 })
