@@ -75,7 +75,11 @@ it('copies pages and assets, skipping receipts, dotfiles and symlinks, and a re-
   await writeFile(join(source, 'b.html'), 'page b, regenerated')
   await writeFile(join(source, 'a.html'), 'a again')
   await import('node:fs/promises').then((fs) => fs.rm(join(source, 'assets'), { recursive: true }))
-  await copyInto(root, source, 'packs', 'Knowledge packs')
+  // An agent ran two publishes of one slug at once: the second rename met the first's new folder (ENOTEMPTY).
+  await Promise.all([
+    copyInto(root, source, 'packs', 'Knowledge packs'),
+    copyInto(root, source, 'packs', 'Knowledge packs'),
+  ])
   expect(await readFile(join(root, 'packs/b.html'), 'utf8')).toBe('page b, regenerated')
   expect(existsSync(join(root, 'packs/assets'))).toBe(false)
 })
