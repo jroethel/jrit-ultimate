@@ -123,24 +123,18 @@ that call or name it.
    for it once: one position-only edit and one rerun, keeping the earlier candidate when the result is no better.
    Name crossings that remain in your report.
 
-7. Serve the set folder (below) and look at every page before you report it, with `screenshot` at `width: 1600`
-   and a `path` outside the set folder: follow the main path with your eyes and check that a reader of the chosen
-   audience could answer the diagram's question from it. The one console error is the server's missing
-   `favicon.ico`.
+7. Publish the set folder (below) and look at every published page before you report it, with `screenshot` of its
+   desktop link at `width: 1600` and a `path` outside the set folder: follow the main path with your eyes and check
+   that a reader of the chosen audience could answer the diagram's question from it.
 
 ## Hand it over
 
-Produced HTML is shared as a link, not only as a path. Serve the set folder on a free loopback port with `bash`
-`background: true`, and give one Markdown link per diagram (the overview first), then the folder's absolute path:
-
-```bash
-python3 -I -m http.server <port> --bind 127.0.0.1 --directory "<set folder>"
-```
-
-The server stops when your conversation concludes or Ultimate restarts; the HTML files are standalone and stay. The
-folder also holds the candidates and `finalize`'s receipts, which name absolute local paths, and each page keeps a
-"Code Analysis" button and Archify's project link: say so before anyone shares a page or the folder outside this
-machine.
+Produced HTML is shared as a link, not only as a path. Call `publish` with the set folder, a title and a slug: it
+copies the pages (never the candidates or `finalize`'s JSON receipts, which name absolute local paths) to an address
+that outlives your conversation and restarts, and that the user can open on their phone over the tailnet. Publishing
+the same slug again replaces the set and keeps its address. Give one Markdown link per diagram (the overview first),
+desktop and tailnet, then the set folder's absolute path. Each page keeps a "Code Analysis" button and Archify's
+project link: say so before anyone shares a page outside the user's devices.
 
 Add one or two sentences with the key takeaway, the steering you used, and anything that changes how a diagram should be
 read (a deliberately omitted part, a dirty worktree). Leave out commands, repair rounds and hashes.
