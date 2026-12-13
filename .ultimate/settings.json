@@ -11,7 +11,7 @@
     }
   },
   "tester": {
-    "select": "node scripts/test.ts affected --list --json"
+    "select": "PATH=\"$PWD/node_modules/.bin:$PATH\" node scripts/test.ts affected --list --json"
   },
   "lander": {
     "checks": [
