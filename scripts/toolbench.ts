@@ -58,19 +58,13 @@ export async function stateOf(path: string, pin: string): Promise<{ state: State
   if (!(await exists(path))) return { state: 'absent' }
   if (!(await exists(join(path, '.git')))) return { state: 'not-a-checkout' }
   const head = await git(path, 'rev-parse', 'HEAD')
-  if (await git(path, 'status', '--porcelain')) return { state: 'dirty', head }
+  if (await git(path, '--no-optional-locks', 'status', '--porcelain'))
+    return { state: 'dirty', head }
   return { state: head === pin ? 'at-pin' : 'other-commit', head }
 }
 
-async function fetchPin(path: string, tool: Tool) {
-  await git(
-    { cwd: path, timeout: slowGitTimeoutMs },
-    'fetch',
-    '--depth',
-    '1',
-    tool.repo,
-    tool.commit,
-  )
+async function fetchPin(path: string, tool: Tool, ...depth: string[]) {
+  await git({ cwd: path, timeout: slowGitTimeoutMs }, 'fetch', ...depth, tool.repo, tool.commit)
   await git(path, 'checkout', '--detach', tool.commit)
 }
 
@@ -80,7 +74,7 @@ async function clone(path: string, tool: Tool) {
   await mkdir(partial, { recursive: true })
   await git(partial, 'init', '--quiet')
   await git(partial, 'remote', 'add', 'origin', tool.repo)
-  await fetchPin(partial, tool)
+  await fetchPin(partial, tool, '--depth', '1')
   await rename(partial, path)
 }
 
@@ -98,7 +92,7 @@ function fixFor(state: State, tool: Tool, path: string, listed: boolean): string
     'at-pin': undefined,
     absent: run,
     'other-commit': `${run} --repin`,
-    dirty: `commit or stash in ${path} (git -C ${path} status), then ${run} --repin`,
+    dirty: `stash or move the changes in ${path} away (git -C ${path} status), then ${run} --repin`,
     'not-a-checkout': `move ${path} away, then ${run}`,
   }
   return fixes[state]
