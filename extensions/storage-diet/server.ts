@@ -15,9 +15,8 @@ export function days(setting: unknown): number {
   if (setting === undefined) return 7
   const value =
     setting !== null && typeof setting === 'object' && !Array.isArray(setting)
-      ? (setting as { days?: unknown }).days
-      : setting
-  if (value === undefined) return 7
+      ? ((setting as { days?: unknown }).days ?? 7)
+      : undefined
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
     throw new Error(
       `Invalid storageDiet ${JSON.stringify(setting)} in ~/.ultimate/settings.json: expected { "days": <number ≥ 0> }, such as { "days": 7 }`,
@@ -38,7 +37,7 @@ export function withoutToolImages(record: string, date: string) {
       bytes += block.data.length
       return {
         type: 'text',
-        text: `[image removed ${date}: ${block.mimeType ?? 'image'}, ${Math.round((block.data.length * 3) / 4 / 1024)} KB]\n`,
+        text: `\n[image removed ${date}: ${block.mimeType ?? 'image'}, ${Math.round((block.data.length * 3) / 4 / 1024)} KB]\n`,
       }
     })
   }

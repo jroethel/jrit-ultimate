@@ -86,7 +86,7 @@ it('replaces only tool-result images of long-concluded conversations and their c
   expect(await prune(host, true, NOW)).toEqual({ ...expected, applied: true })
   const line = {
     type: 'text',
-    text: '[image removed 2026-01-31: image/png, 3 KB]\n',
+    text: '\n[image removed 2026-01-31: image/png, 3 KB]\n',
   }
   expect(stored(old)).toEqual([line, text])
   expect(stored(child)).toEqual([line, line])
