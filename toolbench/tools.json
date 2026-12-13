@@ -1,0 +1,24 @@
+{
+  "tools": [
+    {
+      "name": "archify",
+      "repo": "https://github.com/tt-a1i/archify",
+      "commit": "0bca221f87be336615c56f1e93dcb16a038e5ec7",
+      "kind": "pinned",
+      "platforms": ["darwin", "linux"],
+      "env": "ARCHIFY_HOME",
+      "subpath": "archify",
+      "needs": ["Node 18 or later", "a local Chrome, Chromium or Edge"]
+    },
+    {
+      "name": "floorplan",
+      "repo": "https://github.com/haydenschmitty/floorplan",
+      "commit": "94f81b463b7617e06d873ac71323ce71644c8399",
+      "kind": "pinned",
+      "platforms": ["darwin", "linux"],
+      "env": "FLOORPLAN_HOME",
+      "subpath": "skills/floorplan",
+      "needs": ["Node 18 or later", "git"]
+    }
+  ]
+}
