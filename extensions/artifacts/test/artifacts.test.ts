@@ -82,6 +82,10 @@ it('copies pages and assets, skipping receipts, dotfiles and symlinks, and a re-
   ])
   expect(await readFile(join(root, 'packs/b.html'), 'utf8')).toBe('page b, regenerated')
   expect(existsSync(join(root, 'packs/assets'))).toBe(false)
+
+  await mkdir(join(root, 'mine'))
+  await expect(copyInto(root, source, 'mine', 'Mine')).rejects.toThrow('was not published')
+  expect(existsSync(join(root, 'mine'))).toBe(true)
 })
 
 it('serves only published files inside the root, with nosniff and no CORS grant', async () => {

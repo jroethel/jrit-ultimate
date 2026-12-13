@@ -41,4 +41,9 @@ With the `tailscale` extension ready, the holder maps the server through `Tailsc
 its own that stays the same across restarts and takeovers (registered under the root's path in
 `~/.ultimate/tailscale.json`). A request through Tailscale Serve is admitted only for the mapped host and a
 `Tailscale-User-Login` in `tailscale.allow`, the check that guards Ultimate. Funnel is never used. When the mapping
-fails, a notice says why and the desktop links keep working.
+fails, a notice says why, the desktop links keep working and the next check (every 10 seconds) tries again.
+
+All published pages share one origin, so a page's script can read the others, and every allowed login sees all of
+them. While no Ultimate runs, the Serve mapping stays and points at the stored loopback port, as Ultimate's own does
+after a crash; the next Ultimate to start removes it if nothing serves there, then maps it again once it holds the
+lock.
