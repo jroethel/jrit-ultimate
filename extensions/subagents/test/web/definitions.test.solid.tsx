@@ -9,10 +9,9 @@ import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store, uiState } from '../../../../web/src/sdk/client.ts'
-import { familiesCache } from '../../../models/family-state.web.ts'
 import type { FamiliesView } from '../../../models/refs.ts'
 import { DefinitionDialog } from '../../definitions.solid.tsx'
-import { AgentsPanel } from '../../overview.solid.tsx'
+import { Agents } from '../../overview.solid.tsx'
 import type { Discovery, Shown } from '../../refs.ts'
 
 const harness = vi.hoisted(() => ({
@@ -47,8 +46,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 const families: FamiliesView = {
   families: [
-    { name: 'default', color: 'sky', builtin: true, follows: 'faux/atlas', sources: {} },
-    { name: 'default-local', color: 'violet', builtin: false, sources: {} },
+    { name: 'default', color: 'sky', builtin: true, follows: 'faux/atlas' },
+    { name: 'default-local', color: 'violet', builtin: false },
   ],
   users: [],
   assign: {},
@@ -144,7 +143,7 @@ const writes = (action: string) =>
 async function openPanel() {
   const container = renderSolid(() => (
     <ExtensionName value="subagents">
-      <AgentsPanel />
+      <Agents />
       <DefinitionDialog />
     </ExtensionName>
   ))
@@ -202,31 +201,6 @@ it('edits a family through its popover, saving the chosen model as the agent', a
   expect(
     panel.querySelector('[aria-label="Edit default model family"]')?.getAttribute('aria-expanded'),
   ).toBe('false')
-})
-
-it('groups families by the highest layer that sets them, with recent and team marks', async () => {
-  const panel = await openPanel()
-  familiesCache.set({
-    ...families,
-    families: [
-      ...families.families,
-      {
-        name: 'tiny',
-        color: 'emerald',
-        builtin: true,
-        sources: {
-          model: { from: 'recent', overrides: { from: 'builtin', value: 'acme/luna' } },
-          thinking: { from: 'team' },
-        },
-      },
-    ],
-  })
-  flush()
-  const section = (label: string) =>
-    panel.querySelector(`[aria-label="${label} families"]`)?.parentElement?.textContent
-  expect(section('Built-in')).toContain('Ultimate')
-  expect(section('Project')).toMatch(/Tiny\s*R\s*T/)
-  expect(section('User')).toContain('no families set here')
 })
 
 it('keeps the instructions draft when a layered overlay save is rejected', async () => {
@@ -296,52 +270,4 @@ it('shows a denied tool as unchecked and preserves the denial until it is rechec
   const rechecked = writes('saveDefinition')[1].args.frontmatter
   expect(rechecked.tools).toEqual(['read', 'bash'])
   expect(rechecked).not.toHaveProperty('denyTools')
-})
-
-it('shows what an overlay changes, apart from what it inherits', async () => {
-  const base = { ...created.definition!, name: 'overlaid', source: 'builtin' as const }
-  const shown = (definition: Partial<Shown['definition']>): Shown => ({
-    ...created,
-    source: 'builtin',
-    files: ['builtin', 'project'],
-    definition: { ...base, ...definition, overlays: ['/project/agents/overlaid.md'] },
-    base,
-  })
-  const withBody = shown({
-    model: undefined,
-    family: 'lead',
-    tools: ['read', 'bash', 'web'],
-    skills: ['solid-ui'],
-    instructions: '# review\n\n## Project additions\n\nAsk first.',
-  })
-  const originalFetch = harness.fetch.getMockImplementation()!
-  harness.fetch.mockImplementation(async (url, init) =>
-    (url as string).endsWith('/definition')
-      ? Response.json({
-          result: (init!.body as string).includes('bodyless') ? shown({ skills: [] }) : withBody,
-        })
-      : originalFetch(url, init),
-  )
-  const panel = await openPanel()
-  const open = async (name: string) => {
-    events.emit('subagents:open-definition', { name })
-    await settle()
-    flush()
-  }
-  const section = (label: string) => panel.querySelector(`[aria-label="${label}"]`)?.textContent
-  await open('overlaid')
-  expect(agent.snapshot().find((entry) => entry.label === 'Prompt view')?.value).toBe('changes')
-  const settings = section('Settings the overlay changes')
-  expect(settings).toContain('faux/orion→lead family')
-  expect(settings).toContain('+ web')
-  expect(settings).toContain('every skill→ onlysolid-ui')
-  expect(settings).not.toContain('description')
-  const instructions = section('Instructions the overlay adds')
-  expect(instructions).toContain('1 inherited line')
-  expect(instructions).toContain('Ask first.')
-  expect(instructions).not.toContain('# review')
-
-  await open('bodyless')
-  expect(section('Settings the overlay changes')).toContain('every skill→ none')
-  expect(section('Instructions the overlay adds')).toContain('Instructions unchanged')
 })

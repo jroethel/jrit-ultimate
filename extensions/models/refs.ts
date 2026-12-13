@@ -50,7 +50,7 @@ export type Fallback = { from: string; to?: string; reason: 'same' | 'pin' | 'de
 
 /**
  * A login or logout of model provider `provider` completed through Ultimate; react to it to drop what you knew about
- * that provider's credentials (health resets its record to unknown).
+ * that provider's credentials (setup checks again).
  */
 export const LoginChanged = defineEvent<{ provider: string }>('models.login-changed')
 
@@ -64,14 +64,6 @@ export const FamilyDoc = docRef<{ name: string | null }>('models.family')
 /** `{ family }` → null: record the family the calling conversation now runs as (null: none, a model picked by id). */
 export const SetFamilyAction = actionRef<{ family: string | null }, null>('models', 'setFamily')
 
-/**
- * A layer of the families, lowest first: built-in, the user's settings (`user`), the first saved (`recent`, for a
- * project without its own), the project's team settings (`team`), this project's own save (`project`, which sits over
- * `team`).
- */
-export type FamilyLayer = 'builtin' | 'user' | 'recent' | 'team' | 'project'
-export type FamilySource = { from: FamilyLayer; overrides?: { from: FamilyLayer; value: string } }
-
 /** One model family as the Agents panel shows it. */
 export type FamilyView = {
   name: string
@@ -79,12 +71,11 @@ export type FamilyView = {
   /** `provider/id`; unset for a default family that follows Pi's default model (`follows`). */
   model?: string
   thinking?: ModelThinkingLevel
+  fast?: boolean
   /** Pi's default model and thinking, which a default family without its own runs. */
   follows?: string
   followsThinking?: ModelThinkingLevel
   builtin: boolean
-  /** Where each field's value comes from, and the value it overrides from a layer under it. */
-  sources: Record<string, FamilySource>
   /** A value from the project's settings is in effect for it: one the person's own families for the project don't set. */
   project?: true
 }
@@ -123,7 +114,7 @@ export type FamiliesView = {
 export const FamiliesAction = actionRef<null, FamiliesView>('models', 'families')
 
 export type SaveFamilies = {
-  families: Record<string, { model?: string; thinking?: ModelThinkingLevel; color: string }>
+  families: Record<string, Pick<FamilyView, 'model' | 'thinking' | 'color' | 'fast'>>
   /** Which family each feature (`summaries`, `preview`) runs on; agents keep theirs in their definitions. */
   assign: Record<string, string>
   /** Features whose user-settings pin (`summaryModel`, `instance.model`) a family replaces. */

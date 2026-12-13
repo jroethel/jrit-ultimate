@@ -12,7 +12,6 @@ import {
   ComposerPlaceholder,
   ComposerRedirect,
   composerRenderers,
-  ComposerSend,
   ConversationScope,
   createTranscriptFrame,
   DictationShortcut,
@@ -30,8 +29,8 @@ import {
   writingAs,
 } from '../sdk/hooks.ts'
 import type { ComposerTarget } from '../sdk/hooks.ts'
-import type { ComposerSent, PromptInput } from '../sdk/types.ts'
-import type { ModelsResponse, SubmitRequest } from '../../../shared/protocol.ts'
+import type { PromptInput } from '../sdk/types.ts'
+import type { ModelsResponse } from '../../../shared/protocol.ts'
 import {
   Contributed,
   Contribution,
@@ -43,7 +42,6 @@ import { useExternal } from '../sdk/page.ts'
 import { splitAttachments } from './attachments.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { getDraft, restoreDraft, storedText } from './drafts.ts'
-import { holdSend } from './held-send.ts'
 import { PromptBox } from './prompt-box.solid.tsx'
 import {
   atFirstLine,
@@ -132,7 +130,7 @@ function Inbox(props: { items: readonly InboxItem[] }) {
   }
   return (
     <Show when={queued().length > 0}>
-      <div class="mb-2 font-mono text-[12px]">
+      <div class="mb-2 font-mono text-[0.75rem]">
         <div class="max-h-40 space-y-1 overflow-y-auto">
           <For each={queued()} keyed={(item) => item.id}>
             {(item) => {
@@ -175,7 +173,7 @@ function Inbox(props: { items: readonly InboxItem[] }) {
           </For>
         </div>
         <Show when={queued().some((item) => isUserPrompt(item, login()))}>
-          <div class="mt-0.5 flex justify-end text-[11px] text-muted-foreground/70 pointer-coarse:hidden">
+          <div class="mt-0.5 flex justify-end text-[0.6875rem] text-muted-foreground/70 pointer-coarse:hidden">
             <span>
               <Kbd>↑</Kbd> edit queued
             </span>
@@ -268,7 +266,6 @@ function ComposerEditor(props: { dock?: boolean }) {
   const draft = createMemo(() => getDraft(id()))
   const [placeholder, setPlaceholder] = createSignal<string>()
   const talk = useProvided(DictationShortcut, () => null)
-  const sending = useProvided(ComposerSend, () => null)
   const models = useModels()
   const viewport = useViewport()
   const idlePlaceholder = () => {
@@ -301,41 +298,8 @@ function ComposerEditor(props: { dock?: boolean }) {
         : undefined
     const input = withdrawn ? mergedSteer(withdrawn, typed) : typed
     events.emit('ultimate:sent', { conversationId })
-    const post = (keepalive?: boolean) =>
-      writingAs(who, () =>
-        api.submit(input.text, mode, conversationId, input.images, { keepalive }),
-      )
-    const restore = () => {
-      restoreDraft(current, recalledText(input.text, [{ text: current.get().text, images: [] }]))
-      current.set({ images: [...input.images, ...current.get().images] })
-    }
-    const send = who === 'person' && scoped === null && !props.dock ? sending() : undefined
-    const hear = (rest: Pick<ComposerSent, 'submission' | 'cancel'>) =>
-      send?.sent({ ...input, conversation: conversationId, restore, ...rest })
-    if (send && send.delayMs > 0) {
-      const body = JSON.stringify({
-        text: input.text,
-        whenBusy: mode,
-        images: input.images,
-      } satisfies SubmitRequest)
-      const held = holdSend(send.delayMs, body, post)
-      hear({
-        cancel: held.cancel,
-        submission: held.posted.then(
-          (response) => response?.submissionId,
-          (failure: unknown) => {
-            restore()
-            setError(errorMessage(failure))
-            return undefined
-          },
-        ),
-      })
-      return undefined
-    }
     try {
-      const response = await post()
-      hear({ cancel: () => false, submission: Promise.resolve(response.submissionId) })
-      return response
+      return await writingAs(who, () => api.submit(input.text, mode, conversationId, input.images))
     } catch (failure) {
       if (withdrawn) {
         const kept = current.get().revision === typedAt ? storedText(current) : current.get().text
@@ -386,7 +350,7 @@ function ComposerEditor(props: { dock?: boolean }) {
     >
       <Show when={!props.dock}>
         <div
-          class="relative flex min-w-0 items-center gap-2 pb-1.5 font-mono text-[11px] empty:hidden"
+          class="relative flex min-w-0 items-center gap-2 pb-1.5 font-mono text-[0.6875rem] empty:hidden"
           data-ui="composer-top"
         >
           <Slot fallback={failed} name="composer.top" />
@@ -424,8 +388,8 @@ function ComposerEditor(props: { dock?: boolean }) {
         draft={id()}
         hint={
           <Show when={busy() && !target()}>
-            <span class="pointer-coarse:hidden">
-              <Kbd>↵</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up · <Kbd>esc</Kbd> stop
+            <span class="group-has-[:placeholder-shown]/keel:hidden pointer-coarse:hidden @max-md:hidden">
+              <Kbd>↵</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up
             </span>
           </Show>
         }
@@ -450,7 +414,7 @@ function ComposerEditor(props: { dock?: boolean }) {
         when={foldStatus()}
         keyed
         fallback={
-          <div class="flex items-center gap-3 overflow-hidden pt-1.5 font-mono text-[11px] whitespace-nowrap text-muted-foreground empty:hidden">
+          <div class="flex items-center gap-3 overflow-hidden pt-1.5 font-mono text-[0.6875rem] whitespace-nowrap text-muted-foreground empty:hidden">
             {status()}
           </div>
         }

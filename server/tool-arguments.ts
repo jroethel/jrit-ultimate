@@ -1,6 +1,6 @@
 import type { HookApi, ConversationId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
-import { createAssistantMessageEventStream, lazyStream } from '@earendil-works/pi-ai'
+import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import type {
   Api,
   AssistantMessage,
@@ -14,7 +14,6 @@ import { inProcess } from '../lib/errors.shared.ts'
 import { deadline } from '../lib/timers.shared.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
 import type { CallTrace } from './trace.ts'
-import type { ModelGate } from './model-gate.ts'
 
 export const MAX_WHITESPACE_RUN = 1000
 
@@ -49,23 +48,16 @@ export function modelTrace(trace: Pick<CallTrace, 'begin'>) {
   } satisfies ModelTrace & { extension: unknown }
 }
 
-export function guardToolArguments<T extends Models>(
-  models: T,
-  trace?: ModelTrace,
-  gate?: ModelGate,
-): T {
+export function guardToolArguments<T extends Models>(models: T, trace?: ModelTrace): T {
   const streamSimple: Models['streamSimple'] = (model, context, options) => {
-    const guarded = () => {
-      const stream = guardStream(
-        (signal) => models.streamSimple(model, context, { ...options, signal }),
-        model,
-        options?.signal,
-        options?.timeoutMs,
-      )
-      if (trace) record(trace, stream, model, options?.sessionId)
-      return stream
-    }
-    return gate ? admitted(gate, model, options?.signal, guarded) : guarded()
+    const stream = guardStream(
+      (signal) => models.streamSimple(model, context, { ...options, signal }),
+      model,
+      options?.signal,
+      options?.timeoutMs,
+    )
+    if (trace) record(trace, stream, model, options?.sessionId)
+    return stream
   }
   const completeThroughGuardedStream: Models['completeSimple'] = (model, context, options) =>
     streamSimple(model, context, options).result()
@@ -77,33 +69,6 @@ export function guardToolArguments<T extends Models>(
       return typeof value === 'function' ? value.bind(target) : value
     },
   })
-}
-
-function admitted(
-  gate: ModelGate,
-  model: Model<Api>,
-  signal: AbortSignal | undefined,
-  open: () => AssistantMessageEventStream,
-) {
-  const run = (leave: () => void) => {
-    let stream: AssistantMessageEventStream
-    try {
-      stream = open()
-    } catch (error) {
-      leave()
-      throw error
-    }
-    inProcess('a model request slot belongs to this process', stream.result().finally(leave))
-    return stream
-  }
-  const slot = gate.tryEnter(model.provider)
-  if (slot) return run(slot)
-  return lazyStream(
-    model,
-    async () => run(await gate.enterInOrder(model.provider, signal)),
-    undefined,
-    signal,
-  )
 }
 
 function record(
@@ -128,15 +93,8 @@ function record(
     'the model trace records a stream owned by this process',
     stream.result().then(
       (message) => {
-        const { input, output, cacheRead, cacheWrite, cost } = message.usage
-        const result = {
-          input,
-          output,
-          cacheRead,
-          cacheWrite,
-          cost: cost.total,
-          stopReason: message.stopReason,
-        }
+        const { input, output, cacheRead, cacheWrite } = message.usage
+        const result = { input, output, cacheRead, cacheWrite, stopReason: message.stopReason }
         if (message.stopReason === 'error' || message.stopReason === 'aborted')
           finish(false, new Error(classify(message.stopReason, message.errorMessage)))
         else finish(true, result)
@@ -179,6 +137,12 @@ const SAFE_MODEL_ERROR_CODES = new Set([
   'aborted',
   'quota',
   'unavailable',
+  'refused',
+  'refusal',
+  'flagged',
+  'sensitive',
+  'safety',
+  'content_filter',
   'ECONNREFUSED',
   'ECONNRESET',
   'ENOTFOUND',
@@ -292,7 +256,7 @@ export function guardStream(
             controller.abort()
             const call = event.partial.content[event.contentIndex]
             const name = call?.type === 'toolCall' ? `${call.name} ` : ''
-            // Pi upstream: @earendil-works/pi-ai@1.8.0 src/utils/retry.ts — RETRYABLE_PROVIDER_ERROR_PATTERN decides which errors a generation retries. Drop when Pi Durable lets a stream mark its error retryable.
+            // Pi upstream: @earendil-works/pi-ai@1.10.0 src/utils/retry.ts — RETRYABLE_PROVIDER_ERROR_PATTERN decides which errors a generation retries. Drop when Pi Durable lets a stream mark its error retryable.
             const errorMessage = `Aborted degenerate tool-call arguments: ${name}arguments contain more than ${MAX_WHITESPACE_RUN} whitespace characters in a row; you can retry your request`
             fail(errorMessage)
             return

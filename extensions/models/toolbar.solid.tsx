@@ -4,16 +4,17 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { cn, errorMessage, useDialog, useModels, writingAs } from '@/sdk/solid'
+import { cn, errorMessage, Provided, useDialog, useModels, writingAs } from '@/sdk/solid'
 import { DEFAULT_FAMILY, familyTitle } from '../../lib/families.shared.ts'
 import type { FamiliesView, FamilyView } from './refs.ts'
 import { familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
 import { FamilyDot, PickContext, useCurrentModel, useFamilies } from './readers.solid.tsx'
-import { dialogs, pickerTarget } from './state.web.ts'
+import { FastMode } from './options.web.ts'
+import { dialogs, modelKey, pickerTarget } from './state.web.ts'
 import type { ModelInfo, ModelPick, ThinkingLevel } from './state.web.ts'
 
 const toolbarButton =
-  'flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-md px-2 font-mono text-[11.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-open:bg-accent data-open:text-foreground'
+  'flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-md px-2 font-mono text-[0.7188rem] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-open:bg-accent data-open:text-foreground'
 const Down = () => <ChevronDown class="size-3 shrink-0 opacity-60 @max-md:hidden" />
 
 export function PickControl(props: { pick: ModelPick }) {
@@ -87,8 +88,11 @@ export function ModelControl() {
                 <Trigger
                   family={family()}
                   modelId={current.ref()?.modelId}
-                  model={current.model()}
-                  thinking={current.thinking() ?? 'off'}
+                  thinking={
+                    !current.byId && current.model()?.reasoning
+                      ? (current.thinking() ?? 'off')
+                      : undefined
+                  }
                 />
               </PopoverTrigger>
               <PopoverContent
@@ -140,8 +144,7 @@ export function ModelControl() {
 function Trigger(props: {
   family: FamilyView | undefined
   modelId: string | undefined
-  model: ModelInfo | undefined
-  thinking: ThinkingLevel
+  thinking: ThinkingLevel | undefined
 }) {
   return (
     <>
@@ -151,7 +154,7 @@ function Trigger(props: {
       <span class={cn('truncate', props.modelId ? 'text-foreground/85' : 'text-warning')}>
         {props.family ? familyTitle(props.family.name) : (props.modelId ?? 'no model')}
       </span>
-      <Show when={props.model?.reasoning}>
+      <Show when={props.thinking}>
         <span class="shrink-0 opacity-50">·</span>
         <span class="shrink-0">{props.thinking}</span>
       </Show>
@@ -233,7 +236,7 @@ function Options(props: {
             <Button
               aria-current={family().name === props.family ? 'true' : undefined}
               aria-label={`${family().name} family`}
-              class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[12px] font-normal"
+              class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[0.75rem] font-normal"
               data-pending={pending() === `family/${family().name}` ? '' : undefined}
               disabled={pending() !== undefined}
               onClick={(_, details) => chooseFamily(family(), details.source)}
@@ -249,7 +252,7 @@ function Options(props: {
               />
               <FamilyDot color={family().color} />
               <span class="shrink-0 font-sans text-foreground">{familyTitle(family().name)}</span>
-              <span class="ml-auto truncate pl-3 text-[11px] text-muted-foreground">
+              <span class="ml-auto truncate pl-3 text-[0.6875rem] text-muted-foreground">
                 {[modelIdOf(runsOn(family())!), thinkingOf(family())].filter(Boolean).join(' · ')}
               </span>
             </Button>
@@ -259,7 +262,7 @@ function Options(props: {
       <Show when={props.current.byId}>
         <Button
           aria-label="Pick another model"
-          class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[12px] font-normal text-muted-foreground"
+          class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[0.75rem] font-normal text-muted-foreground"
           disabled={pending() !== undefined}
           onClick={(_, details) => openPicker(details.source)}
           size={null}
@@ -273,7 +276,7 @@ function Options(props: {
           </Show>
           <span class="shrink-0">Other model…</span>
           <Show when={!props.family && props.modelId}>
-            <span class="ml-auto truncate pl-3 text-[11px] text-brand">{props.modelId}</span>
+            <span class="ml-auto truncate pl-3 text-[0.6875rem] text-brand">{props.modelId}</span>
           </Show>
         </Button>
       </Show>
@@ -311,8 +314,20 @@ function Options(props: {
           </>
         )}
       </Show>
+      <Show when={props.current.byId && props.model}>
+        {(model) => (
+          <Provided
+            point={FastMode}
+            input={{
+              model: modelKey(model()),
+              familyFast: shown().find((family) => family.name === props.current.recorded())?.fast,
+              disabled: pending() !== undefined,
+            }}
+          />
+        )}
+      </Show>
       <Show when={props.writes.error() || props.current.cycles}>
-        <div class="mt-1 flex items-center gap-1.5 border-t border-border/70 px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">
+        <div class="mt-1 flex items-center gap-1.5 border-t border-border/70 px-2 pt-1.5 pb-1 text-[0.6875rem] text-muted-foreground">
           <Show
             when={props.writes.error()}
             fallback={

@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { inExtensionTests } from '../shared/extension-api.ts'
@@ -183,7 +183,6 @@ export async function createWeb(options: {
     const facets = await webFacets(ultimateRoot, projectRoot, userHome)
     const targets = await discoverExtensions(ultimateRoot, projectRoot, userHome)
     const outDir = join(folder, 'next')
-    const requestFile = join(folder, '.build-request.json')
     const resultFile = join(folder, '.build-result.json')
     const broken: Record<string, string> = {}
     const brokenFolders: string[] = []
@@ -202,10 +201,9 @@ export async function createWeb(options: {
         cacheDir: join(options.home, 'vite'),
         broken,
       }
-      await writeFile(requestFile, JSON.stringify(request))
       await exec(
         process.execPath,
-        [fileURLToPath(new URL('./web-build.ts', import.meta.url)), requestFile],
+        [fileURLToPath(new URL('./web-build.ts', import.meta.url)), JSON.stringify(request)],
         {
           cwd: ultimateRoot,
           maxBuffer: 64 * 1024 * 1024,
@@ -215,7 +213,6 @@ export async function createWeb(options: {
       )
       result = JSON.parse(await readFile(resultFile, 'utf8')) as WebBuildResult
       await rm(resultFile)
-      await rm(requestFile)
       if ('inputs' in result) break
       const file = result.error.file
       const facet =
@@ -247,7 +244,7 @@ export async function createWeb(options: {
     if (identicalBundleExists) await rm(outDir, { recursive: true, force: true })
     else await rename(outDir, bundlePath)
     const publicFiles = (
-      await readdir(join(webRoot, 'public'), { recursive: true }).catch(() => [])
+      (await readdir(join(webRoot, 'public'), { recursive: true }).catch(ignoring(isMissing))) ?? []
     ).map((file) => join(webRoot, 'public', file))
     const next: Manifest = {
       id,
@@ -353,10 +350,14 @@ export async function createWeb(options: {
   const structure = ['add', 'unlink', 'addDir', 'unlinkDir'] as const
   const unwatch = options.watch((watcher) => {
     watcher.add([...roots, ...settings, webRoot])
-    const stopRoots = watchRoots([...roots, ...settings], (root) => {
-      watcher.add(root)
-      return settings.includes(root) ? settingsSaved(root) : touched(root)
-    })
+    const stopRoots = watchRoots(
+      [...roots, ...settings],
+      (root) => {
+        watcher.add(root)
+        return settings.includes(root) ? settingsSaved(root) : touched(root)
+      },
+      options.notice,
+    )
     watcher.on('change', onChange)
     for (const event of structure) watcher.on(event, onStructure)
     return () => {

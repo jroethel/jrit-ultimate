@@ -9,7 +9,6 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { ROOT, useCompact, useConversationId, useDocOf } from '@/sdk/solid'
 import { Bubble } from './bubble.solid.tsx'
-import { Answers } from './card-parts.solid.tsx'
 import { answeredMessages, reportOf, sentBy } from './data.web.ts'
 import { MessagesDoc } from './refs.ts'
 import { Address } from './ui.solid.tsx'
@@ -18,35 +17,22 @@ export const HiddenEntry = () => null
 
 type AnswerProps = { entry: EntryRecord; core: JSX.Element; blocks?: readonly number[] }
 const triggerClass =
-  'flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground'
+  'flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground/70 hover:text-muted-foreground'
 
 export function CompactAnswer(props: AnswerProps) {
   const compact = useCompact()
-  const message = () => {
-    const item = props.entry.model?.[0]
-    return compact() && item?.role === 'assistant' ? item : undefined
-  }
-  const text = () =>
-    message()
-      ?.content.flatMap((block) => (block.type === 'text' && block.text.trim() ? [block.text] : []))
-      .join('\n\n') ?? ''
   const tools = createMemo(() => {
-    const content = message()?.content ?? []
+    const item = props.entry.model?.[0]
+    if (!compact() || item?.role !== 'assistant' || item.stopReason === 'stop') return []
+    const { content } = item
     return (props.blocks ?? content.map((_, index) => index)).flatMap((index) => {
       const block = content[index]
       return block?.type === 'toolCall' ? [block] : []
     })
   })
   return (
-    <Show fallback={props.core} when={message()}>
-      {(item) => (
-        <Show
-          when={item().stopReason === 'stop'}
-          fallback={<ScriptMessages core={props.core} entry={props.entry} shown={tools()} />}
-        >
-          <Answer at={item().timestamp} core={props.core} entry={props.entry} text={text()} />
-        </Show>
-      )}
+    <Show fallback={props.core} when={tools().some((tool) => tool.name === 'codemode')}>
+      <ScriptMessages core={props.core} entry={props.entry} shown={tools()} />
     </Show>
   )
 }
@@ -85,26 +71,10 @@ function ScriptMessages(props: {
               message={message()}
               running={false}
               text={message().text}
-            >
-              <Answers message={message()} />
-            </Bubble>
+            />
           )}
         </For>
       </div>
-    </Show>
-  )
-}
-
-function Answer(props: AnswerProps & { text: string; at: number }) {
-  return (
-    <Show fallback={props.core} when={props.text}>
-      <Bubble
-        at={props.at}
-        entry={props.entry}
-        from={props.entry.conversationId}
-        running={false}
-        text={props.text}
-      />
     </Show>
   )
 }

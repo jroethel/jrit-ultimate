@@ -22,16 +22,19 @@ import {
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { defaultAutoPlayMinutes } from './autoplay.shared.ts'
-import { holdsHost } from './scope.shared.ts'
 import { unwrappedProviderError } from './provider-error.web.ts'
 import { AutoPlayAction, PauseAction, PauseDoc, PlayAction, StateAction } from './refs.ts'
 import type { PauseState, RunningTask } from './refs.ts'
 
 const tasks = (count: number) => `${count} ${count === 1 ? 'task' : 'tasks'}`
 
-function TaskConversation(props: { task: RunningTask }) {
+function TaskConversation(props: {
+  task: Pick<RunningTask, 'conversationId' | 'title'>
+  label?: string
+}) {
   return (
     <Button
+      aria-label={props.label}
       class="min-w-0 flex-1 justify-start text-left font-[family-name:inherit] text-[length:inherit] leading-[inherit] font-normal hover:underline"
       onClick={() => switchConversation(props.task.conversationId)}
       size={null}
@@ -117,12 +120,7 @@ function AutoPlay(props: { minutes?: number }) {
   )
 }
 
-function Popup(props: {
-  state: PauseState
-  error?: string
-  toggle: () => Promise<unknown>
-  pauseHost: () => Promise<unknown>
-}) {
+function Popup(props: { state: PauseState; error?: string; toggle: () => Promise<unknown> }) {
   const state = () => props.state
   const now = useNow(1000, () => state().paused)
   const since = () => state().since
@@ -132,7 +130,7 @@ function Popup(props: {
       <div class="border-b border-border/70 px-3 py-2 section-label">
         {state().limit ? 'Rate limited' : 'Pause'}
       </div>
-      <div class="space-y-2 px-3 py-2 text-[11.5px] leading-[1.55]">
+      <div class="space-y-2 px-3 py-2 text-[0.7188rem] leading-[1.55]">
         <Show when={state().limit}>
           {(limit) => (
             <div class="space-y-1" data-pause-limit-detail>
@@ -145,6 +143,13 @@ function Popup(props: {
                     · {formatDuration(now() - since()!)} ago
                   </span>
                 </Show>
+              </div>
+              <div class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                <span class="shrink-0">first hit in</span>
+                <TaskConversation
+                  label={`Open rate-limited conversation #${limit().conversationId}`}
+                  task={limit()}
+                />
               </div>
               <div class="break-words text-muted-foreground" title={limit().error}>
                 “{unwrappedProviderError(limit().error)}”
@@ -172,12 +177,6 @@ function Popup(props: {
             </div>
             <Running tasks={state().running} />
           </Match>
-          <Match when={state().scope === 'providers'}>
-            <div>
-              <span class="text-warning">Only {state().held!.join(', ')} waits</span>: its requests
-              continue on Play; everything else keeps running.
-            </div>
-          </Match>
           <Match when={state().limit}>
             <div>
               <span class="text-warning">Paused · safe</span>: held runs continue where they stopped
@@ -198,25 +197,12 @@ function Popup(props: {
         </Show>
         <AutoPlay minutes={state().autoPlay} />
       </div>
-      <div class="flex justify-end gap-2 border-t border-border/70 px-3 py-1.5">
-        <Show when={state().scope === 'providers'}>
-          <Button
-            aria-label="Pause: stop starting new work"
-            class="h-7 font-sans text-[12px]"
-            data-pause-host
-            onClick={props.pauseHost}
-            size="sm"
-            variant="outline"
-          >
-            <Pause class="size-3" />
-            Pause all
-          </Button>
-        </Show>
+      <div class="flex justify-end border-t border-border/70 px-3 py-1.5">
         <Button
           aria-label={
             state().paused ? 'Play: continue paused work' : 'Pause: stop starting new work'
           }
-          class="h-7 font-sans text-[12px]"
+          class="h-7 font-sans text-[0.75rem]"
           data-agent-confirm={state().paused ? playConfirmation : undefined}
           data-pause-toggle
           onClick={props.toggle}
@@ -244,12 +230,6 @@ export function Item() {
     <Show when={data()}>
       {(state) => {
         const pausing = () => state().paused && state().running.length > 0
-        const pauseHost = () => {
-          setError(undefined)
-          return api
-            .action(PauseAction, null, { conversationId: ROOT })
-            .catch((failure: unknown) => setError(errorMessage(failure)))
-        }
         const toggle = () => {
           setError(undefined)
           return api
@@ -268,7 +248,11 @@ export function Item() {
                   : 'text-muted-foreground/70',
               )}
               data-pause={state().paused ? (pausing() ? 'pausing' : 'paused') : 'running'}
-              title="Pause or continue all work"
+              title={
+                state().limit
+                  ? `${state().limit!.provider} rate limited ${state().limit!.model}, first in #${state().limit!.conversationId}: all work paused until Play${state().autoPlayAt === undefined ? '' : ' or auto-play'}`
+                  : 'Pause or continue all work'
+              }
             >
               {pausing() ? <Hourglass class="size-3" /> : <Pause class="size-3" />}
               {pausing() ? (
@@ -279,7 +263,9 @@ export function Item() {
               ) : state().limit ? (
                 <>
                   Rate limited
-                  <span class="max-md:hidden"> · {state().limit?.provider}</span>
+                  <span class="max-md:hidden">
+                    {` · ${state().limit?.provider} · ${state().limit?.model} · #${state().limit?.conversationId}`}
+                  </span>
                 </>
               ) : state().paused ? (
                 <>
@@ -294,7 +280,7 @@ export function Item() {
               class="w-[24rem] max-w-[calc(100vw-1rem)] p-0 font-mono"
               side="top"
             >
-              <Popup error={error()} pauseHost={pauseHost} state={state()} toggle={toggle} />
+              <Popup error={error()} state={state()} toggle={toggle} />
             </PopoverContent>
           </Popover>
         )
@@ -330,7 +316,7 @@ export function Play() {
 export function Hint() {
   const doc = useDocOf(() => ROOT, PauseDoc)
   return (
-    <Show when={doc() && holdsHost(doc()!)}>
+    <Show when={doc()?.paused}>
       <span class="flex items-center gap-1.5 text-warning" data-pause-hint>
         <Pause class="size-3" />
         Paused — your message runs on Play
