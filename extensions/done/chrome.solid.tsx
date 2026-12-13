@@ -1,0 +1,144 @@
+import {
+  Check,
+  CircleSlash,
+  ClipboardCheck,
+  FileText,
+  GitMerge,
+  Scale,
+  SlidersHorizontal,
+} from '@lucide/solid'
+import { Dynamic } from '@solidjs/web'
+import { For, Show, createMemo } from 'solid-js'
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
+import { cn, ROOT, useDocOf, useUiState } from '@/sdk/solid'
+import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
+import {
+  FILTER,
+  asFilter,
+  emptyWord,
+  filterWord,
+  filtered,
+  filters,
+  newestFirst,
+  unreadOf,
+} from './items.web.ts'
+import type { Filter } from './items.web.ts'
+import { DoneDoc } from './refs.ts'
+import type { Item, Kind } from './refs.ts'
+
+const none: readonly Item[] = []
+
+export function useDone() {
+  const doc = useDocOf(() => ROOT, DoneDoc)
+  const items = createMemo(() => newestFirst(doc()?.items ?? none))
+  const unread = createMemo(() => unreadOf(items()))
+  return { items, unread, loaded: () => doc() !== undefined }
+}
+
+const icons = {
+  landed: GitMerge,
+  assessment: ClipboardCheck,
+  artefact: FileText,
+  decision: Scale,
+  settings: SlidersHorizontal,
+  closed: CircleSlash,
+} satisfies Record<Kind, unknown>
+
+export function KindIcon(props: { kind: Kind; class?: string }) {
+  return (
+    <Dynamic
+      aria-hidden="true"
+      class={cn('size-3 shrink-0', props.class)}
+      component={icons[props.kind]}
+    />
+  )
+}
+
+export function From(props: { item: Item; class?: string }) {
+  return (
+    <Show
+      when={props.item.feature}
+      fallback={
+        <Show when={props.item.conversation}>
+          {(id) => (
+            <ConversationRef
+              class={cn('min-w-0 text-muted-foreground/80', props.class)}
+              id={id()}
+            />
+          )}
+        </Show>
+      }
+    >
+      {(feature) => <FeatureTag class="max-w-full min-w-0" feature={feature()} />}
+    </Show>
+  )
+}
+
+export function Badge(props: { count: number }) {
+  return (
+    <Show when={props.count > 0}>
+      <span class="font-mono text-[0.6875rem] text-muted-foreground" title="Unread in Done">
+        {props.count}
+      </span>
+    </Show>
+  )
+}
+
+export function Filters(props: { items: readonly Item[] }) {
+  const [stored, setFilter] = useUiState<Filter>(FILTER, 'all')
+  const active = () => asFilter(stored())
+  const counts = createMemo(() =>
+    filters.map((value) => ({ value, count: filtered(props.items, value).length })),
+  )
+  const visible = createMemo(() =>
+    counts().filter(({ value, count }) => value === 'all' || count > 0 || value === active()),
+  )
+  return (
+    <SegmentedControl
+      aria-label="Show in Done"
+      bind={[active, (value) => value && setFilter(asFilter(value))]}
+      class="flex-wrap gap-1 border-0 p-0"
+    >
+      <For each={visible()} keyed={(entry) => entry.value}>
+        {(entry) => (
+          <SegmentedControlItem
+            class="gap-1 rounded-md border border-border/70 px-2 whitespace-nowrap data-checked:border-transparent"
+            value={entry().value}
+          >
+            {filterWord[entry().value]}
+            <span class="text-[0.6563rem] text-muted-foreground/80">{entry().count || ''}</span>
+          </SegmentedControlItem>
+        )}
+      </For>
+    </SegmentedControl>
+  )
+}
+
+export function Zero(props: { filter: Filter }) {
+  return (
+    <div class="flex min-h-0 flex-1 overflow-y-auto" data-done-zero>
+      <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
+        <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
+          <Check class="size-5 text-muted-foreground" />
+        </span>
+        <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em]">
+          {emptyWord[props.filter]}
+        </h2>
+        <p class="mt-1 text-[0.875rem] text-muted-foreground">
+          Landings and published pages file themselves here; @ultimate adds assessments, decisions
+          and the rest.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export function Pick(props: { unread: number }) {
+  return (
+    <div class="flex min-h-0 min-w-0 flex-1" data-done-pick>
+      <p class="m-auto px-6 text-center font-mono text-[0.75rem] text-muted-foreground">
+        {props.unread > 0 ? `${props.unread} unread. ` : 'All read. '}Pick a row to read it.
+      </p>
+    </div>
+  )
+}
