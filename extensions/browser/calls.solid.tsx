@@ -56,6 +56,11 @@ function Capture(props: { call: ToolCallView; parsed: Parsed }) {
             )}
           </Show>
           <div class="flex min-w-0 flex-col gap-0.5 text-[0.7188rem]">
+            <Show when={!props.call.images[0]}>
+              <For each={props.parsed.other} keyed={false}>
+                {(line) => <span class="text-muted-foreground/70">{line()}</span>}
+              </For>
+            </Show>
             <Show when={title() !== undefined}>
               <span class="truncate text-foreground/90" title={title()}>
                 {title() || 'untitled'}
