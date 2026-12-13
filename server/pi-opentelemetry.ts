@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { createRequire, registerHooks } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
@@ -9,22 +9,12 @@ import {
 } from '@earendil-works/pi-coding-agent'
 import type { HarnessOptions } from '@earendil-works/pi-durable'
 
-type HostTelemetry = {
+export interface PiOpenTelemetry {
   readonly context: NonNullable<HarnessOptions['telemetry']>
   close(): Promise<void>
 }
 
-export interface PiOpenTelemetry extends HostTelemetry {
-  readonly receiver: string
-}
-
-export type TelemetryStatus =
-  | { on: false; error?: string }
-  | { on: true; receiver: string; service: string }
-
-export const SERVICE = 'ultimate'
-
-type StartHostTelemetry = (service: { name: string }) => Promise<HostTelemetry | undefined>
+type StartHostTelemetry = (service: { name: string }) => Promise<PiOpenTelemetry | undefined>
 
 const NAME = 'pi-opentelemetry'
 
@@ -34,31 +24,6 @@ const nameAt = (root: string) => {
   } catch {
     return undefined
   }
-}
-
-// Pi upstream: @earendil-works/pi-coding-agent@1.8.0 dist/core/extensions/loader.js — mirrors getAliases(): Pi gives the packages it loads its own @earendil-works/* copies, so the package's declared peers resolve to the host's instances instead of failing in Pi's npm dir.
-const peersFromHost = (root: string) => {
-  const { peerDependencies = {} } = JSON.parse(
-    readFileSync(join(root, 'package.json'), 'utf8'),
-  ) as {
-    peerDependencies?: Record<string, string>
-  }
-  const peers = Object.keys(peerDependencies)
-  const rootUrl = pathToFileURL(join(root, '/')).href
-  registerHooks({
-    resolve: (specifier, context, nextResolve) =>
-      context.parentURL?.startsWith(rootUrl) &&
-      peers.some((peer) => specifier === peer || specifier.startsWith(`${peer}/`))
-        ? nextResolve(specifier, { ...context, parentURL: import.meta.url })
-        : nextResolve(specifier, context),
-  })
-}
-
-const configuredEndpoint = (agentDir: string) => {
-  if (process.env.PI_OTEL_ENDPOINT) return process.env.PI_OTEL_ENDPOINT
-  const file = join(agentDir, `${NAME}.json`)
-  if (!existsSync(file)) return undefined
-  return (JSON.parse(readFileSync(file, 'utf8')) as { endpoint?: string }).endpoint
 }
 
 const resolveOwnExport = (root: string, subpath: string) =>
@@ -87,16 +52,6 @@ export async function startPiOpenTelemetry(cwd: string): Promise<PiOpenTelemetry
     return undefined
   }
   const entry = resolveOwnExport(root, 'host')
-  peersFromHost(root)
   const host: { startHostTelemetry: StartHostTelemetry } = await import(pathToFileURL(entry).href)
-  const endpoint = configuredEndpoint(agentDir)
-  const started = await host.startHostTelemetry({ name: SERVICE })
-  if (!started) return undefined
-  if (!endpoint) {
-    await started.close()
-    throw new Error(
-      `${NAME} started without an endpoint Ultimate can read; set PI_OTEL_ENDPOINT or ${NAME}.json's endpoint`,
-    )
-  }
-  return { ...started, receiver: new URL(endpoint).host }
+  return host.startHostTelemetry({ name: 'ultimate' })
 }

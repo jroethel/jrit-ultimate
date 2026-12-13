@@ -18,9 +18,9 @@ import {
 import type { ConversationId, Harness } from '@earendil-works/pi-durable'
 import { afterEach, expect, it, vi } from 'vitest'
 import { prepareHarness } from '../../../server/harness.ts'
-import type { OpenHost } from '../../../server/harness.ts'
+import type { HostOptions, OpenHost } from '../../../server/harness.ts'
 import type { ActionContext } from '../../../server/actions.ts'
-import pauseExtension, { actions, autoPlay, passive, userActions } from '../server.ts'
+import pauseExtension, { actions, autoPlay, docs } from '../server.ts'
 import { PauseApi } from '../api.ts'
 import {
   apis,
@@ -33,7 +33,6 @@ import {
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Standing } from '../../subagents/api.ts'
-import { hold, release } from '../../../lib/harness-hold.ts'
 
 const hosts: OpenHost[] = []
 const homes: string[] = []
@@ -65,7 +64,11 @@ const streamTask = (released: Promise<void>) =>
   })
 
 /** A faux harness with the pause extension and a `work` tool that runs until the test releases it, as bash would. */
-async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
+async function fixture(
+  home?: string,
+  retry: { maxRetries?: number } = {},
+  swap?: HostOptions['swap'],
+) {
   if (home === undefined) {
     home = await temp('ultimate-pause-')
     homes.push(home)
@@ -81,6 +84,7 @@ async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
     userHome: home,
     home,
     faux: fauxProvider(),
+    swap,
   })
   let finish: (() => void) | undefined
   let finished = 0
@@ -111,6 +115,8 @@ async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
   const host = createTestExtensionHost({
     ...services,
     harness: () => opened!.harness,
+    hold: prepared.hold,
+    release: prepared.release,
     resource: (() => {
       const resources = new Map<string, unknown>()
       return (key: string, create: () => unknown) => {
@@ -120,7 +126,6 @@ async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
     })(),
     onOpen: lifecycle.onOpen,
     conversations: () => [],
-    modelGate: prepared.modelGate,
   })
   prepared.registry.install(pauseExtension(host))
   /** Open as the server does: the openers settle first, then scheduling resumes. */
@@ -144,7 +149,6 @@ async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
       actions.autoPlay({ minutes }, { host } as unknown as ActionContext),
     autoPlay: (now: number) => autoPlay(host, now),
     paused: () => services.want(PauseApi)!.paused(),
-    held: () => prepared.modelGate.load().faux?.held === true,
     get opened() {
       return opened!
     },
@@ -217,15 +221,43 @@ it('lets a running tool finish, starts no generation after it while paused, and 
   )
 })
 
-it('keeps a chapter switch’s hold when the user plays during it', async () => {
-  const f = await fixture()
-  const { harness } = await f.open()
+it('clears the persisted pause on Play without releasing an active restart drain', async () => {
+  const swap = vi.fn<NonNullable<HostOptions['swap']>>()
+  const f = await fixture(undefined, {}, swap)
+  const nextResponse = vi.fn<() => ReturnType<typeof fauxAssistantMessage>>(() =>
+    fauxAssistantMessage([fauxText('done')]),
+  )
+  f.prepared.faux!.setResponses([
+    () => fauxAssistantMessage([fauxToolCall('work', {})], { stopReason: 'toolUse' }),
+    nextResponse,
+  ])
+  const { root, harness } = await f.open()
+  const submission = await root.submit({ type: 'input', content: 'go' }, context)
+  await until(() => f.finish !== undefined)
+  const pauseDoc = () => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
   await f.action('pause')
-  hold(f.host, 'chapter switch')
+  const paused = await pauseDoc()
+  expect(paused?.paused).toBe(true)
+  swap.mockImplementation(async () => {
+    expect((await harness.inspect(context)).scheduling).toBe('paused')
+    expect(nextResponse).not.toHaveBeenCalled()
+    return 'boot failed'
+  })
+  const restarting = f.prepared.restart(async () => {})
+  await until(() => f.prepared.draining() !== undefined)
+  expect(f.prepared.draining()?.tasks.map(({ what }) => what)).toEqual(['work'])
+  expect(await pauseDoc()).toEqual(paused)
+
   await f.action('play')
+  const played = await pauseDoc()
+  expect(played?.paused).toBe(false)
+  expect(f.paused()).toBe(false)
   expect((await harness.inspect(context)).scheduling).toBe('paused')
-  release(f.host, 'chapter switch')
-  expect((await harness.inspect(context)).scheduling).toBe('running')
+  f.finish!()
+  expect(await restarting).toBe('boot failed')
+  expect((await submission.wait(context)).status).toBe('done')
+  expect(nextResponse).toHaveBeenCalledTimes(1)
+  expect(await pauseDoc()).toEqual(played)
 })
 
 it('reopens paused: nothing starts until play', async () => {
@@ -426,9 +458,7 @@ it('pauses on the first rate-limited answer: the run waits in its retry, fails n
     paused: true,
     limit: { error: limit, conversationId: root.id },
   })
-  expect(f.held()).toBe(true)
-  expect(f.paused()).toBe(false)
-  expect((await harness.inspect(context)).scheduling).toBe('running')
+  expect(f.paused()).toBe(true)
   // Pi's retry was due after 1 ms; held, it never asks again, and the run neither fails nor ends.
   for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve))
   expect(responses).toBe(1)
@@ -639,9 +669,9 @@ it('plays a rate-limit pause by itself once, 30 minutes in, with no setting reco
   const { since } = await f.action('state')
   expect(await f.action('state')).toMatchObject({ autoPlay: 30, autoPlayAt: since! + 30 * 60_000 })
   expect(await f.autoPlay(since! + 29 * 60_000)).toBe(false)
-  expect(f.held()).toBe(true)
+  expect(f.paused()).toBe(true)
   expect(await f.autoPlay(since! + 30 * 60_000)).toBe(true)
-  expect(f.held()).toBe(false)
+  expect(f.paused()).toBe(false)
   expect((await submission.wait(context)).status).toBe('done')
   expect(responses).toBe(2)
   // Once: the pause is over, so a second due timer finds nothing to play.
@@ -669,7 +699,7 @@ it('holds a rate-limit pause until Play once the user turned playing by itself o
   const { since, autoPlayAt } = await f.action('state')
   expect(autoPlayAt).toBeUndefined()
   expect(await f.autoPlay(since! + 365 * 86_400_000)).toBe(false)
-  expect(f.held()).toBe(true)
+  expect(f.paused()).toBe(true)
   await f.action('play')
   expect((await submission.wait(context)).status).toBe('done')
 })
@@ -700,21 +730,11 @@ it('never plays a pause the user pressed, also when a rate limit joins it', asyn
   expect((await submission.wait(context)).status).toBe('done')
 })
 
-it('keeps Pause, Play and the play-by-itself setting from agents, and checks the minutes', async () => {
-  expect(userActions).toEqual(expect.arrayContaining(['pause', 'play', 'autoPlay']))
+it('checks the play-by-itself minutes', async () => {
   const f = await fixture()
   await f.open()
   await expect(f.setAutoPlay(0)).rejects.toThrow('minutes must be a whole number')
   expect((await f.setAutoPlay(null)).autoPlay).toBeUndefined()
-})
-
-/** A task record as `running()` reads it: it decides by task kind and checkpoint phase only. */
-const at = (kind: string, phase: string) => ({ kind, state: { checkpoint: { phase } } })
-
-it('treats message deliveries as passive waiters', () => {
-  expect(passive(at('board.delivery', 'deliver'))).toBe(true)
-  expect(passive(at('ultimate.subagent-reporter', 'deliver'))).toBe(true)
-  expect(passive(at('conversations.summary', 'generate'))).toBe(false)
 })
 
 it('stays Pausing… while a background task executes, not for passive waiters', async () => {
@@ -738,40 +758,4 @@ it('stays Pausing… while a background task executes, not for passive waiters',
   expect(pausing.running.map((task) => task.what)).toEqual(['pause-test.stream'])
   f.background.resolve()
   await until(async () => (await f.action('state')).running.length === 0)
-})
-
-it('holds only the rate-limited provider: another provider’s run keeps going and Play releases the held one', async () => {
-  const f = await fixture()
-  const other = fauxProvider({ provider: 'other' })
-  f.prepared.modelRuntime.registerNativeProvider(other.provider)
-  f.prepared.faux!.setResponses([
-    () => fauxAssistantMessage('', { stopReason: 'error', errorMessage: limit }),
-    () => fauxAssistantMessage([fauxText('done')]),
-  ])
-  other.setResponses([() => fauxAssistantMessage([fauxText('other done')])])
-  const { root, harness } = await f.open()
-  await root.submit({ type: 'input', content: 'go' }, context)
-  await until(async () => (await f.action('state')).limit !== undefined)
-  expect(await f.action('state')).toMatchObject({ scope: 'providers', held: ['faux'] })
-  const second = await harness.createConversation(
-    {
-      ownership: { kind: 'ownerless' },
-      agent: { model: { provider: 'other', modelId: other.getModel().id } },
-    },
-    context,
-  )
-  const run = await second.submit({ type: 'input', content: 'go' }, context)
-  expect((await run.wait(context)).status).toBe('done')
-  await f.close()
-  const reopened = await f.open()
-  expect(f.held()).toBe(true)
-  await f.action('play')
-  expect(f.held()).toBe(false)
-  await until(
-    async () => (await reopened.harness.snapshot(LiveDoc, root.id, context))?.run === undefined,
-  )
-  const answers = (await reopened.root.context(context)).entries.filter(
-    (entry) => entry.kind === 'pi.assistant',
-  )
-  expect(answers.at(-1)?.model?.[0]).toMatchObject({ stopReason: 'stop' })
 })

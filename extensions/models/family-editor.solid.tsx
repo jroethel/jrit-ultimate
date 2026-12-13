@@ -13,7 +13,7 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { api, errorMessage, useModels } from '@/sdk/solid'
+import { api, errorMessage, Provided, useModels } from '@/sdk/solid'
 import {
   BUILTIN_FAMILIES,
   DEFAULT_FAMILY,
@@ -26,15 +26,21 @@ import {
 import { refreshFamilies } from './families.solid.tsx'
 import { modelIdOf } from './family-state.web.ts'
 import { ModelSelect } from './model-select.solid.tsx'
+import { FastMode } from './options.web.ts'
 import { SaveFamiliesAction } from './refs.ts'
 import type { FamiliesView, FamilyView, SaveFamilies } from './refs.ts'
 
 const colors = Object.keys(FAMILY_COLORS)
 const control =
-  'h-7 w-full min-w-0 rounded-md border border-border/80 bg-background px-2 font-mono text-[11.5px] outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40'
+  'h-7 w-full min-w-0 rounded-md border border-border/80 bg-background px-2 font-mono text-[0.7188rem] outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40'
 
 type Spec = SaveFamilies['families'][string]
-const specOf = ({ model, thinking, color }: FamilyView): Spec => ({ model, thinking, color })
+const specOf = ({ model, thinking, color, fast }: FamilyView): Spec => ({
+  model,
+  thinking,
+  color,
+  fast,
+})
 const specsOf = (view: FamiliesView) =>
   Object.fromEntries(view.families.map((family) => [family.name, specOf(family)]))
 const assignmentsOf = (view: FamiliesView) =>
@@ -133,7 +139,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
   return (
     <Form class="flex flex-col gap-3 p-3">
       <div class="flex items-center gap-2">
-        <span class="font-mono text-[12.5px] font-medium">{familyTitle(name())}</span>
+        <span class="font-mono text-[0.7813rem] font-medium">{familyTitle(name())}</span>
         <Show when={props.family.project}>
           <span class="section-label">· the project's settings change it</span>
         </Show>
@@ -166,7 +172,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
           value={draft().model}
         />
         <Show when={model() && (!info() || !info()?.available)}>
-          <p class="text-[11px] text-warning">
+          <p class="text-[0.6875rem] text-warning">
             {info() ? `No ${info()?.provider} login: ` : 'Not in the model list: '}
             what runs on it takes the default model until there is one.
           </p>
@@ -204,14 +210,27 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <Show when={model()}>
+        {(selected) => (
+          <Provided
+            point={FastMode}
+            input={{
+              model: selected(),
+              familyFast: draft().fast,
+              setFamilyFast: (fast) => set({ fast: fast === !!initial.fast ? initial.fast : fast }),
+              disabled: pending(),
+            }}
+          />
+        )}
+      </Show>
       <Show when={error()}>
-        <p class="font-mono text-[11px] break-words text-error">{error()}</p>
+        <p class="font-mono text-[0.6875rem] break-words text-error">{error()}</p>
       </Show>
       <div class="flex items-center gap-1 border-t border-border/70 pt-2.5">
         <Show when={!Object.hasOwn(BUILTIN_FAMILIES, name())}>
           <Button
             aria-label={`Remove ${name()} family`}
-            class="h-7 px-2 text-[12px] text-muted-foreground hover:text-error"
+            class="h-7 px-2 text-[0.75rem] text-muted-foreground hover:text-error"
             data-agent-confirm={`Remove ${name()}? What runs on it goes back to the Ultimate family.`}
             disabled={pending()}
             onClick={() => apply()}
@@ -224,7 +243,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
         </Show>
         <Button
           aria-label={`Discard changes to ${name()} family`}
-          class="ml-auto h-7 px-2 text-[12px]"
+          class="ml-auto h-7 px-2 text-[0.75rem]"
           onClick={() => props.close()}
           size="sm"
           variant="ghost"
@@ -233,7 +252,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
         </Button>
         <Button
           aria-label={`Save changes to ${name()} family`}
-          class="h-7 px-3 text-[12px]"
+          class="h-7 px-3 text-[0.75rem]"
           disabled={JSON.stringify(draft()) === JSON.stringify(initial) || pending()}
           onClick={() => apply(draft())}
           title="New conversations take it; open ones keep their model"
@@ -279,7 +298,7 @@ export function AddFamily(props: { view: FamiliesView }) {
     <Popover open={open()} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label="Open new model family form"
-        class="inline-flex h-5 items-center gap-1 rounded-md px-1.5 font-mono text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        class="inline-flex h-5 items-center gap-1 rounded-md px-1.5 font-mono text-[0.6875rem] font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         title="A new model family"
       >
         <Plus class="size-3" /> Family
@@ -299,10 +318,10 @@ export function AddFamily(props: { view: FamiliesView }) {
             value={input()}
           />
           <Show when={problem() ?? error()}>
-            <p class="text-[11px] text-error">{problem() ?? error()}</p>
+            <p class="text-[0.6875rem] text-error">{problem() ?? error()}</p>
           </Show>
           <Button
-            class="h-7 w-full text-[12px]"
+            class="h-7 w-full text-[0.75rem]"
             disabled={!name() || !!problem()}
             onClick={add}
             size="sm"

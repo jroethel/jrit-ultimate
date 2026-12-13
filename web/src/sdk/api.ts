@@ -1,3 +1,4 @@
+import { meansNone } from '../../../lib/errors.shared.ts'
 import { parseConversationId } from '../../../lib/ids.shared.ts'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import type {
@@ -7,6 +8,7 @@ import type {
   CreateConversationResponse,
   EmptyResponse,
   HistoryResponse,
+  RestartRequest,
   ExtensionActionRequest,
   ExtensionActionResponse,
   SubmitRequest,
@@ -100,7 +102,7 @@ async function postJson<T>(
     signal,
   })
   if (!response.ok) {
-    const data: unknown = await response.json().catch(() => ({}))
+    const data: unknown = await response.json().catch(meansNone)
     const error =
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
@@ -190,13 +192,12 @@ export function createApi(store: Store, options: { fetch?: typeof fetch } = {}) 
       whenBusy?: SubmitRequest['whenBusy'],
       id?: ConversationId,
       images?: SubmitRequest['images'],
-      call?: { keepalive?: boolean },
     ) =>
-      post<SubmitResponse>(
-        conversation(id, 'submit'),
-        { text, whenBusy, images } satisfies SubmitRequest,
-        call,
-      ),
+      post<SubmitResponse>(conversation(id, 'submit'), {
+        text,
+        whenBusy,
+        images,
+      } satisfies SubmitRequest),
 
     history: async (
       id: ConversationId,
@@ -220,7 +221,7 @@ export function createApi(store: Store, options: { fetch?: typeof fetch } = {}) 
       post<CompactResponse>(conversation(id, 'compact'), { instructions }),
     createConversation: (create: CreateConversationRequest = {}) =>
       post<CreateConversationResponse>('/api/conversations', create),
-    restart: () => post<unknown>('/api/restart'),
+    restart: (restart: RestartRequest = {}) => post<unknown>('/api/restart', restart),
 
     action: async <Args, Result>(
       ref: ActionRef<Args, Result>,
