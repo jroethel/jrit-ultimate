@@ -97,6 +97,27 @@ it('names the provider, model and conversation a rate limit paused all work for'
   expect(detail.querySelector('[aria-label="Open rate-limited conversation #42"]')).not.toBeNull()
 })
 
+it('says only the rate-limited provider waits, and pauses the whole host from Pause all', async () => {
+  await mountStatus()
+  rateLimit(
+    {
+      provider: 'test',
+      model: 'test-model',
+      error: 'Rate limited',
+      at: 10,
+      conversationId: parseConversationId(42),
+      scope: 'provider',
+    },
+    { scope: 'providers', held: ['test'] },
+  )
+  await refetchState()
+  await tick()
+  await openPause()
+  expect(document.body.textContent).toContain('Only test waits')
+  await act('Pause: stop starting new work', 'press')
+  expect(actions).toContainEqual({ name: 'pause', args: null, source: 'agent' })
+})
+
 it('continues from the active rate-limit card when an agent presses Play', async () => {
   const limit = {
     provider: 'test',
