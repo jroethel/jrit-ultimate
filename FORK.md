@@ -1,0 +1,45 @@
+# What this fork carries
+
+This fork follows upstream `HazAT/ultimate`. Its `main` took upstream's v2 tree exactly in one merge commit, and the
+changes below sit on top of it. The fork's line before v2 stays readable at the tag `pre-v2`: every feature listed
+here, and every one not ported yet, can be read and ported from there (`git show pre-v2:<path>`,
+`git log pre-v2 -- <path>`).
+
+Platform says where the change has an effect. "All" means the code runs the same everywhere; the reason column says
+when only one platform made it necessary.
+
+## Carried on top of upstream
+
+| Feature                                                                     | Platform | Why it exists                                                                                                                                                                                               | Commit                 |
+| --------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Web build request passed in a file (`server/web.ts`, `server/web-build.ts`) | All      | Found on macOS: an endpoint-security agent kills `node` at launch when one argument is longer than about 1000 characters, so the web UI never built. A file is as good everywhere.                          | `964827cc`             |
+| `env` block in user settings (`lib/settings.ts`, `server/harness.ts`)       | All      | A per-machine place for environment variables the host and everything it starts inherit, such as `VITEST_MAX_WORKERS` on a machine with few performance cores.                                              | `8337f25f`             |
+| spawn helper ignores EPERM from a group signal (`lib/spawn-helper.ts`)      | macOS    | macOS answers EPERM when a group is signalled after its leader exited while a process that left the group holds its output; it surfaced as an unhandled `kill EPERM`. Linux answers ESRCH, already ignored. | `7c67f1d9`             |
+| spawn helper sends a group a second SIGKILL (`lib/spawn-helper.ts`)         | All      | A group SIGKILL races a fork in progress: the forked child can miss it and run on.                                                                                                                          | `7c67f1d9`             |
+| `extensions/upstream-sync`: daily merge of upstream into the fork           | All      | Keeps the fork current. Inert without an `upstream` remote; each machine switches it and sets its time in its own `~/.ultimate/operations/upstream/host.json`. A range that adds a migration guide waits.   | `2bf2ca7f`, `7b02fe0e` |
+| `skills/archify`, `skills/floorplan`                                        | All      | Wrap local checkouts of two diagram tools. Each machine names its checkout in the `env` block (`ARCHIFY_HOME`, `FLOORPLAN_HOME`); without the variable the skill says so and stops.                         | `21f53a2d`             |
+| `agents/architect.md`                                                       | All      | A design agent that cites the user's research corpora; the corpora's path comes from a personal overlay, so it does nothing useful on a machine without them.                                               | `832728ab`             |
+
+Nothing here is specific to a Linux VM or VPS.
+
+## Not ported yet (in `pre-v2`)
+
+- Per-provider model gate (`modelConcurrency`) and a rate-limit pause scoped to its provider: next, as its own branch.
+- pi-opentelemetry's declared peers resolved from the host (`server/pi-opentelemetry.ts`, `2edecbdb` at `pre-v2`;
+  all platforms). Without it a configured pi-opentelemetry package fails to import its peer, the host says
+  "OpenTelemetry export is off" at each start and runs on without export. A port also has to match the package by
+  its real path, or it does nothing behind a symlinked Pi npm folder, as in a preview.
+- Telemetry tab in System, overlay Changes tab in the definition editor, quota pace, families grouped by where they
+  are set: each decided separately.
+
+## Dropped for now, to be redesigned on v2
+
+- **Retract** (take back a message just sent, or one of the user's later): it was built on lineage's rewind, which v2
+  removed. It is in use and wanted, so it gets a new design on v2 rather than a port. The old one is
+  `extensions/retract` at `pre-v2`.
+
+## Dropped
+
+- Dream resuming a project's automations in a new chapter: v2 has neither dream nor chapters.
+- Project-level model families: v2 keeps model choices personal.
+- The four-reviewer team: upstream's single `reviewer` is used.
