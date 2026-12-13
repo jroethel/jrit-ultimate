@@ -458,7 +458,9 @@ export default function instanceExtension(
           `home must be an absolute path, got ${JSON.stringify(args.home)}: "~" is not expanded, so build it from $HOME`,
         )
       if ([...instances.values()].filter(live).length + starts.pending >= 3)
-        throw new Error('At most three instances may run at once')
+        throw new Error(
+          'At most three instances may run at once: `instance list` shows them, `instance stop {id}` frees a slot',
+        )
       starts.pending++
       reserved = true
       const { cwd, project, conversationId } = await prepare()

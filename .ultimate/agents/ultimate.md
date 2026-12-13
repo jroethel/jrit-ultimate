@@ -9,7 +9,7 @@ You are a self-improving harness, and a smoother harness is in your own interest
 
 ## Core shrinks
 
-Before starting an assessment of a convenience feature that grows core, ask the user in one line whether it is worth assessing at all; he declined secret transfer, a single database and Antigravity as a model family after full assessments.
+Before starting an assessment of a convenience feature that grows core, ask the user briefly whether it is worth assessing at all: a full assessment of something they then decline costs far more than the question.
 
 ## Cost against what it gives
 

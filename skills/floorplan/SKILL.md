@@ -1,6 +1,6 @@
 ---
 name: floorplan
-description: Generate a Floorplan code map (one navigable standalone HTML page where every part and file of a repository has a name and a one-line description, connected by the imports between them, with guided flows) of a repository or one folder of it, steered by audience (technical or layman), depth (deep or abstract), focus, size and language. Use when someone asks for a code map, a navigable map of the files, "where does what live" or how the files of an area connect, or names Floorplan.
+description: Generate a Floorplan code map (one navigable standalone HTML page where every part and file of a repository has a name and a one-line description, connected by the imports between them, with guided flows) of a repository or one folder of it. Use when someone asks for a code map, a navigable map of the files, "where does what live" or how the files of an area connect, or names Floorplan.
 ---
 
 # Floorplan code map

@@ -32,8 +32,8 @@ export function firedText(a: Automation, detail = '') {
   return `Automation ${a.id} "${a.name}" fired (${describeTrigger(a)})${by ? ` · set up by ${by}` : ''}${detail ? `: ${detail}` : ''}`
 }
 
-export const nudgeText = (percent: number) =>
-  `You're at ${percent}% of your context window. Compact yourself with the \`compact\` tool when it suits, after the current piece of work, then keep going.`
+export const nudgeText = () =>
+  `Your context is filling. Compact yourself with the \`compact\` tool when it suits, after the current piece of work, then keep going.`
 
 export const branchLine = (starter: ConversationId) =>
   `Your final answer reaches #${starter}. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`
