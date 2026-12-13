@@ -553,7 +553,7 @@ it('nudges each agent that can compact once per crossing, again after its contex
   for (const percent of [30, 41, 55]) await f.usage(percent)
   await until(async () => (await nudges()).length === 1)
   expect((await nudges())[0].model?.[0]).toMatchObject({
-    content: expect.stringContaining("You're at 41% of your context window"),
+    content: expect.stringContaining('Your context is filling'),
   })
   await f.usage(12)
   await f.usage(45)

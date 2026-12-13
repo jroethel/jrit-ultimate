@@ -120,7 +120,7 @@ export function triggers(
         offers(agent.modelTools, 'compact')
       if (!canCompactItself) return
       nudged.add(id)
-      const text = nudgeText(Math.round(usage.percent))
+      const text = nudgeText()
       await host.need(ConversationsApi).submitAfter(tx, id, {
         type: 'write',
         requestId: `${a.id}:${usage.entry ?? usage.at}`,

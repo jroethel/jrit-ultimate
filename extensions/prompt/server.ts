@@ -399,20 +399,11 @@ export default function prompt(host: ExtensionHost) {
             ') and test new behaviour before relying on it. An "Instructions changed" or "Docs changed" line means those files changed: your system prompt already carries changed instructions; re-read changed docs before relying on them.',
         ].join('\n')
       }),
-      // Pi upstream: @earendil-works/pi-coding-agent@1.10.0 src/core/system-prompt.ts and src/core/tools/*.ts — copied tool guidance adapted from unexported prompt contributions. Drop when Pi exports buildSystemPromptSections and the per-tool system prompt contributions.
-      section('tools', (input) => {
-        const guidance: Record<string, string> = {
-          read: '- read: inspect files, with offset/limit for large files.',
-          bash: '- bash: run commands, tests, builds, git, and searches (rg, find, ls). Each call starts in your work checkout, so commands can use paths relative to it. Long output is truncated; the full output is saved to a file you can read.',
-          edit: '- edit: change existing files with precise replacements. Each edits[].oldText must match the file exactly and be unique; keep it small. Put several changes to one file into one call; edits are matched against the original file, so never overlap them.',
-          write: '- write: create new files or rewrite one completely.',
-        }
-        const names = new Set((input.agent.tools ?? []).map((tool) => tool.name))
-        return [
-          ...[...names].flatMap((name) => (guidance[name] ? [guidance[name]] : [])),
+      section(
+        'tools',
+        () =>
           '- You talk to the person through a web UI that renders Markdown: short paragraphs, lists, fenced code with a language, and file paths in backticks.',
-        ].join('\n')
-      }),
+      ),
       section('project_context', async (input, context) => {
         const files = loadProjectContextFiles({
           cwd: input.env?.cwd ?? input.agent.cwd ?? host.projectRoot,

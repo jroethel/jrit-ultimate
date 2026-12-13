@@ -1,6 +1,6 @@
 ---
 name: archify
-description: Generate an Archify diagram set (explorable standalone HTML, backed by source evidence) that explains a repository or one area of it, steered by audience (technical or layman), depth (deep or abstract), focus, size and language. Use when someone asks for architecture diagrams, a visual tour or an "explain this codebase" page for a repository, or names Archify.
+description: Generate an Archify diagram set (explorable standalone HTML, backed by source evidence) that explains a repository or one area of it. Use when someone asks for architecture diagrams, a visual tour or an "explain this codebase" page for a repository, or names Archify.
 ---
 
 # Archify diagram set

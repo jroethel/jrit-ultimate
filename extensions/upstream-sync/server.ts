@@ -36,8 +36,8 @@ const GUIDANCE: Partial<Record<State | 'pushed', string>> = {
   pending:
     'The Inbox item and the Upstream sync panel carry Merge and Skip, so send no card: write up what the batch brings and why, what it means for the user, a conflict check with `git merge-tree`, and whether a restart follows. When the range adds a migration guide (migrations/*.md), read it with `git show <target>:<path>` and work through its steps before the merge with the user first. When the user answers you instead, call upstream-sync approve or skip.',
   merged:
-    'Tell the user in one or two lines what landed and whether a restart is owed (Restart now on the update item or the Inbox item; with autoRestart on, the host restarts by itself).',
-  pushed: 'Tell the user in one line that the merge reached origin; nothing to click.',
+    'Tell the user briefly what landed and whether a restart is owed (Restart now on the update item or the Inbox item; with autoRestart on, the host restarts by itself).',
+  pushed: 'Tell the user that the merge reached origin; nothing to click.',
   conflict:
     'Start a coordinator branch that resolves the merge inside the named scratch worktree, never in the clone: it resolves what it safely can, asks the user about the rest, commits the merge there and calls upstream-sync approve, which runs the checks and lands it. Skip drops it.',
   failed:

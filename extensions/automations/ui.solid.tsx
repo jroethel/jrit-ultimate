@@ -110,7 +110,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
   const to = () => recipients(props.a, standing())
   const preview = () =>
     everyAgent()
-      ? nudgeText(props.a.condition!.above)
+      ? nudgeText()
       : firedText(props.a, props.a.event ? '<the event and its fields>' : '')
   const by = () => author(props.a)
   return (

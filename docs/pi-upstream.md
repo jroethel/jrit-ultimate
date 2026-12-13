@@ -31,7 +31,6 @@
 - `extensions/models/server.ts` — uses the same hook to switch a conversation whose model lost its login before the run its input starts; the patch also routes a failed run's afterFailedRun "continue" boundary through it.
 - `extensions/goal/server.ts` — uses the patched transactional beforeInput hook to place a conversation's open goal note before its input, so the system prompt stays cached. Drop the coupling when Pi ships input-placement hooks.
 - `extensions/coding-tools/diff.web.ts` — internal untyped details.patch/details.diff formats drive the diff renderer. Drop when Pi exports structured diff rows for rendering.
-- `extensions/prompt/server.ts` — tool guidance adapted from unexported prompt contributions, not Ultimate's personality. Drop when Pi exports buildSystemPromptSections and the per-tool system prompt contributions.
 - `web/src/app/model.ts` — internal trailing <harness> text block duplicates diagnostics and is stripped for display. Drop when Pi exports a diagnostic-free tool-result content accessor.
 - `web/src/sdk/format.ts` — copied formatTokens helper, not exported. Drop when Pi exports formatTokens.
 - `web/src/sdk/events.ts` — adapted Pi event bus using browser-safe sets instead of node:events, with Pi's exported EventBus type and handler-error semantics. Drop when Pi ships a browser-safe bus.
