@@ -53,10 +53,11 @@ export function DoneSurface() {
                 aria-label="Mark all read"
                 class="shrink-0 font-mono text-[0.6875rem] font-normal text-muted-foreground"
                 onClick={() => api.action(ReadAction, { all: true })}
-                size="xs"
+                size={phone() ? 'icon-xs' : 'xs'}
                 variant="ghost"
               >
-                <CheckCheck /> {phone() ? 'All read' : 'Mark all read'}
+                <CheckCheck />
+                {phone() ? '' : 'Mark all read'}
               </Button>
             </Show>
           </Header>
