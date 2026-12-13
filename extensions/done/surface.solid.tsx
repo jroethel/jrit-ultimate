@@ -1,0 +1,95 @@
+import { CheckCheck, CircleCheckBig } from '@lucide/solid'
+import { For, Show, createMemo } from 'solid-js'
+import { Button } from '@/components/ui/button.solid.tsx'
+import { Header, Sidebar, api, useNow, useUiState, useViewport } from '@/sdk/solid'
+import { useGithubRepo } from '../workspaces/ui.solid.tsx'
+import { Badge, Filters, Pick, Zero, useDone } from './chrome.solid.tsx'
+import { FILTER, SELECTED, asFilter, filtered, shown } from './items.web.ts'
+import type { Filter, Selection } from './items.web.ts'
+import { List } from './list.solid.tsx'
+import { Reading } from './reading.solid.tsx'
+import { ReadAction } from './refs.ts'
+
+export function DoneSurface() {
+  const { items, unread } = useDone()
+  const repo = useGithubRepo()
+  const [stored] = useUiState<Filter>(FILTER, 'all')
+  const filter = () => asFilter(stored())
+  const rows = createMemo(() => filtered(items(), filter()))
+  const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
+  const viewport = useViewport()
+  const phone = () => viewport() !== 'desktop'
+  const now = useNow(60_000)
+  const item = createMemo(() => shown(rows(), selected()))
+  const reading = () => !!item() && !!selected()?.open
+  const close = () => setSelected((current) => current && { ...current, open: false })
+  const head = () => (
+    <div class="px-3 pt-3 pb-1">
+      <Filters items={items()} />
+    </div>
+  )
+  const open = createMemo(() => {
+    const row = item()
+    return row ? [row] : []
+  })
+  const pane = () => (
+    <For each={open()} fallback={<Pick unread={unread()} />} keyed={(row) => row.id}>
+      {(row) => <Reading item={row()} now={now()} onBack={close} phone={phone()} repo={repo()} />}
+    </For>
+  )
+  const list = () => <List head={head()} items={rows()} phone={phone()} repo={repo()} />
+  return (
+    <div class="flex min-h-0 flex-1">
+      <Sidebar />
+      <main class="flex min-w-0 flex-1 flex-col">
+        <Show when={!phone() || !reading()}>
+          <Header>
+            <span class="flex shrink-0 items-center gap-2 text-[0.8125rem] font-medium">
+              <CircleCheckBig class="size-4 text-muted-foreground" />
+              Done <Badge count={unread()} />
+            </span>
+            <Show when={unread() > 0}>
+              <Button
+                aria-label="Mark all read"
+                class="shrink-0 font-mono text-[0.6875rem] font-normal text-muted-foreground"
+                onClick={() => api.action(ReadAction, { all: true })}
+                size="xs"
+                variant="ghost"
+              >
+                <CheckCheck /> {phone() ? 'All read' : 'Mark all read'}
+              </Button>
+            </Show>
+          </Header>
+        </Show>
+        <Show
+          when={rows().length > 0}
+          fallback={
+            <div class="flex min-h-0 flex-1 flex-col">
+              <Show when={items().length > 0}>{head()}</Show>
+              <Zero filter={filter()} />
+            </div>
+          }
+        >
+          <Show
+            when={!phone()}
+            fallback={
+              <Show when={reading()} fallback={list()}>
+                {pane()}
+              </Show>
+            }
+          >
+            <div class="flex min-h-0 flex-1">
+              <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">{list()}</div>
+              {pane()}
+            </div>
+          </Show>
+        </Show>
+      </main>
+    </div>
+  )
+}
+
+export function UnreadBadge() {
+  const { unread } = useDone()
+  return <Badge count={unread()} />
+}
