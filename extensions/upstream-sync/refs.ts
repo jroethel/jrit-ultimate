@@ -48,6 +48,8 @@ export type Status = {
   targetDate?: string
   count?: number
   layers?: string[]
+  /** The `migrations/*.md` guides the range adds: such a range merges only on approve and never restarts the host by itself. */
+  migrations?: string[]
   subjects?: string[]
   merge?: string
   conflicts?: string[]

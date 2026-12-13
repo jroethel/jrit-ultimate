@@ -190,6 +190,20 @@ it('auto-merge lands at the daily time once a day and says when the core needs a
   expect(await one(sync.tick())).toBe('')
 })
 
+it('a range that adds a migration guide waits for an approve even with auto-merge on, and names the guide', async () => {
+  const { up, clone, sync, config, status } = await setup({ autoMerge: true })
+  const before = await head(clone)
+  await mkdir(join(up, 'migrations'))
+  await commit(up, 'migrations/2026.12.0-v2.md', 'Before switching: back up')
+  const message = await sync.check(await config(), false)
+  expect(message!.text).toMatch(/^upstream-sync pending: .*migrations\/2026\.12\.0-v2\.md/)
+  expect(await head(clone)).toBe(before)
+  expect(await sync.check(await config(), true)).toMatchObject({
+    text: expect.stringMatching(/^upstream-sync merged:/),
+  })
+  expect((await status()).migrations).toEqual(['migrations/2026.12.0-v2.md'])
+})
+
 it('a failing check lands nothing and reports the tail', async () => {
   const { up, clone, sync, config } = await setup({ autoMerge: true }, [
     { command: 'echo broken; exit 3', timeout: 30, retry: 1 },

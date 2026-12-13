@@ -41,6 +41,10 @@ transport) and only after a successful push fast-forwards the clone. When the pu
 The push sends the merge commit, so a clone ahead of origin is pushed together with the merge, as the lander's own
 push does.
 
+A range that adds a `migrations/*.md` guide (the gate the `update` extension has for its own fast-forward) is
+reported as pending with the guides named, also with `autoMerge` on, and after its merge the host never restarts by
+itself: the guide's steps come before the switch, so @ultimate works through them with the user first.
+
 Nothing lands on a conflict or a failed check. A conflict waits in the scratch worktree to be resolved, committed
 and approved. While a conflicted merge waits there (`conflict`, or `failed` after its checks), the daily check,
 Check now, auto-merge and a refusal leave it in place; only approve or skip moves on, and Merge again runs the
