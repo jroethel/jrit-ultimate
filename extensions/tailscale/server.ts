@@ -335,7 +335,47 @@ export default function tailscale(host: ExtensionHost) {
   }
   host.onOpen(startOrJoinCurrentRepair)
   retries.set(host, startOrJoinCurrentRepair)
-  host.implement(TailscaleApi, { status: () => status })
+  async function publish(publishedKey: string, localPort: number) {
+    if (status.state !== 'ready' || !dnsName)
+      throw new Error(
+        `Tailscale is not ready (${status.state}); ${status.hint ?? "fix what the status line's tailnet indicator shows, then try again"}`,
+      )
+    const dns = dnsName
+    const proxy = `http://127.0.0.1:${localPort}`
+    const httpsPort = await withRegistry(async (registry) => {
+      const serve = JSON.parse((await command(['serve', 'status', '--json'])).stdout) as Serve
+      const others = Object.entries(registry.ports).filter(([name]) => name !== publishedKey)
+      let port = registry.ports[publishedKey]?.port
+      if (port === undefined) {
+        const used = new Set([
+          443,
+          ...others.map(([, entry]) => entry.port),
+          ...Object.keys(serve.TCP ?? {}).map(Number),
+          ...Object.keys(serve.Web ?? {}).map((authority) => Number(authority.split(':').at(-1))),
+        ])
+        port = 4747
+        while (used.has(port)) port++
+      } else if (
+        others.some(([, entry]) => entry.port === port) ||
+        (serve.TCP?.[String(port)] && !target(serve, dns, port))
+      )
+        throw new Error(
+          `HTTPS port ${port} of ${publishedKey} is used by another mapping; remove that mapping or the entry in ${registryPath}.`,
+        )
+      if (target(serve, dns, port) !== proxy)
+        await command(['serve', '--bg', '--yes', `--https=${port}`, proxy])
+      registry.ports[publishedKey] = { port, owner: `${process.pid}:${randomUUID()}` }
+      return port
+    })
+    return {
+      url: `https://${dns}:${httpsPort}`,
+      verify: async ({ headers }: { headers: Record<string, string | string[] | undefined> }) => {
+        const login = headers['tailscale-user-login']
+        return typeof login === 'string' && Boolean((await currentAllow(true))?.includes(login))
+      },
+    }
+  }
+  host.implement(TailscaleApi, { status: () => status, publish })
   host.onClose(async () => {
     closed = true
     await opening
