@@ -143,26 +143,20 @@ locale; the page's own chrome stays English, and the plain-language check only k
    prompts for an agent, editor links, this machine's folder path or git remotes. Add `health` to `--include` only
    when the user asks for the health check, and say then that it lists where secrets sit in the code (never their
    values).
-8. Serve the set folder (below) and look at the page before you report it, with `screenshot` at `width: 1600` and
-   a `path` outside the set folder: the top board at `<name>.html#tour=0` (`tour=0` keeps the first-visit tour
+8. Publish the export (below) and look at the published page before you report it, with `screenshot` of its
+   desktop link at `width: 1600` and a `path` outside the set folder: the top board at `<name>.html#tour=0` (`tour=0` keeps the first-visit tour
    from covering it) and one node from inside at `<name>.html#tour=0&v=n%3A<node id>`. Check that a reader of the
    chosen audience could say from the board what the parts are and how they connect.
 
 ## Hand it over
 
-Produced HTML is shared as a link, not only as a path. Serve the set folder on a free loopback port with `bash`
-`background: true`, and give one Markdown link to the map, one per node worth opening directly
-(`#v=n%3A<node id>`), then the folder's absolute path:
-
-```bash
-python3 -I -m http.server <port> --bind 127.0.0.1 --directory "<set folder>"
-```
-
-The server stops when your conversation concludes or Ultimate restarts; the exported HTML file is standalone and
-stays. Say what to click: double-click a part to go inside it, **Flows** for the walkthroughs, **Start here** for
+Produced HTML is shared as a link, not only as a path. Call `publish` with the exported HTML file (never the set
+folder: its `floorplan/` working files name absolute local paths), a title and a slug: it gets an address that
+outlives your conversation and restarts, and that the user can open on their phone over the tailnet; publishing the
+same slug again replaces it and keeps the address. Give one Markdown link to the map, desktop and tailnet, one per
+node worth opening directly (`#v=n%3A<node id>`), then the set folder's absolute path. Say what to click: double-click a part to go inside it, **Flows** for the walkthroughs, **Start here** for
 the tour, and the filter icon beside it → **Show technical detail** for developer terms and exports on a layman
-map. The `floorplan/` folder beside the export holds the working files, and its `index.html` and scan name
-absolute local paths: only the exported file is for sharing, and it still carries the "Made with Floorplan" badge
+map. Only the exported file is for sharing, and it still carries the "Made with Floorplan" badge
 and every file path and description.
 
 Add one or two sentences with the key takeaway, the steering you used, and anything that changes how the map
