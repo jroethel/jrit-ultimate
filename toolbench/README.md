@@ -16,12 +16,13 @@ gets here. All of it is in files of the fork's own that upstream does not have, 
 | Deploy  | Whatever sets up a machine      | The machine's tool list names the tool; the installer fetches it at its pin.                                                                                        |
 | Core    | A branch in this fork           | The tool is ported into the clone and its `tools.json` entry is deleted.                                                                                            |
 
-## The four kinds
+## The five kinds
 
 | Kind                 | Where it lives                                                 | Its version              | How a machine gets it | Per-machine choice                  |
 | -------------------- | -------------------------------------------------------------- | ------------------------ | --------------------- | ----------------------------------- |
 | Pinned repo, wrapped | Wrapper in `skills/<name>`; checkout in `~/ai/tools/<name>`    | `commit` in `tools.json` | The installer         | The machine's tool list             |
 | Fork of a repo       | The same; `repo` is the owner's fork, `kind` is `fork`         | `commit` in `tools.json` | The installer         | The machine's tool list             |
+| Installed app        | Installed by the vendor's installer; skill in `skills/<name>`  | The vendor's             | The machine's setup   | The machine's tool list             |
 | Port                 | Files in the clone (`skills/`, `agents/`, `extensions/<name>`) | The clone's own commit   | With the clone        | `extensions.disable` for extensions |
 | Core                 | The clone, on by default                                       | The clone's own commit   | With the clone        | None                                |
 
@@ -52,6 +53,23 @@ command and stops. It never clones by itself.
 - `subpath` is the folder inside the checkout the wrapper works from, and `env` the variable that overrides it.
 - `needs` is what must already be on the machine; the installer prints it and installs none of it.
 
+An installed app (kind `app`) is an application or CLI the toolbench never clones or installs:
+
+```json
+{
+  "name": "my-app",
+  "kind": "app",
+  "platforms": ["darwin", "linux"],
+  "detect": "my-app version",
+  "install": { "darwin": "the vendor's app", "linux": "the vendor's install command" }
+}
+```
+
+- `detect` is run (split on spaces, no shell); its first output line is the version, and a missing command means
+  absent.
+- `install` holds one hint per platform. The installer and `--repin` only print it; `--check` shows it when the app
+  is absent.
+
 ## A machine's tool list
 
 Each machine names the tools it wants in `~/.ultimate/operations/toolbench/host.json`, a file outside the
@@ -76,7 +94,8 @@ node scripts/toolbench.ts --check    # print each tool's state; changes nothing
 
 `--check` prints one line per tool in `tools.json`: its state (absent, at the pin, at another commit, has local
 changes, is not a git checkout), the pin, whether this machine lists it, its path and the command that fixes it.
-It exits 1 when a listed tool is not at its pin, and so does an install that had to leave one alone.
+An app's line says present with its version, or absent with its install hint.
+It exits 1 when a listed tool is not at its pin or a listed app is absent, and so does an install that had to leave one alone.
 
 The installer never touches a checkout with local changes, and moves one sitting at another commit only with
 `--repin`. Otherwise it says what it found and the command that would fix it.

@@ -23,6 +23,7 @@ Decide where the tool goes, with the user when the verdict does not say:
 | ---------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | **pinned** | The repository is used as it is. The usual case.                 | Wrapper in `skills/<name>`, an entry in `toolbench/tools.json`                    |
 | **fork**   | It needs changes of the user's own.                              | The same; `repo` is their fork, which they create                                 |
+| **app**    | An installed application or CLI with no repository to pin.       | Skill in `skills/<name>`, an `app` entry in `toolbench/tools.json`                |
 | **port**   | Only a few files are needed, or it must work without a checkout. | Copied into the clone: `skills/<name>`, `agents/<name>.md` or `extensions/<name>` |
 | **core**   | Every machine should have it, on by default.                     | Ported like a port; an earlier `tools.json` entry is deleted                      |
 

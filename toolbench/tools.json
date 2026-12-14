@@ -19,6 +19,16 @@
       "env": "FLOORPLAN_HOME",
       "subpath": "skills/floorplan",
       "needs": ["Node 18 or later", "git"]
+    },
+    {
+      "name": "rex",
+      "kind": "app",
+      "platforms": ["darwin", "linux"],
+      "detect": "rex version",
+      "install": {
+        "darwin": "the Rex app from https://superlogical.com/rex (it brings the rex CLI and updates itself)",
+        "linux": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --user"
+      }
     }
   ]
 }

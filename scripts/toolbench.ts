@@ -4,8 +4,9 @@ import { dirname, join } from 'node:path'
 import { git, slowGitTimeoutMs } from '../lib/git.ts'
 import { ignoring, isMissing } from '../lib/errors.shared.ts'
 import { readJson, writeJson } from '../lib/json-file.ts'
+import { exec } from '../lib/exec.ts'
 
-export type Tool = {
+export type Pinned = {
   name: string
   repo: string
   commit: string
@@ -15,6 +16,16 @@ export type Tool = {
   subpath: string
   needs: string[]
 }
+
+export type App = {
+  name: string
+  kind: 'app'
+  platforms: string[]
+  detect: string
+  install: Record<string, string>
+}
+
+export type Tool = Pinned | App
 
 export type State = 'absent' | 'at-pin' | 'other-commit' | 'dirty' | 'not-a-checkout'
 
@@ -35,7 +46,7 @@ export const checkoutOf = (home: string, name: string) => join(home, 'ai/tools',
 export async function readManifest(path: string): Promise<Tool[]> {
   const { tools } = JSON.parse(await readFile(path, 'utf8')) as { tools: Tool[] }
   for (const tool of tools)
-    if (!/^[0-9a-f]{40}$/.test(tool.commit))
+    if (tool.kind !== 'app' && !/^[0-9a-f]{40}$/.test(tool.commit))
       throw new Error(`${path}: ${tool.name} needs a full 40-character commit sha as its pin`)
   return tools
 }
@@ -63,12 +74,21 @@ export async function stateOf(path: string, pin: string): Promise<{ state: State
   return { state: head === pin ? 'at-pin' : 'other-commit', head }
 }
 
-async function fetchPin(path: string, tool: Tool, ...depth: string[]) {
+export async function detectApp(app: App): Promise<string | undefined> {
+  const [file = '', ...args] = app.detect.split(/\s+/)
+  const result = await exec(file, args, { timeout: 10000 }).catch(ignoring(isMissing))
+  return result && (result.stdout.trim().split('\n')[0] ?? '')
+}
+
+const hintFor = (app: App, platform: string) =>
+  app.install[platform] ?? `no install hint for ${platform} in toolbench/tools.json`
+
+async function fetchPin(path: string, tool: Pinned, ...depth: string[]) {
   await git({ cwd: path, timeout: slowGitTimeoutMs }, 'fetch', ...depth, tool.repo, tool.commit)
   await git(path, 'checkout', '--detach', tool.commit)
 }
 
-async function clone(path: string, tool: Tool) {
+async function clone(path: string, tool: Pinned) {
   const partial = join(dirname(path), `.${tool.name}.partial`)
   await rm(partial, { recursive: true, force: true })
   await mkdir(partial, { recursive: true })
@@ -86,7 +106,7 @@ const wording: Record<State, string> = {
   'not-a-checkout': 'is not a git checkout',
 }
 
-function fixFor(state: State, tool: Tool, path: string, listed: boolean): string | undefined {
+function fixFor(state: State, tool: Pinned, path: string, listed: boolean): string | undefined {
   const run = listed ? command : `${command} ${tool.name}`
   const fixes: Record<State, string | undefined> = {
     'at-pin': undefined,
@@ -103,9 +123,27 @@ export async function check(options: Options): Promise<boolean> {
   const list = await readList(options.home, tools)
   let ok = true
   for (const tool of tools) {
-    const path = checkoutOf(options.home, tool.name)
     const listed = list.includes(tool.name)
     const supported = tool.platforms.includes(options.platform)
+    const listing = supported ? (listed ? 'listed' : 'not listed') : `not for ${options.platform}`
+    if (tool.kind === 'app') {
+      const version = supported ? await detectApp(tool) : undefined
+      if (listed && supported && version === undefined) ok = false
+      options.log(
+        [
+          tool.name,
+          version === undefined ? 'absent' : `present (${version})`,
+          'app',
+          listing,
+          tool.detect,
+          ...(supported && version === undefined
+            ? [`${listed ? 'fix' : 'to install'}: ${hintFor(tool, options.platform)}`]
+            : []),
+        ].join('  '),
+      )
+      continue
+    }
+    const path = checkoutOf(options.home, tool.name)
     const { state, head } = await stateOf(path, tool.commit)
     const wanted = listed && supported
     if (wanted && state !== 'at-pin') ok = false
@@ -115,7 +153,7 @@ export async function check(options: Options): Promise<boolean> {
         tool.name,
         wording[state] + (head && state !== 'at-pin' ? ` (${short(head)})` : ''),
         `pin ${short(tool.commit)}`,
-        supported ? (listed ? 'listed' : 'not listed') : `not for ${options.platform}`,
+        listing,
         path,
         ...(fix ? [`${listed ? 'fix' : 'to install'}: ${fix}`] : []),
       ].join('  '),
@@ -145,11 +183,17 @@ export async function install(
     )
   let ok = true
   for (const tool of tools.filter(({ name }) => list.includes(name))) {
-    const path = checkoutOf(options.home, tool.name)
     if (!tool.platforms.includes(options.platform)) {
       options.log(`${tool.name}: skipped, not for ${options.platform}`)
       continue
     }
+    if (tool.kind === 'app') {
+      options.log(
+        `${tool.name}: an app the toolbench never installs; ${command} --check shows whether it is present. Install: ${hintFor(tool, options.platform)}`,
+      )
+      continue
+    }
+    const path = checkoutOf(options.home, tool.name)
     const { state, head } = await stateOf(path, tool.commit)
     if (state === 'at-pin') {
       options.log(`${tool.name}: at the pin ${short(tool.commit)}`)

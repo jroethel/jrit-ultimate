@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { git } from '../lib/git.ts'
@@ -101,4 +101,44 @@ it('never touches a checkout with local changes, even on repin', async () => {
   expect(await check(options)).toBe(false)
   expect(await readFile(join(path, 'tool.txt'), 'utf8')).toBe('mine')
   expect(await stateOf(path, pin)).toEqual({ state: 'dirty', head: pin })
+})
+
+it('reports an app as present with its version or absent with its hint, and never runs it on install', async () => {
+  const root = await temp()
+  const home = join(root, 'home')
+  const ran = join(root, 'ran')
+  const fake = join(root, 'fake-app')
+  await writeFile(fake, `#!/bin/sh\necho run >> ${ran}\necho "fake 2.0"\necho "commit: abc"\n`, {
+    mode: 0o755,
+  })
+  const app = { kind: 'app', platforms: ['test'], install: { test: 'get it from the vendor' } }
+  const manifest = join(root, 'tools.json')
+  await writeFile(
+    manifest,
+    JSON.stringify({
+      tools: [
+        { ...app, name: 'here', detect: `${fake} version` },
+        { ...app, name: 'gone', detect: join(root, 'missing') },
+      ],
+    }),
+  )
+  const lines: string[] = []
+  const options = { home, manifest, platform: 'test', log: (line: string) => lines.push(line) }
+
+  expect(await check(options)).toBe(true)
+  expect(lines[0]).toMatch(/^here {2}present \(fake 2\.0\) {2}app {2}not listed/)
+  expect(lines[1]).toMatch(/^gone {2}absent .*to install: get it from the vendor$/)
+  await rm(ran)
+
+  expect(await install({ ...options, add: ['here', 'gone'], repin: true })).toBe(true)
+  expect(lines.slice(2)).toEqual([
+    expect.stringMatching(
+      /^here: an app the toolbench never installs; .*Install: get it from the vendor$/,
+    ),
+    expect.stringMatching(/^gone: an app .*Install: get it from the vendor$/),
+  ])
+  await expect(stat(ran)).rejects.toThrow('ENOENT')
+  await expect(stat(checkoutOf(home, 'here'))).rejects.toThrow('ENOENT')
+  expect(await check(options)).toBe(false)
+  expect(lines.at(-1)).toMatch(/^gone {2}absent .* listed .*fix: get it from the vendor$/)
 })
