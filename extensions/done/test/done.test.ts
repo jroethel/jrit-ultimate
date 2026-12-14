@@ -407,3 +407,109 @@ it('stores chains in a real transaction: a landing derives its own, add and upda
     await harness.close(context)
   }
 })
+
+it('records an origin from his own words, refuses anything else, and pre-fills a landing from Origin: lines', async () => {
+  const registry = createRegistry()
+  registry.install(defineExtension({ name: 'done-test', tasks: [anchor] }))
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    { models: createModels(), registry },
+    context,
+  )
+  const root = await harness.root(context)
+  try {
+    const said = 'how about adding:\n- a kanban option with columns for status\n- a lineage rail'
+    const { typed, answer, mine } = await harness.commit(async (tx) => {
+      Object.assign(await tx.doc(Standing, root.id), { ultimate: root.id })
+      const said1 = await tx.appendEntry(root.id, {
+        kind: 'pi.user',
+        input: true,
+        model: [{ role: 'user', content: said, timestamp: 100 }],
+      } as never)
+      const answered = await tx.appendEntry(root.id, {
+        kind: 'board.answered',
+        data: { message: 9, from: 12 },
+        model: [
+          {
+            role: 'user',
+            content: "The user answered #12's questions (message 9):\n1a. Land it?: yes\n\nNote: trace each idea back to its origin",
+            timestamp: 200,
+          },
+        ],
+      })
+      const own = await tx.appendEntry(root.id, {
+        kind: 'pi.assistant',
+        model: [{ role: 'assistant', content: [{ type: 'text', text: 'a kanban option' }] }],
+      } as never)
+      return { typed: said1.id, answer: answered.id, mine: own.id }
+    }, context)
+    const { run } = extension()
+    const add = (origin: object) =>
+      harness.commit(
+        (tx) => run(tx, root.id, { action: 'add', kind: 'decision', title: 'Kanban', origin }),
+        context,
+      )
+    await add({
+      quotes: [
+        { conversation: root.id, entry: typed, excerpt: 'a kanban option with columns' },
+        { conversation: root.id, entry: answer, excerpt: 'trace each idea back to its origin' },
+        { conversation: 44, entry: 145, excerpt: 'from deploy-kit', project: 'deploy-kit' },
+      ],
+      replies: [{ conversation: root.id, entry: answer }],
+    })
+    await expect(
+      add({ quotes: [{ conversation: root.id, entry: typed, excerpt: 'a board with columns' }] }),
+    ).rejects.toThrow('word for word')
+    await expect(
+      add({ quotes: [{ conversation: root.id, entry: mine, excerpt: 'a kanban option' }] }),
+    ).rejects.toThrow("not one of the user's own messages")
+    const chain = [{ role: '@ultimate', conversation: root.id }]
+    await harness.commit((tx) => update(tx, 1, { chain }), context)
+    const updated = await harness.commit(
+      (tx) =>
+        update(tx, 1, {
+          origin: { quotes: [{ conversation: root.id, entry: typed, excerpt: 'a lineage rail' }] },
+        }),
+      context,
+    )
+    expect(updated.chain).toEqual(chain)
+    expect(updated.origin).toEqual({
+      quotes: [{ conversation: root.id, entry: typed, excerpt: 'a lineage rail', at: 100 }],
+    })
+
+    const branch = async (prompt: string) =>
+      harness.commit(async (tx) => {
+        const fork = await tx.forkConversation(root.id, mine, { ownership: { kind: 'ownerless' } })
+        await tx.appendEntry(fork.id, {
+          kind: 'board.message',
+          input: true,
+          model: [{ role: 'user', content: prompt, timestamp: 300 }],
+        } as never)
+        return fork.id
+      }, context)
+    const traced = await branch(`Build it.\n\nOrigin: #${root.id}/${typed}\nOrigin: #${root.id}/${answer}\n`)
+    const untraced = await branch('Build it.')
+    const first = await harness.commit(
+      (tx) => landed(tx, { ...landing, conversationId: traced }, Metadata),
+      context,
+    )
+    expect(first.origin?.quotes).toEqual([
+      { conversation: root.id, entry: typed, excerpt: said, at: 100 },
+      {
+        conversation: root.id,
+        entry: answer,
+        excerpt: '1a. Land it?: yes\n\nNote: trace each idea back to its origin',
+        at: 200,
+      },
+    ])
+    const second = await harness.commit(
+      (tx) => landed(tx, { ...landing, conversationId: untraced }, Metadata),
+      context,
+    )
+    expect(second.origin).toBeUndefined()
+    const done = await harness.snapshot(Done, 1 as ConversationId, context)
+    expect(done?.items[0].origin?.quotes.map((quote) => quote.at)).toEqual([100])
+  } finally {
+    await harness.close(context)
+  }
+})
