@@ -1,4 +1,4 @@
-import { arr, int, obj, opt, str } from '@earendil-works/pi-schema'
+import { arr, bool, int, obj, opt, str } from '@earendil-works/pi-schema'
 import {
   defineDoc,
   defineExtension,
@@ -17,14 +17,17 @@ import { Standing } from '../subagents/api.ts'
 import { SubmissionLanded } from '../workspaces/api.ts'
 import type { LandedData } from '../workspaces/api.ts'
 import { KINDS } from './kinds.shared.ts'
+import { chainFrom } from './chain.shared.ts'
+import type { Known } from './chain.shared.ts'
 import { DoneDoc, ReadAction } from './refs.ts'
-import type { Item, Link, Note } from './refs.ts'
+import type { Item, Link, Note, Step } from './refs.ts'
 
 export const LIMIT = 1000
 const TITLE_CHARS = 200
 const GIST_CHARS = 300
 const TEXT_CHARS = 20_000
 const NOTE_CHARS = 4000
+const STEPS = 40
 
 export const Done = defineDoc<{ next: number; items: Item[] }>({
   kind: DoneDoc.kind,
@@ -57,6 +60,18 @@ function links(value: unknown): Link[] {
       throw new Error('A link needs a url, a conversation or a path')
     return { ...link }
   })
+}
+
+function steps(value: unknown): Step[] {
+  if (!Array.isArray(value)) throw new Error('chain must be a list of steps')
+  if (value.length > STEPS) throw new Error(`chain must have at most ${STEPS} steps`)
+  return value.map((step: Step) => ({
+    ...step,
+    role: line(step.role, 'step role', 60),
+    ...(step.title !== undefined && {
+      title: line(step.title, 'step title', TITLE_CHARS),
+    }),
+  }))
 }
 
 export type Filing = Omit<Item, 'id' | 'at' | 'read' | 'notes' | 'links'> & {
@@ -98,6 +113,7 @@ export type Change = {
   gist?: string
   text?: string
   links?: Link[]
+  chain?: Step[]
   note?: { text: string; conversation?: ConversationId }
 }
 
@@ -107,6 +123,7 @@ export async function update(tx: Tx, id: unknown, change: Change, now = Date.now
   if (change.gist !== undefined) item.gist = line(change.gist, 'gist', GIST_CHARS)
   if (change.text !== undefined) item.text = line(change.text, 'text', TEXT_CHARS)
   if (change.links !== undefined) item.links = links(change.links)
+  if (change.chain !== undefined) item.chain = steps(change.chain)
   if (change.note)
     item.notes.push({
       text: line(change.note.text, 'note', NOTE_CHARS),
@@ -128,8 +145,42 @@ export async function markRead(tx: Tx, args: { id?: unknown; all?: unknown }) {
 
 const firstLine = (text: string | undefined) => text?.trim().split('\n')[0]?.slice(0, GIST_CHARS)
 
-export async function landed(tx: Tx, data: LandedData, now = Date.now()) {
+async function lineageIn(tx: Tx, metadata: ExtensionHost['metadata'], id: ConversationId) {
+  const known: Known[] = []
+  const add = async (conversation: ConversationId, owned: boolean) => {
+    const record = await tx.conversation(conversation)
+    if (!record) return undefined
+    const { title, label } = await tx.doc(metadata, conversation)
+    const up = record.owner?.conversationId ?? record.parent?.conversationId
+    known.push({
+      id: conversation,
+      ...(up !== undefined && { up }),
+      ...(owned && { owned }),
+      ...(title && { title }),
+      ...(label && { label }),
+    })
+    return up
+  }
+  const seen = new Set<ConversationId>()
+  for (
+    let at: ConversationId | undefined = id;
+    at !== undefined && !seen.has(at);
+    at = await add(at, false)
+  )
+    seen.add(at)
+  const helpers = await tx.scanConversations({ ownerConversationId: id }, STEPS)
+  for (const helper of helpers.items) await add(helper.id, true)
+  return chainFrom(id, known)
+}
+
+export async function landed(
+  tx: Tx,
+  data: LandedData,
+  now = Date.now(),
+  metadata?: ExtensionHost['metadata'],
+) {
   const divergence = data.divergence.trim()
+  const chain = metadata ? await lineageIn(tx, metadata, data.conversationId) : []
   return file(
     tx,
     {
@@ -145,6 +196,17 @@ export async function landed(tx: Tx, data: LandedData, now = Date.now()) {
         subjects: data.commits.map((commit) => commit.subject),
         ...(data.pushed && { pushed: data.pushed }),
       },
+      ...(chain.length > 0 && {
+        chain: [
+          ...chain,
+          {
+            conversation: data.lander,
+            role: 'landed',
+            title: `${data.commitCount} commits ${data.sha.slice(0, 7)}`,
+            at: now,
+          },
+        ],
+      }),
       notes:
         divergence && !/^none\.?$/i.test(divergence)
           ? [{ conversation: data.conversationId, text: divergence, at: now }]
@@ -218,10 +280,25 @@ const link = obj({
   path: opt(str()),
 })
 
+const step = obj({
+  project: opt(str({ maxLength: 100 })),
+  machine: opt(str({ maxLength: 100 })),
+  conversation: opt(int({ minimum: 1 })),
+  role: str({ maxLength: 60 }),
+  title: opt(str({ maxLength: TITLE_CHARS })),
+  message: opt(int({ minimum: 1 })),
+  key: opt(str({ maxLength: 100 })),
+  nested: opt(bool()),
+  at: opt(int({ minimum: 0 })),
+})
+
 export default function doneExtension(host: ExtensionHost) {
-  host.react('landed', [SubmissionLanded], async (tx, { data }) => void (await landed(tx, data)), {
-    from: 'now',
-  })
+  host.react(
+    'landed',
+    [SubmissionLanded],
+    async (tx, { data }) => void (await landed(tx, data, Date.now(), host.metadata)),
+    { from: 'now' },
+  )
   host.react('published', [Published], async (tx, { data }) => void (await published(tx, data)), {
     from: 'now',
   })
@@ -231,7 +308,7 @@ export default function doneExtension(host: ExtensionHost) {
       defineTool({
         name: 'done',
         deferred: true,
-        description: `The project's Done tab, the user's record of what got done: add {kind, title, gist, text?, links?, conversation?, feature?}, update {id, title?, gist?, text?, links?, note?}, list. Landings and published pages file themselves; file the rest when you report it (an assessment's verdict, a decision taken, a settings or memory change, work closed without building), and update a landing's gist with what it means for the user. kind is one of ${KINDS.join(', ')}. gist is one line on what it means for the user. A link is {label?, url? (http/https), conversation?, path?}. note {text, conversation?} attaches what a branch added (its report's detail) to the row it belongs to; a branch never gets a row of its own.`,
+        description: `The project's Done tab, the user's record of what got done: add {kind, title, gist, text?, links?, conversation?, feature?, chain?}, update {id, title?, gist?, text?, links?, chain?, note?}, list. Landings and published pages file themselves; file the rest when you report it (an assessment's verdict, a decision taken, a settings or memory change, work closed without building), and update a landing's gist with what it means for the user. kind is one of ${KINDS.join(', ')}. gist is one line on what it means for the user. A link is {label?, url? (http/https), conversation?, path?}. note {text, conversation?} attaches what a branch added (its report's detail) to the row it belongs to; a branch never gets a row of its own. chain is the row's lineage, oldest step first, stored whole and shown beside the row: landings fill theirs; give it for a row whose work crossed into another project, from both sides' records, so it survives the other side going offline or pruning its messages. A step is {role, title?, conversation?, project? and machine? (absent for this project here), message? and key? (a cross-project message's number in that project's log and its shared key), nested? (a helper of the step before), at?}; update's chain replaces the stored one.`,
         parameters: obj({
           action: strEnum(['add', 'update', 'list']),
           id: opt(int({ minimum: 1 })),
@@ -242,6 +319,7 @@ export default function doneExtension(host: ExtensionHost) {
           feature: opt(str({ maxLength: 60 })),
           conversation: opt(int({ minimum: 1 })),
           links: opt(arr(link)),
+          chain: opt(arr(step)),
           note: opt(
             obj({
               text: str({ maxLength: NOTE_CHARS }),
@@ -271,6 +349,7 @@ export default function doneExtension(host: ExtensionHost) {
                   conversation: args.conversation as ConversationId,
                 }),
                 links: links(args.links),
+                ...(args.chain !== undefined && { chain: steps(args.chain) }),
               })
               return `Filed ${item.id} (${item.kind}): ${item.title}`
             }
@@ -280,6 +359,7 @@ export default function doneExtension(host: ExtensionHost) {
                 gist: args.gist,
                 text: args.text,
                 links: args.links as Link[] | undefined,
+                chain: args.chain as Step[] | undefined,
                 note: args.note as Change['note'],
               })
               return `Updated ${item.id}: ${item.title}${args.note ? ` (${item.notes.length} notes)` : ''}`

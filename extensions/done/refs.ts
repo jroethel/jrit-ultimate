@@ -21,6 +21,25 @@ export type Link = {
 export type Note = { conversation?: ConversationId; text: string; at: number }
 
 /**
+ * One step in a row's lineage, oldest first: who asked or did what on the way to the row. `project` and `machine` are
+ * absent for this project on this machine. `role` names the step (`you`, `@ultimate`, `coordinator`, `reviewer`,
+ * `message`, `answer`, `landed`); `message` and `key` identify a cross-project message by its number in that project's
+ * log and the key both sides share; `nested` marks a helper of the step before it (a branch's reviewer); `at` is epoch
+ * ms.
+ */
+export type Step = {
+  project?: string
+  machine?: string
+  conversation?: ConversationId
+  role: string
+  title?: string
+  message?: number
+  key?: string
+  nested?: boolean
+  at?: number
+}
+
+/**
  * One row. `gist` is one line on what it means for the user, `text` the full Markdown. A landing carries its range
  * (`base`, `sha`, `commits` count, the first ten `subjects`); an artefact its `slug`. `at` is epoch ms (a re-published
  * page's latest publish).
@@ -38,6 +57,8 @@ export type Item = {
   at: number
   read: boolean
   slug?: string
+  /** Its stored lineage; absent on rows filed before chains, and where nobody recorded one. */
+  chain?: Step[]
   landing?: {
     base: string
     sha: string
