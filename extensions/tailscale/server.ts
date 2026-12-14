@@ -290,6 +290,7 @@ export default function tailscale(host: ExtensionHost) {
             cli = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
             await access(cli, constants.X_OK)
           } catch {
+            dropKept()
             set({
               state: 'not-installed',
               allow: [],
@@ -351,6 +352,7 @@ export default function tailscale(host: ExtensionHost) {
           const dead = !alive(Number(entry.owner.split(':')[0]))
           if (proxy && dead && !live.has(proxy)) {
             await command(['serve', `--https=${entry.port}`, 'off'])
+            delete entry.verified
             delete serve.Web?.[`${dns}:${entry.port}`]
             delete serve.TCP?.[String(entry.port)]
           }

@@ -716,6 +716,25 @@ it('does not keep a registration whose mapping a clean shutdown removed', async 
   expect(app.access.origins()).toEqual([])
 })
 
+it('does not keep a registration whose mapping another start cleaned up', async () => {
+  const f = await fixture()
+  const before = await f.instance('/project/b', 4800)
+  await refuseCli(f)
+  await before.close()
+  const registry = join(f.home, '.ultimate/tailscale.json')
+  const entries = JSON.parse(await readFile(registry, 'utf8'))
+  entries.ports['/project/b'].owner = '2147483647:dead'
+  await writeFile(registry, JSON.stringify(entries))
+  const config = JSON.parse(await readFile(f.config, 'utf8'))
+  await writeFile(f.config, JSON.stringify({ ...config, refuse: undefined }))
+  await f.instance('/project/a', 4747)
+  expect(await f.invocations()).toContainEqual(['serve', '--https=4800', 'off'])
+  await refuseCli(f)
+  const b = await f.instance('/project/b', 4800)
+  expect((await b.status()).state).toBe('not-operator')
+  expect(b.access.origins()).toEqual([])
+})
+
 it('does not reuse a registration verified for another project or local target', async () => {
   const f = await fixture()
   await lapseAdminAndRestart(f)
