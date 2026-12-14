@@ -38,6 +38,28 @@ when only one platform made it necessary.
 
 Nothing here is specific to a Linux VM or VPS.
 
+## Fork settings
+
+Every setting key this fork adds. Upstream has none of them, so a key missing here is upstream's. A control for one
+in the UI carries the small "jrit" tag (`lib/jrit-tag.solid.tsx`).
+
+| Key                            | Where it is set                                                              | Default                    | Read by                     |
+| ------------------------------ | ---------------------------------------------------------------------------- | -------------------------- | --------------------------- |
+| `env`                          | `~/.ultimate/settings.json`                                                  | none                       | `lib/settings.ts`, at start |
+| `modelConcurrency`             | `~/.ultimate/settings.json`                                                  | no provider capped         | `extensions/model-gate`     |
+| `storageDiet.days`             | `~/.ultimate/settings.json`                                                  | `7`                        | `extensions/storage-diet`   |
+| `artifacts.root`               | `~/.ultimate/settings.json`                                                  | `~/.ultimate/artifacts`    | `extensions/artifacts`      |
+| `upstreamSync.autoMerge`       | `~/.ultimate/settings.json`, or the Upstream sync panel                      | `false`                    | `extensions/upstream-sync`  |
+| `upstreamSync.autoRestart`     | `~/.ultimate/settings.json`, or the panel                                    | `false`                    | `extensions/upstream-sync`  |
+| `upstreamSync.freshness`       | `~/.ultimate/settings.json`, or the panel                                    | `24h`                      | `extensions/upstream-sync`  |
+| `upstreamSync.timeZone`        | `~/.ultimate/settings.json`                                                  | `America/New_York`         | `extensions/upstream-sync`  |
+| `upstreamSync.fetchRetries`    | `~/.ultimate/settings.json`, or the panel                                    | `3`                        | `extensions/upstream-sync`  |
+| `upstreamSync.fetchRetryDelay` | `~/.ultimate/settings.json`, or the panel                                    | `3600` (seconds)           | `extensions/upstream-sync`  |
+| `upstreamSync.branch`          | `~/.ultimate/settings.json`                                                  | `main`                     | `extensions/upstream-sync`  |
+| `upstreamSync.checks`          | `~/.ultimate/settings.json`                                                  | the lander's checks        | `extensions/upstream-sync`  |
+| `enabled`, `at`, `project`     | `~/.ultimate/operations/upstream/host.json` (per machine, not synced)        | `true`, `01:00`, the clone | `extensions/upstream-sync`  |
+| `done.lineage`                 | `~/.ultimate/settings.json`, or the Concise/Verbose control in the Done rail | `concise`                  | `extensions/done`           |
+
 ## Not ported yet (in `pre-v2`)
 
 - pi-opentelemetry's declared peers resolved from the host (`server/pi-opentelemetry.ts`, `2edecbdb` at `pre-v2`;
