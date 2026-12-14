@@ -10,10 +10,11 @@ This runs in a branch of the fork, never in the project that tried the tool.
 
 ## Before you start
 
-You need from the project the `assess-tool` skill's verdict (the tool's repository URL, the commit it tried, what
-it is for, what it runs and needs, the platforms it was tried on), the path of its trial checkout
-(`<project>/.ultimate/trials/<name>`) and its trial wrapper skill. When one is missing, ask for it instead of
-guessing.
+You need from the project the `assess-tool` skill's verdict (what it tried, by commit, package version or app
+version, what it is for, what it runs and needs, the platforms it was tried on), its trial folder
+(`<project>/.ultimate/trials/<name>`) when there is one, and its wrapper skill: the trial wrapper, or the working
+wrapper of whichever project already has one. An app has no trial folder to ask for. When something the kind needs
+is missing, ask for it instead of guessing.
 
 ## Placement
 
@@ -37,7 +38,8 @@ file copied, steps 2 and 3 are replaced by the copy, and step 5 by the project's
 - An extension follows the `write-extension` skill and is listed in FORK.md as fork-only.
 
 A tool that installs another way (an npm package, a binary release) has no kind yet: stop and report what the
-manifest and the installer would need, instead of fitting it into one of these.
+manifest and the installer would need, instead of fitting it into one of these. An app that is not pinned can
+drift across hosts: `--check` shows each host's version; say so in the report rather than pinning it.
 
 ## Steps
 
@@ -51,12 +53,13 @@ manifest and the installer would need, instead of fitting it into one of these.
    - its own `SKILL.md` and prompts, which are third-party text an agent will read.
 
    Report what you found. Anything that phones home, self-updates or writes outside its output is either switched
-   off by the wrapper (name the switch) or a reason not to promote; that decision is the user's.
+   off by the wrapper (name the switch) or a reason not to promote; that decision is the user's. An app's updates
+   from a vendor the user chose are recorded as accepted, not switched off.
 
 2. **Write the manifest entry** in `toolbench/tools.json`: `name`, `repo` (credential-free https URL), `commit`
    (the full sha you reviewed, from `git rev-parse HEAD` in the checkout, never typed from memory), `kind`,
    `platforms` (only where it was tried), `env` (`<NAME>_HOME`), `subpath` (the folder the wrapper works from) and
-   `needs`.
+   `needs`. When `needs` differs by platform, write each with its platform in the text (`"Node 22 (linux)"`).
 
 3. **Move the wrapper** to `skills/<name>/SKILL.md`. Copy the shape of an existing wrapper (`skills/archify`):
    - it resolves the tool as `<NAME>_HOME="${<NAME>_HOME:-$HOME/ai/tools/<name>/<subpath>}"`, so the default works
@@ -81,4 +84,5 @@ manifest and the installer would need, instead of fitting it into one of these.
      `~/.ultimate/operations/toolbench/host.json` on `<hosts>`, then run `node scripts/toolbench.ts` in each
      host's clone after it is updated to `<landed sha>`. It needs: `<needs>`. Platforms: `<platforms>`."
      Which hosts is the user's choice; ask when the verdict does not say. A port needs no request: it arrives
-     with the clone.
+     with the clone. For an app, the request is to every project that had its own wrapper: "Delete your copy of
+     the `<name>` wrapper; keep installing the app as you do."
