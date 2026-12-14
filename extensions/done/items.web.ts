@@ -224,15 +224,6 @@ export function columnsOf(items: readonly Item[], grouping: Grouping): Column[] 
     const said = groupByMessage(items)
     const single = said.filter((group) => group.key && group.items.length === 1)
     return [
-      ...said
-        .filter((group) => !group.key || group.items.length > 1)
-        .map((group) => ({
-          key: `message:${group.key}`,
-          label: group.key ? `You said: ${group.excerpts[0]}` : 'Origin not recorded',
-          said: group,
-          quoted: group.excerpts.length > 1,
-          items: group.items,
-        })),
       ...(single.length
         ? [
             {
@@ -243,7 +234,16 @@ export function columnsOf(items: readonly Item[], grouping: Grouping): Column[] 
             },
           ]
         : []),
-    ].toSorted((a, b) => Number(a.key === 'message:') - Number(b.key === 'message:'))
+      ...said
+        .filter((group) => !group.key || group.items.length > 1)
+        .map((group) => ({
+          key: `message:${group.key}`,
+          label: group.key ? `You said: ${group.excerpts[0]}` : 'Origin not recorded',
+          said: group,
+          quoted: group.excerpts.length > 1,
+          items: group.items,
+        })),
+    ]
   }
   const groups = by((item) => item.feature)
   const none = groups.get('') ?? []

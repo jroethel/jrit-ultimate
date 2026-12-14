@@ -40,6 +40,32 @@ it('groups the board by type, by feature with one-offs and no feature last, or b
   ])
 })
 
+it('puts the one-row-each column first and rows without an origin last on the message board', () => {
+  const said = (id: number, entry: number, at: number): Item => ({
+    ...row(id, 'landed'),
+    origin: {
+      quotes: [{ conversation: 1 as ConversationId, entry, excerpt: `message ${entry}`, at }],
+    },
+  })
+  const items = [
+    said(1, 10, 100),
+    said(2, 20, 200),
+    said(3, 20, 200),
+    row(4, 'landed'),
+    said(5, 30, 300),
+  ]
+  expect(
+    columnsOf(items, 'message').map((column) => [
+      column.label,
+      column.items.map((item) => item.id),
+    ]),
+  ).toEqual([
+    ['One row each', [5, 1]],
+    ['You said: message 20', [2, 3]],
+    ['Origin not recorded', [4]],
+  ])
+})
+
 it('derives a branch chain with its helpers, but lists no helpers under a root', () => {
   const id = (n: number) => n as ConversationId
   const known = [
