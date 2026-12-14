@@ -5,9 +5,10 @@ import {
   defineTool,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, EntryRecord, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
+import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { strEnum } from '../../lib/schema.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -19,8 +20,9 @@ import type { LandedData } from '../workspaces/api.ts'
 import { KINDS } from './kinds.shared.ts'
 import { HELPERS, chainFrom } from './chain.shared.ts'
 import type { Known } from './chain.shared.ts'
-import { DoneDoc, ReadAction } from './refs.ts'
-import type { Item, Link, Note, Step } from './refs.ts'
+import { EXCERPT_CHARS, QUOTES, REPLIES, originLines, quotes as quoting } from './origin.shared.ts'
+import { DoneDoc, MessageAction, ReadAction, SettingsAction } from './refs.ts'
+import type { Item, Link, Note, Origin, Quote, Reply, Step, Verbosity } from './refs.ts'
 
 export const LIMIT = 1000
 const TITLE_CHARS = 200
@@ -78,6 +80,107 @@ function steps(value: unknown): Step[] {
   })
 }
 
+function plainText(entry: EntryRecord | undefined) {
+  const content = entry?.model?.[0]?.role === 'user' ? entry.model[0].content : undefined
+  return typeof content === 'string'
+    ? content
+    : (content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
+}
+
+const ANSWERED = /^The user answered #\d+'s questions \(message \d+\):\n/
+
+function textOf(entry: EntryRecord) {
+  const data = (entry.data ?? {}) as {
+    from?: unknown
+    text?: unknown
+    via?: unknown
+    device?: unknown
+    dismissed?: unknown
+  }
+  if (entry.kind === 'pi.user' && typeof data.device === 'string') return plainText(entry)
+  if (
+    entry.kind === 'board.message' &&
+    data.from === 'user' &&
+    data.via === undefined &&
+    !data.dismissed &&
+    typeof data.text === 'string'
+  )
+    return data.text
+  if (entry.kind === 'board.answered' && data.via === undefined && ANSWERED.test(plainText(entry)))
+    return plainText(entry).replace(ANSWERED, '')
+  return undefined
+}
+
+export async function userMessage(tx: Tx, conversation: unknown, entry: unknown) {
+  const record = await tx.entry(entry as EntryId)
+  const text = record && record.conversationId === conversation ? textOf(record) : undefined
+  if (!record || text === undefined)
+    throw new Error(
+      `Entry ${String(entry)} is not one of the user's own messages in #${String(conversation)} (a message he typed, his message to an agent or his card answer; never a prompt an agent wrote); find his message with ultimate.search() and pass its conversation and entry`,
+    )
+  return { text, at: record.model?.[0]?.timestamp ?? 0 }
+}
+
+async function origin(tx: Tx, value: { quotes?: unknown; replies?: unknown }): Promise<Origin> {
+  const given = value.quotes
+  if (!Array.isArray(given) || !given.length || given.length > QUOTES)
+    throw new Error(`origin.quotes must hold 1 to ${QUOTES} quotes`)
+  const checked: Quote[] = []
+  for (const quote of given as Quote[]) {
+    const excerpt = line(quote.excerpt, 'excerpt', EXCERPT_CHARS)
+    if (quote.project !== undefined) {
+      checked.push({ ...quote, excerpt })
+      continue
+    }
+    const { text, at } = await userMessage(tx, quote.conversation, quote.entry)
+    if (!quoting(text, excerpt))
+      throw new Error(
+        `The excerpt is not in entry ${quote.entry} word for word; quote his exact words from it, at most ${EXCERPT_CHARS} characters, never a summary`,
+      )
+    checked.push({ conversation: quote.conversation, entry: quote.entry, excerpt, at })
+  }
+  const replies = (value.replies ?? []) as Reply[]
+  if (!Array.isArray(replies) || replies.length > REPLIES)
+    throw new Error(`origin.replies must hold at most ${REPLIES} replies`)
+  const kept: Reply[] = []
+  for (const reply of replies) {
+    const { at } = await userMessage(tx, reply.conversation, reply.entry)
+    kept.push({ conversation: reply.conversation, entry: reply.entry, at })
+  }
+  return { quotes: checked, ...(kept.length && { replies: kept }) }
+}
+
+async function prefilled(tx: Tx, branch: ConversationId): Promise<Origin | undefined> {
+  const conversation = await tx.conversation(branch)
+  if (!conversation) return undefined
+  const after = conversation.parent?.at
+  const first = (
+    await tx.scanEntries(
+      {
+        conversationId: branch,
+        order: 'ascending',
+        ...(after !== undefined && { minEntryId: (after + 1) as EntryId }),
+      },
+      10,
+    )
+  ).items.find((entry) => entry.input && entry.conversationId === branch)
+  const lines = originLines(plainText(first))
+  const found: Quote[] = []
+  for (const pointer of lines) {
+    const record = await tx.entry(pointer.entry as EntryId)
+    const text =
+      record && record.conversationId === pointer.conversation ? textOf(record)?.trim() : undefined
+    if (record && text)
+      found.push({
+        conversation: pointer.conversation as ConversationId,
+        entry: pointer.entry,
+        excerpt: text.slice(0, EXCERPT_CHARS).trim(),
+        at: record.model?.[0]?.timestamp ?? 0,
+      })
+  }
+  return found.length ? { quotes: found } : undefined
+}
+
 export type Filing = Omit<Item, 'id' | 'at' | 'read' | 'notes' | 'links'> & {
   links?: Link[]
   notes?: Note[]
@@ -118,6 +221,7 @@ export type Change = {
   text?: string
   links?: Link[]
   chain?: Step[]
+  origin?: { quotes?: unknown; replies?: unknown }
   note?: { text: string; conversation?: ConversationId }
 }
 
@@ -128,6 +232,7 @@ export async function update(tx: Tx, id: unknown, change: Change, now = Date.now
   if (change.text !== undefined) item.text = line(change.text, 'text', TEXT_CHARS)
   if (change.links !== undefined) item.links = links(change.links)
   if (change.chain !== undefined) item.chain = steps(change.chain)
+  if (change.origin !== undefined) item.origin = await origin(tx, change.origin)
   if (change.note)
     item.notes.push({
       text: line(change.note.text, 'note', NOTE_CHARS),
@@ -185,6 +290,7 @@ export async function landed(
 ) {
   const divergence = data.divergence.trim()
   const chain = await lineageIn(tx, metadata, data.conversationId)
+  const from = await prefilled(tx, data.conversationId)
   return file(
     tx,
     {
@@ -193,6 +299,7 @@ export async function landed(
       ...(firstLine(data.summary) && { gist: firstLine(data.summary) }),
       ...(data.feature && { feature: data.feature }),
       conversation: data.conversationId,
+      ...(from && { origin: from }),
       landing: {
         base: data.base,
         sha: data.sha,
@@ -262,6 +369,8 @@ export async function published(
 const listLine = (item: Item) =>
   `- ${item.id} ${item.kind}${item.read ? '' : ' (unread)'}: ${item.title}${item.gist ? ` — ${item.gist}` : ''}`
 
+const verbosity = (value: unknown): Verbosity => (value === 'verbose' ? 'verbose' : 'concise')
+
 export const actions = {
   read: implementAction(ReadAction, (args, { host }) =>
     host
@@ -271,6 +380,26 @@ export const actions = {
         context,
       ),
   ),
+  message: implementAction(MessageAction, (args, { host }) => {
+    const { conversation, entry } = (args ?? {}) as { conversation?: unknown; entry?: unknown }
+    return host.harness().commit((tx) => userMessage(tx, conversation, entry), context)
+  }),
+  settings: implementAction(SettingsAction, async (args, { host }) => {
+    const path = userSettingsPath(host.userHome)
+    const lineage = (args as { lineage?: unknown } | null)?.lineage
+    if (lineage !== undefined && lineage !== 'concise' && lineage !== 'verbose')
+      throw new Error('lineage must be "concise" or "verbose"')
+    if (lineage !== undefined)
+      await updateSettings(path, (settings) => {
+        const done = settings.done
+        settings.done = {
+          ...(done && typeof done === 'object' && !Array.isArray(done) ? done : {}),
+          lineage,
+        }
+      })
+    const done = (await readSettings(path)).done as { lineage?: unknown } | undefined
+    return { lineage: verbosity(done?.lineage) }
+  }),
 }
 
 const callerIsUltimate = async (tx: Tx, id: ConversationId) =>
@@ -282,6 +411,20 @@ const link = obj({
   url: opt(str()),
   conversation: opt(int({ minimum: 1 })),
   path: opt(str()),
+})
+
+const source = obj({
+  quotes: arr(
+    obj({
+      conversation: int({ minimum: 1 }),
+      entry: int({ minimum: 1 }),
+      excerpt: str({ maxLength: EXCERPT_CHARS }),
+      project: opt(str({ maxLength: 100 })),
+      machine: opt(str({ maxLength: 100 })),
+      at: opt(int({ minimum: 0 })),
+    }),
+  ),
+  replies: opt(arr(obj({ conversation: int({ minimum: 1 }), entry: int({ minimum: 1 }) }))),
 })
 
 const step = obj({
@@ -312,7 +455,7 @@ export default function doneExtension(host: ExtensionHost) {
       defineTool({
         name: 'done',
         deferred: true,
-        description: `The project's Done tab, the user's record of what got done: add {kind, title, gist, text?, links?, conversation?, feature?, chain?}, update {id, title?, gist?, text?, links?, chain?, note?}, list. Landings and published pages file themselves; file the rest when you report it (an assessment's verdict, a decision taken, a settings or memory change, work closed without building), and update a landing's gist with what it means for the user. kind is one of ${KINDS.join(', ')}. gist is one line on what it means for the user. A link is {label?, url? (http/https), conversation?, path?}. note {text, conversation?} attaches what a branch added (its report's detail) to the row it belongs to; a branch never gets a row of its own. chain is the row's lineage, oldest step first, stored whole and shown beside the row: landings fill theirs; give it for a row whose work crossed into another project, from both sides' records, so it survives the other side going offline or pruning its messages. A step is {role, title?, conversation?, project? and machine? (absent for this project here), message? and key? (a cross-project message's number in that project's log and its shared key), nested? (a helper of the step before), at?}; update's chain replaces the stored one.`,
+        description: `The project's Done tab, the user's record of what got done: add {kind, title, gist, text?, links?, conversation?, feature?, chain?, origin?}, update {id, title?, gist?, text?, links?, chain?, origin?, note?}, list. Landings and published pages file themselves; file the rest when you report it (an assessment's verdict, a decision taken, a settings or memory change, work closed without building), and update a landing's gist with what it means for the user. kind is one of ${KINDS.join(', ')}. gist is one line on what it means for the user. A link is {label?, url? (http/https), conversation?, path?}. note {text, conversation?} attaches what a branch added (its report's detail) to the row it belongs to; a branch never gets a row of its own. chain is the row's lineage, oldest step first, stored whole and shown beside the row: landings fill theirs; give it for a row whose work crossed into another project, from both sides' records, so it survives the other side going offline or pruning its messages. A step is {role, title?, conversation?, project? and machine? (absent for this project here), message? and key? (a cross-project message's number in that project's log and its shared key), nested? (a helper of the step before), at?}; update's chain replaces the stored one. origin is the user's own message the row came from, the one with the substance, never a later "go" or bare pick (a card answer counts when its note carries the substance): {quotes: [{conversation, entry, excerpt, project?, machine?}] (1 to 4; excerpt his exact words for this row's part, at most 200 characters; a quote from another project gives project and is stored unchecked), replies?: [{conversation, entry}] (his later replies about it, at most 20, shown only in verbose lineage)}; update's origin replaces the stored one and leaves the chain alone. A landing whose branch prompt has \`Origin: #<conversation>/<entry>\` lines gets them as its origin with the message's first 200 characters; narrow the excerpt with update.`,
         parameters: obj({
           action: strEnum(['add', 'update', 'list']),
           id: opt(int({ minimum: 1 })),
@@ -324,6 +467,7 @@ export default function doneExtension(host: ExtensionHost) {
           conversation: opt(int({ minimum: 1 })),
           links: opt(arr(link)),
           chain: opt(arr(step)),
+          origin: opt(source),
           note: opt(
             obj({
               text: str({ maxLength: NOTE_CHARS }),
@@ -354,6 +498,7 @@ export default function doneExtension(host: ExtensionHost) {
                 }),
                 links: links(args.links),
                 ...(args.chain !== undefined && { chain: steps(args.chain) }),
+                ...(args.origin !== undefined && { origin: await origin(tx, args.origin) }),
               })
               return `Filed ${item.id} (${item.kind}): ${item.title}`
             }
@@ -364,6 +509,7 @@ export default function doneExtension(host: ExtensionHost) {
                 text: args.text,
                 links: args.links as Link[] | undefined,
                 chain: args.chain as Step[] | undefined,
+                origin: args.origin,
                 note: args.note as Change['note'],
               })
               return `Updated ${item.id}: ${item.title}${args.note ? ` (${item.notes.length} notes)` : ''}`
