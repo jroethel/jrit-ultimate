@@ -40,6 +40,26 @@ export type Step = {
 }
 
 /**
+ * A span of the user's own message a row came from: `excerpt` is his exact words (at most 200 characters), `at`
+ * the message's time. `project` and `machine` are absent for this project here; a quote from another project is
+ * stored as given, unchecked. Two spans of one message are two quotes with the same `entry`.
+ */
+export type Quote = {
+  conversation: ConversationId
+  entry: number
+  excerpt: string
+  at?: number
+  project?: string
+  machine?: string
+}
+
+/** One of his later replies about the row (a "go", a card answer), in this project. */
+export type Reply = { conversation: ConversationId; entry: number; at: number }
+
+/** Where a row came from: up to 4 `quotes` of his messages, and up to 20 later `replies`. */
+export type Origin = { quotes: Quote[]; replies?: Reply[] }
+
+/**
  * One row. `gist` is one line on what it means for the user, `text` the full Markdown. A landing carries its range
  * (`base`, `sha`, `commits` count, the first ten `subjects`); an artefact its `slug`. `at` is epoch ms (a re-published
  * page's latest publish).
@@ -59,6 +79,8 @@ export type Item = {
   slug?: string
   /** Its stored lineage; absent on rows filed before chains, and where nobody recorded one. */
   chain?: Step[]
+  /** The user's message it came from; absent where nobody recorded one. */
+  origin?: Origin
   landing?: {
     base: string
     sha: string
@@ -76,3 +98,21 @@ export const ReadAction = actionRef<{ id?: number; all?: boolean }, { read: numb
   'done',
   'read',
 )
+
+/** How much of his later talk the lineage rail shows: `concise` hides his replies, `verbose` lists them closed. */
+export type Verbosity = 'concise' | 'verbose'
+
+/**
+ * Done's own settings, `done` in the user settings (`~/.ultimate/settings.json`): `lineage` (default `concise`). `{}`
+ * reads them; a field sets it.
+ */
+export const SettingsAction = actionRef<{ lineage?: Verbosity }, { lineage: Verbosity }>(
+  'done',
+  'settings',
+)
+
+/** `{ conversation, entry }` → the whole text of one of his messages in this project, read live and never stored. */
+export const MessageAction = actionRef<
+  { conversation: number; entry: number },
+  { text: string; at: number }
+>('done', 'message')
