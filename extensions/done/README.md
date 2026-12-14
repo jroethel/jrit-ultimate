@@ -40,6 +40,10 @@ by date, newest first; each row shows the feature tag, title, gist, link chips, 
 pane shows the full text, the links, **Open page** for an artefact (the tailnet link when the page itself is open over
 the tailnet, else the desktop link) and the branch notes, collapsed. Opening a row marks it read. One column on phones.
 
+**Board** (the List/Board toggle in the header) shows the same filtered rows as read-only columns, grouped by type,
+by feature or by read/unread; features with one row share a One-offs column. Opening a card shows the reading pane
+beside the board.
+
 **Lineage** is the chain of who asked whom that led to a row. Beside a wide reading pane it is a rail; in a narrow
 pane and on phones it is a closed line under the gist that opens in place. A stored `chain` is drawn whole, grouped by
 project with a border band where it crosses to another one; a row with only a `conversation` gets the chain derived
