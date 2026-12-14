@@ -2,7 +2,7 @@ import { For, Show, createMemo } from 'solid-js'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import { ROOT, cn, formatAgo, formatDuration, useDocOf, useNow } from '@/sdk/solid'
-import { ClaudeMark, OpenAIMark } from './marks.solid.tsx'
+import { ClaudeMark, OpenAIMark, ZaiMark } from './marks.solid.tsx'
 import { LimitsDoc } from './refs.ts'
 import type { Reading, Window } from './refs.ts'
 
@@ -11,6 +11,7 @@ export const STALE = 6 * 3600_000
 const PROVIDERS = [
   { id: 'claude-code', name: 'Claude Code', Mark: ClaudeMark },
   { id: 'openai-codex', name: 'Codex', Mark: OpenAIMark },
+  { id: 'zai', name: 'GLM Coding Plan', Mark: ZaiMark },
 ]
 
 const LABELS: Record<string, string> = {
