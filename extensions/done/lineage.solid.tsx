@@ -17,15 +17,20 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
 import {
+  ROOT,
   cn,
+  events,
   formatTime,
   plural,
   showSurface,
   switchConversation,
   useConversationsById,
+  useDocOf,
   useSystem,
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
+import { MessagesDoc } from '../messages/refs.ts'
+import type { Message } from '../messages/refs.ts'
 import { chainFrom } from './chain.shared.ts'
 import { Origin, VerbosityControl } from './origin.solid.tsx'
 import { WithProjects, link, meta, placeOf } from './place.solid.tsx'
@@ -81,7 +86,17 @@ function useLineage(item: () => Item) {
   }
 }
 
-function open(id: NonNullable<Step['conversation']>) {
+function targetOf(step: Step, messages: readonly Message[] | undefined) {
+  if (step.entry !== undefined) return { entry: step.entry }
+  const sent = step.message === undefined ? undefined : messages?.find((m) => m.id === step.message)
+  return sent?.entry !== undefined && sent.to === step.conversation
+    ? { entry: sent.entry }
+    : undefined
+}
+
+function open(step: Step, id: NonNullable<Step['conversation']>, messages?: readonly Message[]) {
+  const target = targetOf(step, messages)
+  if (target) events.emit('messages:open', { conversation: id, ...target })
   showSurface('agent')
   switchConversation(id)
 }
@@ -96,6 +111,7 @@ function StepRow(props: {
   item: Item
 }) {
   const gone = () => props.place.state === 'offline'
+  const log = useDocOf(() => ROOT, MessagesDoc)
   const letter = () => props.step.role.replace(/^@/, '').charAt(0).toUpperCase()
   const node = () => (
     <span
@@ -190,7 +206,7 @@ function StepRow(props: {
                 <Button
                   aria-label={`Open conversation #${id()}: ${props.step.role} (lineage of Done #${props.item.id})`}
                   class="h-auto max-w-full min-w-0 rounded-sm font-mono text-[0.6563rem] leading-5 font-normal text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground focus-visible:ring-1 focus-visible:ring-ring"
-                  onClick={() => open(id())}
+                  onClick={() => open(props.step, id(), log()?.messages)}
                   size={null}
                   variant={null}
                 >

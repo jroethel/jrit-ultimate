@@ -2,13 +2,20 @@ import { settle } from '@ui-sdk/core/testing'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
-import { ExtensionName } from '@/sdk/solid'
+import { ExtensionName, ROOT, events } from '@/sdk/solid'
+import { MessagesDoc } from '../../../messages/refs.ts'
 import type { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { LineageRail } from '../../lineage.solid.tsx'
 import type { Item, Step } from '../../refs.ts'
 
-const harness = vi.hoisted(() => ({ sources: [] as FakeSource[], projects: [] as unknown[] }))
+const harness = vi.hoisted(() => ({
+  sources: [] as FakeSource[],
+  projects: [] as unknown[],
+  server: undefined as
+    | ReturnType<typeof import('../../../../test/web/fake-source.ts').fakeSubscriptions>
+    | undefined,
+}))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createApi } = await import('../../../../web/src/sdk/api.ts')
@@ -17,6 +24,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
   const fake = await import('../../../../test/web/fake-source.ts')
   const server = fake.fakeSubscriptions(harness.sources)
+  harness.server = server
   const fetch = fake.answerReadsWith(async (input, init) =>
     input === '/api/extensions/projects/actions/list'
       ? Response.json({ result: harness.projects })
@@ -134,4 +142,54 @@ it('says so when a row has neither a chain nor a conversation', async () => {
   const container = await rail(row())
   expect(container.textContent).toContain('No chain recorded for this row.')
   expect(container.querySelector('[data-lineage-step]')).toBeNull()
+})
+
+it('opens a step at its message when it names one, and a branch step at its conversation', async ({
+  onTestFinished,
+}) => {
+  store.start()
+  onTestFinished(() => store.stop())
+  harness.sources.at(-1)!.open()
+  const container = await rail(
+    row([
+      { role: 'you', conversation: id(62), entry: 29304 },
+      { role: 'message', conversation: id(62), message: 440 },
+      { role: 'branch', conversation: id(29740) },
+    ]),
+  )
+  harness.server!.of(ROOT)!.send('doc', {
+    kind: MessagesDoc.kind,
+    value: {
+      messages: [
+        {
+          id: 440,
+          from: 'remote',
+          to: id(62),
+          text: 'Verdict',
+          at: 1,
+          reply: false,
+          state: 'delivered',
+          entry: 31011,
+        },
+      ],
+      next: 441,
+    },
+  })
+  flush()
+  await settle()
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  onTestFinished(() => void vi.unstubAllGlobals())
+  const opened: unknown[] = []
+  onTestFinished(events.on('messages:open', (target) => void opened.push(target)))
+  const click = (role: string) =>
+    container
+      .querySelector<HTMLElement>(`[data-lineage-step="${role}"] button[aria-label^="Open"]`)!
+      .click()
+  click('you')
+  click('message')
+  click('branch')
+  expect(opened).toEqual([
+    { conversation: 62, entry: 29304 },
+    { conversation: 62, entry: 31011 },
+  ])
 })
