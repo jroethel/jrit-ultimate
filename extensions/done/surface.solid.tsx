@@ -12,7 +12,8 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { useGithubRepo } from '../workspaces/ui.solid.tsx'
-import { Badge, Filters, Pick, Zero, useDone } from './chrome.solid.tsx'
+import { Board } from './board.solid.tsx'
+import { Badge, Filters, Pick, ViewToggle, Zero, useDone, useView } from './chrome.solid.tsx'
 import { FILTER, SELECTED, asFilter, filtered, shown } from './items.web.ts'
 import type { Filter, Selection } from './items.web.ts'
 import { List } from './list.solid.tsx'
@@ -31,6 +32,8 @@ export function DoneSurface() {
   const now = useNow(60_000)
   const item = createMemo(() => shown(rows(), selected()))
   const reading = () => !!item() && !!selected()?.open
+  const { view, grouping } = useView()
+  const board = () => view() === 'board'
   const visible = usePageVisible()
   createEffect(
     () => {
@@ -57,6 +60,12 @@ export function DoneSurface() {
     </For>
   )
   const list = () => <List head={head()} items={rows()} phone={phone()} repo={repo()} />
+  const boardView = () => (
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      {head()}
+      <Board grouping={grouping()} items={rows()} phone={phone()} repo={repo()} />
+    </div>
+  )
   return (
     <div class="flex min-h-0 flex-1">
       <Sidebar />
@@ -67,6 +76,7 @@ export function DoneSurface() {
               <CircleCheckBig class="size-4 text-muted-foreground" />
               Done <Badge count={unread()} />
             </span>
+            <ViewToggle phone={phone()} />
             <Show when={unread() > 0}>
               <Button
                 aria-label="Mark all read"
@@ -93,15 +103,29 @@ export function DoneSurface() {
           <Show
             when={!phone()}
             fallback={
-              <Show when={reading()} fallback={list()}>
+              <Show when={reading()} fallback={board() ? boardView() : list()}>
                 {pane()}
               </Show>
             }
           >
-            <div class="flex min-h-0 flex-1">
-              <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">{list()}</div>
-              {pane()}
-            </div>
+            <Show
+              when={!board()}
+              fallback={
+                <div class="flex min-h-0 flex-1">
+                  {boardView()}
+                  <Show when={reading()}>
+                    <div class="flex w-[36rem] shrink-0 border-l border-border/70">{pane()}</div>
+                  </Show>
+                </div>
+              }
+            >
+              <div class="flex min-h-0 flex-1">
+                <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">
+                  {list()}
+                </div>
+                {pane()}
+              </div>
+            </Show>
           </Show>
         </Show>
       </main>

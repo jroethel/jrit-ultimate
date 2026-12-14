@@ -1,6 +1,8 @@
 import {
   Check,
   CircleSlash,
+  Columns3,
+  List as ListIcon,
   ClipboardCheck,
   FileText,
   GitMerge,
@@ -14,7 +16,13 @@ import { cn, ROOT, useDocOf, useUiState } from '@/sdk/solid'
 import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
 import {
   FILTER,
+  GROUP,
+  VIEW,
   asFilter,
+  asGrouping,
+  asView,
+  groupingWord,
+  groupings,
   emptyWord,
   filterWord,
   filtered,
@@ -22,7 +30,7 @@ import {
   newestFirst,
   unreadOf,
 } from './items.web.ts'
-import type { Filter } from './items.web.ts'
+import type { Filter, Grouping, View } from './items.web.ts'
 import { DoneDoc } from './refs.ts'
 import type { Item, Kind } from './refs.ts'
 
@@ -139,6 +147,48 @@ export function Pick(props: { unread: number }) {
       <p class="m-auto px-6 text-center font-mono text-[0.75rem] text-muted-foreground">
         {props.unread > 0 ? `${props.unread} unread. ` : 'All read. '}Pick a row to read it.
       </p>
+    </div>
+  )
+}
+
+export function useView() {
+  const [view, setView] = useUiState<View>(VIEW, 'list')
+  const [grouping, setGrouping] = useUiState<Grouping>(GROUP, 'kind')
+  return {
+    view: () => asView(view()),
+    setView,
+    grouping: () => asGrouping(grouping()),
+    setGrouping,
+  }
+}
+
+const segment = 'gap-1 rounded-[5px] px-2 font-mono text-[0.6875rem] whitespace-nowrap'
+
+export function ViewToggle(props: { phone: boolean }) {
+  const { view, setView, grouping, setGrouping } = useView()
+  return (
+    <div class="flex min-w-0 items-center gap-2">
+      <SegmentedControl aria-label="Done view" bind={[view, setView]}>
+        <SegmentedControlItem aria-label="List" class={segment} value="list">
+          <ListIcon class="size-3" />
+          {props.phone ? '' : 'List'}
+        </SegmentedControlItem>
+        <SegmentedControlItem aria-label="Board" class={segment} value="board">
+          <Columns3 class="size-3" />
+          {props.phone ? '' : 'Board'}
+        </SegmentedControlItem>
+      </SegmentedControl>
+      <Show when={view() === 'board'}>
+        <SegmentedControl aria-label="Group board by" bind={[grouping, setGrouping]}>
+          <For each={groupings}>
+            {(value) => (
+              <SegmentedControlItem class={segment} value={value}>
+                {groupingWord[value]}
+              </SegmentedControlItem>
+            )}
+          </For>
+        </SegmentedControl>
+      </Show>
     </div>
   )
 }
