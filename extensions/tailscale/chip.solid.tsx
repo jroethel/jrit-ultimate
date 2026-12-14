@@ -80,7 +80,7 @@ function split(hint: string) {
 const dot = (tone: string) => <span class={cn('size-1.5 rounded-full', tone)} />
 const actionClass = 'h-7 gap-1.5 px-2 font-mono text-[0.7188rem]'
 
-function Ready(props: { url: string; allow: string[]; hint?: string }) {
+function Ready(props: { url: string; allow: string[]; hint?: string; kept?: boolean }) {
   const { copied, copy } = useCopy()
   return (
     <>
@@ -118,6 +118,22 @@ function Ready(props: { url: string; allow: string[]; hint?: string }) {
       <p class="mt-1 pl-5 text-[0.75rem] leading-snug text-muted-foreground/80">
         Tailnet only, never on the public internet.
       </p>
+      <Show when={props.kept && props.hint}>
+        {(hint) => (
+          <>
+            <p class="mt-3 flex items-center gap-1.5 text-[0.8125rem] text-foreground">
+              <TriangleAlert class="size-3.5 shrink-0 text-warning" />
+              Kept from the last check
+            </p>
+            <p class="mt-1 text-[0.75rem] leading-snug break-words text-muted-foreground">
+              {split(hint()).text}
+            </p>
+            <Show when={split(hint()).command}>
+              {(command) => <CopyCommand value={command()} />}
+            </Show>
+          </>
+        )}
+      </Show>
     </>
   )
 }
@@ -209,6 +225,11 @@ function Details(props: { status: ReturnType<typeof useStatus>; problem?: Proble
       <div class="flex items-center justify-between gap-2 section-label">
         Tailnet
         <Switch>
+          <Match when={state() === 'ready' && data()?.verifiedAt}>
+            <span class="flex items-center gap-1.5 text-warning">
+              {dot('bg-warning')} reachable, CLI refused
+            </span>
+          </Match>
           <Match when={state() === 'ready'}>
             <span class="flex items-center gap-1.5 text-success">
               {dot('bg-success')} reachable
@@ -238,7 +259,14 @@ function Details(props: { status: ReturnType<typeof useStatus>; problem?: Proble
         )}
       </Show>
       <Show when={state() === 'ready' && data()?.url}>
-        {(url) => <Ready allow={data()!.allow} hint={data()?.hint} url={url()} />}
+        {(url) => (
+          <Ready
+            allow={data()!.allow}
+            hint={data()?.hint}
+            kept={!!data()?.verifiedAt}
+            url={url()}
+          />
+        )}
       </Show>
       <Show when={props.problem}>
         {(problem) => <Trouble hint={data()?.hint} state={problem()} />}
@@ -290,8 +318,10 @@ export function TailnetSummary() {
   return (
     <Show when={status.data()}>
       {(data) => (
-        <Show when={problem()} fallback={<>tailnet {data().state}</>}>
-          <span class="text-warning">tailnet needs a fix</span>
+        <Show when={problem() || data().verifiedAt} fallback={<>tailnet {data().state}</>}>
+          <span class="text-warning">
+            {problem() ? 'tailnet needs a fix' : 'tailnet ready, CLI refused'}
+          </span>
         </Show>
       )}
     </Show>
@@ -313,15 +343,22 @@ export function Chip() {
   const problem = problemOf(status)
   const state = () => status.data()?.state
   const shown = () => (state() === 'ready' && !!status.data()?.url) || !!problem()
+  const warn = () => !!problem() || !!status.data()?.verifiedAt
   return (
     <Show when={shown()}>
       <Popover>
         <StatusPopoverTrigger
-          class={cn(problem() && 'text-warning')}
+          class={cn(warn() && 'text-warning')}
           data-tailnet={state()}
-          title={problem() ? 'Tailnet needs a fix' : 'Reachable on your tailnet'}
+          title={
+            problem()
+              ? 'Tailnet needs a fix'
+              : warn()
+                ? 'Reachable from the last verified check; the Tailscale CLI is refused'
+                : 'Reachable on your tailnet'
+          }
         >
-          {problem() ? dot('bg-warning') : dot('bg-success')}
+          {warn() ? dot('bg-warning') : dot('bg-success')}
           tailnet
         </StatusPopoverTrigger>
         <PopoverContent

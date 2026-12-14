@@ -22,6 +22,8 @@ export type Status = {
   /** The login of the machine's owner (`Self.UserID` in `tailscale status --json`), once status lists it. */
   owner?: string
   hint?: string
+  /** Set while the CLI fails and it keeps serving the registration a status read verified at this time (ISO). */
+  verifiedAt?: string
 }
 
 /** No arguments → this server's publication status. */
