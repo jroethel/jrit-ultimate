@@ -218,6 +218,33 @@ it('lets only @ultimate use the tool', async () => {
   await expect(run(tx, ULTIMATE, { action: 'add', title: 'x' })).rejects.toThrow('needs a kind')
 })
 
+it('updates a filed row and republishes a page in a real transaction', async () => {
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    { models: createModels(), registry: createRegistry() },
+    context,
+  )
+  await harness.root(context)
+  try {
+    const page = {
+      slug: 'packs',
+      title: 'Knowledge packs',
+      desktop: 'http://127.0.0.1:4790/packs/',
+      conversation: 7 as ConversationId,
+    }
+    const { id } = await harness.commit((tx) => landed(tx, landing), context)
+    await harness.commit((tx) => published(tx, page), context)
+    const updated = await harness.commit(
+      (tx) => update(tx, id, { gist: 'Recipes are live', note: { text: 'From #30' } }),
+      context,
+    )
+    expect(updated).toMatchObject({ gist: 'Recipes are live', notes: [{}, { text: 'From #30' }] })
+    expect(await harness.commit((tx) => published(tx, page), context)).toMatchObject({ id: 2 })
+  } finally {
+    await harness.close(context)
+  }
+})
+
 it('files rows from real landed and published events, through the event log', async () => {
   const harness = await Harness.open(
     new MemoryStorage(),
