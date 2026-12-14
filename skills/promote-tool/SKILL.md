@@ -1,6 +1,6 @@
 ---
 name: promote-tool
-description: Promote an outside tool that a project tried and assessed (the assess-tool skill's verdict) into this fork: decide where it goes (a pinned repository with a wrapper skill, or a skill, agent definition or extension copied into the clone), land it with its FORK.md row, and hand deployment on. Use when a project's assessment says to promote a tool, or someone asks to add a tool, skill wrapper, agent, extension or pinned repository to the fork.
+description: Promote an outside tool that a project tried and assessed (the assess-tool skill's verdict) into this fork. It decides where the tool goes (a pinned repository with a wrapper skill, or a skill, agent definition or extension copied into the clone), lands it with its FORK.md row and hands deployment on. Use when a project's assessment says to promote a tool, or someone asks to add a tool, skill wrapper, agent, extension or pinned repository to the fork.
 ---
 
 # Promote a tool into the toolbench
