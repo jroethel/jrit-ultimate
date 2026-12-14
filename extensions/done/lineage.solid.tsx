@@ -5,6 +5,8 @@ import {
   GitBranch,
   GitMerge,
   MessageSquare,
+  PanelLeft,
+  PanelRight,
   User,
   WifiOff,
 } from '@lucide/solid'
@@ -34,6 +36,7 @@ import type { Message } from '../messages/refs.ts'
 import { chainFrom } from './chain.shared.ts'
 import { Origin, VerbosityControl } from './origin.solid.tsx'
 import { WithProjects, link, meta, placeOf } from './place.solid.tsx'
+import { RAIL, ResizeHandle, createWidth, useRailSide } from './resize.solid.tsx'
 import type { Place, Projects } from './place.solid.tsx'
 import type { Item, Step } from './refs.ts'
 
@@ -55,7 +58,12 @@ function groupsOf(steps: readonly Step[]): Group[] {
     const last = groups.at(-1)
     if (last && last.project === step.project && last.machine === step.machine)
       last.steps.push(step)
-    else groups.push({ project: step.project, machine: step.machine, steps: [step] })
+    else
+      groups.push({
+        project: step.project,
+        machine: step.machine,
+        steps: [step],
+      })
   }
   return groups
 }
@@ -393,41 +401,63 @@ function Size(props: { count: number; groups: Group[]; derived: boolean }) {
   )
 }
 
-export function LineageRail(props: { item: Item; class?: string }) {
+export function LineageRail(props: { item: Item }) {
   const lineage = useLineage(() => props.item)
+  const [side, setSide] = useRailSide()
+  const width = createWidth(RAIL, () => (side() === 'right' ? 'left' : 'right'))
+  const other = () => (side() === 'left' ? 'right' : 'left')
   return (
-    <aside
-      aria-label={`Lineage of ${props.item.title}`}
+    <div
       class={cn(
-        'w-64 shrink-0 flex-col overflow-y-auto border-l border-border/70 pb-4',
-        props.class,
+        'relative hidden shrink-0 border-border/70 @[38rem]:flex',
+        side() === 'left' ? 'order-first border-r' : 'border-l',
       )}
-      data-lineage-rail={props.item.id}
+      data-rail-side={side()}
+      style={width.style()}
     >
-      <header class="shrink-0 px-4 pt-3.5 pb-2">
-        <div class="flex items-center gap-2">
-          <h3 class="section-label">Lineage</h3>
-          <VerbosityControl class="ml-auto" />
-        </div>
-        <Show when={lineage.count() > 0}>
-          <p class={cn(meta, 'mt-0.5 text-muted-foreground/70')}>
-            {plural(lineage.count(), 'step')}
-            <Show when={lineage.derived()}> · from this project's records</Show>
-          </p>
-        </Show>
-      </header>
-      <Origin class="px-4" item={props.item} tail={lineage.count() > 0} />
-      <Show
-        when={lineage.count() > 0}
-        fallback={
-          <p class="px-4 pt-3 text-[0.8125rem] leading-5 text-muted-foreground">
-            No chain recorded for this row.
-          </p>
-        }
+      <ResizeHandle label="Resize the lineage" width={width} />
+      <aside
+        aria-label={`Lineage of ${props.item.title}`}
+        class="flex min-w-0 flex-1 flex-col overflow-y-auto pb-4"
+        data-lineage-rail={props.item.id}
       >
-        <Steps groups={lineage.groups()} item={props.item} pad="px-4" remote={lineage.remote()} />
-      </Show>
-    </aside>
+        <header class="shrink-0 px-4 pt-3.5 pb-2">
+          <div class="flex items-center gap-2">
+            <h3 class="section-label">Lineage</h3>
+            <VerbosityControl class="ml-auto" />
+            <Button
+              aria-label={`Move lineage to the ${other()}`}
+              class="-mr-1 text-muted-foreground"
+              onClick={() => setSide(other())}
+              size="icon-xs"
+              title={`Move lineage to the ${other()}`}
+              variant="ghost"
+            >
+              <Show when={side() === 'left'} fallback={<PanelLeft />}>
+                <PanelRight />
+              </Show>
+            </Button>
+          </div>
+          <Show when={lineage.count() > 0}>
+            <p class={cn(meta, 'mt-0.5 text-muted-foreground/70')}>
+              {plural(lineage.count(), 'step')}
+              <Show when={lineage.derived()}> · from this project's records</Show>
+            </p>
+          </Show>
+        </header>
+        <Origin class="px-4" item={props.item} tail={lineage.count() > 0} />
+        <Show
+          when={lineage.count() > 0}
+          fallback={
+            <p class="px-4 pt-3 text-[0.8125rem] leading-5 text-muted-foreground">
+              No chain recorded for this row.
+            </p>
+          }
+        >
+          <Steps groups={lineage.groups()} item={props.item} pad="px-4" remote={lineage.remote()} />
+        </Show>
+      </aside>
+    </div>
   )
 }
 

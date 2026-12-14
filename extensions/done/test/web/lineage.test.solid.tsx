@@ -6,7 +6,8 @@ import { ExtensionName, ROOT, events } from '@/sdk/solid'
 import { MessagesDoc } from '../../../messages/refs.ts'
 import type { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import { LineageRail } from '../../lineage.solid.tsx'
+import { LineageFold, LineageRail } from '../../lineage.solid.tsx'
+import { RAIL, RAIL_SIDE } from '../../resize.solid.tsx'
 import type { Item, Step } from '../../refs.ts'
 
 const harness = vi.hoisted(() => ({
@@ -48,7 +49,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   }
 })
 
-import { registry, store } from '../../../../web/src/sdk/client.ts'
+import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 
 const id = (value: number) => parseConversationId(value)
 
@@ -192,4 +193,57 @@ it('opens a step at its message when it names one, and a branch step at its conv
     { conversation: 62, entry: 29304 },
     { conversation: 62, entry: 31011 },
   ])
+})
+
+const drag = (handle: HTMLElement, from: number, to: number) => {
+  handle.setPointerCapture = () => {}
+  handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: from }))
+  handle.dispatchEvent(new PointerEvent('pointermove', { clientX: to }))
+  handle.dispatchEvent(new PointerEvent('pointerup', { clientX: to }))
+  flush()
+}
+
+it('resizes the rail by its handle within the room the reading pane leaves, and resets on double-click', async () => {
+  const container = await rail(row())
+  const handle = container.querySelector<HTMLElement>('[data-resize]')!
+  const wrapper = container.querySelector<HTMLElement>('[data-rail-side]')!
+  Object.defineProperty(wrapper.parentElement!, 'clientWidth', { value: 900 })
+  drag(handle, 500, 400)
+  expect(uiState.get(RAIL.key)).toBe(356)
+  expect(wrapper.style.width).toBe('356px')
+  drag(handle, 400, -400)
+  expect(uiState.get(RAIL.key)).toBe(900 - RAIL.room)
+  drag(handle, 0, 600)
+  expect(uiState.get(RAIL.key)).toBe(RAIL.min)
+  handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  flush()
+  expect(uiState.get(RAIL.key)).toBe(RAIL.initial)
+})
+
+it('moves the rail to the left and back, keeping the side, and the handle follows it', async () => {
+  const container = await rail(row())
+  const wrapper = container.querySelector<HTMLElement>('[data-rail-side]')!
+  expect(wrapper.dataset.railSide).toBe('right')
+  container.querySelector<HTMLElement>('[aria-label="Move lineage to the left"]')!.click()
+  flush()
+  expect(uiState.get(RAIL_SIDE)).toBe('left')
+  expect(wrapper.dataset.railSide).toBe('left')
+  expect(wrapper.className).toContain('order-first')
+  Object.defineProperty(wrapper.parentElement!, 'clientWidth', { value: 900 })
+  drag(container.querySelector<HTMLElement>('[data-resize]')!, 300, 350)
+  expect(uiState.get(RAIL.key)).toBe(RAIL.initial + 50)
+  container.querySelector<HTMLElement>('[aria-label="Move lineage to the right"]')!.click()
+  flush()
+  expect(uiState.get(RAIL_SIDE)).toBe('right')
+})
+
+it('draws no resize handle in the folded lineage', async () => {
+  const container = renderSolid(() => (
+    <ExtensionName value="done">
+      <LineageFold item={row([{ role: 'you', title: 'Asked' }])} />
+    </ExtensionName>
+  ))
+  await settle()
+  expect(container.querySelector('[data-lineage-fold]')).not.toBeNull()
+  expect(container.querySelector('[data-resize]')).toBeNull()
 })
