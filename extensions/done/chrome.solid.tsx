@@ -17,9 +17,11 @@ import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
 import {
   FILTER,
   GROUP,
+  LIST_GROUP,
   VIEW,
   asFilter,
   asGrouping,
+  asListGrouping,
   asView,
   groupingWord,
   groupings,
@@ -30,7 +32,7 @@ import {
   newestFirst,
   unreadOf,
 } from './items.web.ts'
-import type { Filter, Grouping, View } from './items.web.ts'
+import type { Filter, Grouping, ListGrouping, View } from './items.web.ts'
 import { DoneDoc } from './refs.ts'
 import type { Item, Kind } from './refs.ts'
 
@@ -154,7 +156,10 @@ export function Pick(props: { unread: number }) {
 export function useView() {
   const [view, setView] = useUiState<View>(VIEW, 'list')
   const [grouping, setGrouping] = useUiState<Grouping>(GROUP, 'kind')
+  const [listGrouping, setListGrouping] = useUiState<ListGrouping>(LIST_GROUP, 'date')
   return {
+    listGrouping: () => asListGrouping(listGrouping()),
+    setListGrouping,
     view: () => asView(view()),
     setView,
     grouping: () => asGrouping(grouping()),
@@ -165,7 +170,7 @@ export function useView() {
 const segment = 'gap-1 rounded-[5px] px-2 font-mono text-[0.6875rem] whitespace-nowrap'
 
 export function ViewToggle(props: { phone: boolean }) {
-  const { view, setView, grouping, setGrouping } = useView()
+  const { view, setView, grouping, setGrouping, listGrouping, setListGrouping } = useView()
   return (
     <div class="flex min-w-0 items-center gap-2">
       <SegmentedControl aria-label="Done view" bind={[view, setView]}>
@@ -178,7 +183,19 @@ export function ViewToggle(props: { phone: boolean }) {
           {props.phone ? '' : 'Board'}
         </SegmentedControlItem>
       </SegmentedControl>
-      <Show when={view() === 'board'}>
+      <Show
+        when={view() === 'board'}
+        fallback={
+          <SegmentedControl aria-label="Group list by" bind={[listGrouping, setListGrouping]}>
+            <SegmentedControlItem class={segment} value="date">
+              Date
+            </SegmentedControlItem>
+            <SegmentedControlItem class={segment} value="message">
+              Message
+            </SegmentedControlItem>
+          </SegmentedControl>
+        }
+      >
         <SegmentedControl aria-label="Group board by" bind={[grouping, setGrouping]}>
           <For each={groupings}>
             {(value) => (
