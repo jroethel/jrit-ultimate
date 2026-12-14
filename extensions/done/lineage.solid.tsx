@@ -17,33 +17,22 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
 import {
-  ROOT,
   cn,
   formatTime,
-  keepLast,
   plural,
   showSurface,
   switchConversation,
-  useAction,
   useConversationsById,
-  useEnabled,
   useSystem,
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { ListAction } from '../projects/refs.ts'
-import type { RunningProject } from '../projects/refs.ts'
-import { projectHref } from '../projects/ui.solid.tsx'
 import { chainFrom } from './chain.shared.ts'
+import { Origin, VerbosityControl } from './origin.solid.tsx'
+import { WithProjects, link, meta, placeOf } from './place.solid.tsx'
+import type { Place, Projects } from './place.solid.tsx'
 import type { Item, Step } from './refs.ts'
 
 type Group = { project?: string; machine?: string; steps: Step[] }
-type Place = {
-  state: 'here' | 'online' | 'offline' | 'loading'
-  href?: string
-  down: string
-  name?: string
-}
-type Projects = readonly RunningProject[] | 'loading' | 'off'
 
 const icons: Record<string, typeof User> = {
   you: User,
@@ -54,7 +43,6 @@ const icons: Record<string, typeof User> = {
   coordinator: GitBranch,
 }
 const finished = (role: string) => role === 'landed' || role === 'answer'
-const host = (name: string | undefined) => name?.toLowerCase().split('.')[0]
 
 function groupsOf(steps: readonly Step[]): Group[] {
   const groups: Group[] = []
@@ -65,32 +53,6 @@ function groupsOf(steps: readonly Step[]): Group[] {
     else groups.push({ project: step.project, machine: step.machine, steps: [step] })
   }
   return groups
-}
-
-function placeOf(group: Group, projects: Projects, hostname: string | undefined): Place {
-  const down = group.machine ?? group.project ?? ''
-  if (!group.project)
-    return {
-      state: 'here',
-      down,
-      name:
-        typeof projects === 'string'
-          ? undefined
-          : projects.find((project) => project.current)?.name,
-    }
-  if (projects === 'loading') return { state: 'loading', down }
-  if (projects === 'off') return { state: 'offline', down }
-  const local = !group.machine || host(group.machine) === host(hostname)
-  const there = projects.filter((project) =>
-    local ? !project.machine : host(project.machine) === host(group.machine),
-  )
-  const found = there.find((project) => project.name === group.project)
-  if (!found || found.offline)
-    return {
-      state: 'offline',
-      down: local || there.some((project) => !project.offline) ? group.project : down,
-    }
-  return { state: 'online', href: projectHref(found, location), down }
 }
 
 function useLineage(item: () => Item) {
@@ -125,10 +87,6 @@ function open(id: NonNullable<Step['conversation']>) {
 }
 
 const line = 'absolute left-[0.5625rem] border-l border-muted-foreground/40'
-const meta = 'font-mono text-[0.6563rem] leading-4 text-muted-foreground'
-const link =
-  'inline h-auto rounded-sm font-mono text-[0.6563rem] leading-4 font-normal text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground focus-visible:ring-1 focus-visible:ring-ring'
-
 function StepRow(props: {
   step: Step
   place: Place
@@ -396,21 +354,13 @@ function Chain(props: { item: Item; groups: Group[]; projects: Projects; pad: st
   )
 }
 
-function Listed(props: { item: Item; groups: Group[]; pad: string }) {
-  const list = useAction(ListAction, null, { conversation: ROOT, onError: keepLast })
-  const projects = (): Projects => list.data() ?? (list.error() ? 'off' : 'loading')
-  return <Chain groups={props.groups} item={props.item} pad={props.pad} projects={projects()} />
-}
-
 function Steps(props: { item: Item; groups: Group[]; remote: boolean; pad: string }) {
-  const projects = useEnabled('projects')
   return (
-    <Show
-      when={props.remote && projects()}
-      fallback={<Chain groups={props.groups} item={props.item} pad={props.pad} projects="off" />}
-    >
-      <Listed groups={props.groups} item={props.item} pad={props.pad} />
-    </Show>
+    <WithProjects remote={props.remote}>
+      {(projects) => (
+        <Chain groups={props.groups} item={props.item} pad={props.pad} projects={projects()} />
+      )}
+    </WithProjects>
   )
 }
 
@@ -439,22 +389,22 @@ export function LineageRail(props: { item: Item; class?: string }) {
       data-lineage-rail={props.item.id}
     >
       <header class="shrink-0 px-4 pt-3.5 pb-2">
-        <div class="flex items-baseline gap-2">
+        <div class="flex items-center gap-2">
           <h3 class="section-label">Lineage</h3>
-          <Show when={lineage.count() > 0}>
-            <span class={cn(meta, 'ml-auto text-muted-foreground/70')}>
-              {plural(lineage.count(), 'step')}
-            </span>
-          </Show>
+          <VerbosityControl class="ml-auto" />
         </div>
-        <Show when={lineage.derived()}>
-          <p class={cn(meta, 'mt-0.5 text-muted-foreground/70')}>from this project's records</p>
+        <Show when={lineage.count() > 0}>
+          <p class={cn(meta, 'mt-0.5 text-muted-foreground/70')}>
+            {plural(lineage.count(), 'step')}
+            <Show when={lineage.derived()}> · from this project's records</Show>
+          </p>
         </Show>
       </header>
+      <Origin class="px-4" item={props.item} tail={lineage.count() > 0} />
       <Show
         when={lineage.count() > 0}
         fallback={
-          <p class="px-4 pt-1 text-[0.8125rem] leading-5 text-muted-foreground">
+          <p class="px-4 pt-3 text-[0.8125rem] leading-5 text-muted-foreground">
             No chain recorded for this row.
           </p>
         }
@@ -468,38 +418,46 @@ export function LineageRail(props: { item: Item; class?: string }) {
 export function LineageFold(props: { item: Item; class?: string }) {
   const lineage = useLineage(() => props.item)
   return (
-    <Show when={lineage.count() > 0}>
-      <Collapsible
-        class={cn('group/lineage overflow-hidden rounded-md border border-border/70', props.class)}
-        data-lineage-fold={props.item.id}
-      >
-        <CollapsibleTrigger
-          aria-label={`Lineage of ${props.item.title}`}
-          class="flex w-full items-baseline gap-1.5 rounded-md px-3 py-2 text-left section-label hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+    <div class={cn('flex flex-col gap-3', props.class)}>
+      <Origin item={props.item} />
+      <Show when={lineage.count() > 0}>
+        <Collapsible
+          class="group/lineage overflow-hidden rounded-md border border-border/70"
+          data-lineage-fold={props.item.id}
         >
-          <ChevronRight
-            aria-hidden="true"
-            class="size-3 shrink-0 self-center transition-transform group-data-open/lineage:rotate-90"
-          />
-          <span>
-            Lineage
-            <span class="text-muted-foreground/60">
-              {' · '}
-              <Size count={lineage.count()} derived={lineage.derived()} groups={lineage.groups()} />
-            </span>
-          </span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div class="border-t border-border/60 py-1">
-            <Steps
-              groups={lineage.groups()}
-              item={props.item}
-              pad="px-3"
-              remote={lineage.remote()}
+          <CollapsibleTrigger
+            aria-label={`Lineage of ${props.item.title}`}
+            class="flex w-full items-baseline gap-1.5 rounded-md px-3 py-2 text-left section-label hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <ChevronRight
+              aria-hidden="true"
+              class="size-3 shrink-0 self-center transition-transform group-data-open/lineage:rotate-90"
             />
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-    </Show>
+            <span>
+              Lineage
+              <span class="text-muted-foreground/60">
+                {' · '}
+                <Size
+                  count={lineage.count()}
+                  derived={lineage.derived()}
+                  groups={lineage.groups()}
+                />
+              </span>
+            </span>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div class="border-t border-border/60 py-1">
+              <Steps
+                groups={lineage.groups()}
+                item={props.item}
+                pad="px-3"
+                remote={lineage.remote()}
+              />
+              <VerbosityControl class="justify-end px-3 pt-1 pb-1.5" />
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      </Show>
+    </div>
   )
 }
