@@ -24,13 +24,15 @@ export type Note = { conversation?: ConversationId; text: string; at: number }
  * One step in a row's lineage, oldest first: who asked or did what on the way to the row. `project` and `machine` are
  * absent for this project on this machine. `role` names the step (`you`, `@ultimate`, `coordinator`, `reviewer`,
  * `message`, `answer`, `landed`); `message` and `key` identify a cross-project message by its number in that project's
- * log and the key both sides share; `nested` marks a helper of the step before it (a branch's reviewer); `at` is epoch
- * ms.
+ * log and the key both sides share; `entry` is the step's own entry in `conversation` (the user's message for `you`, a
+ * sent message's tool call), which its link opens at; `nested` marks a helper of the step before it (a branch's
+ * reviewer); `at` is epoch ms.
  */
 export type Step = {
   project?: string
   machine?: string
   conversation?: ConversationId
+  entry?: number
   role: string
   title?: string
   message?: number

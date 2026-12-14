@@ -11,10 +11,11 @@ time; older rows drop off (a published page itself stays in its folder). A row i
 - `gist`: one line on what it means for the user; `text`: the full Markdown.
 - `links`: `{ label?, url?, tailnet?, conversation?, path? }`; `url` is `http(s)` only.
 - `chain`: the row's lineage, oldest step first, stored whole so it still shows after another project prunes its
-  messages or its machine goes offline. A step is `{ role, title?, conversation?, project?, machine?, message?, key?,
-  nested?, at? }`; `project` and `machine` are absent for this project on this machine, `message` and `key` name a
-  cross-project message (its number in that project's log and the key both sides share), `nested` marks a helper of
-  the step before.
+  messages or its machine goes offline. A step is `{ role, title?, conversation?, entry?, project?, machine?,
+  message?, key?, nested?, at? }`; `project` and `machine` are absent for this project on this machine, `entry` is the
+  step's own entry in `conversation` (the user's message for `you`, the call that sent a message), `message` and `key`
+  name a cross-project message (its number in that project's log and the key both sides share), `nested` marks a
+  helper of the step before.
 - `origin`: the user's own message the row came from, `{ quotes, replies? }`. A quote is `{ conversation, entry,
   excerpt, at?, project?, machine? }`, at most **4**: `excerpt` is his exact words (at most 200 characters) for this
   row's part of the message, two spans of one message are two quotes with the same `entry`, and a cluster is quotes
@@ -59,9 +60,10 @@ beside the board.
 **Lineage** is the chain of who asked whom that led to a row. Beside a wide reading pane it is a rail; in a narrow
 pane and on phones it is a closed line under the gist that opens in place. A stored `chain` is drawn whole, grouped by
 project with a border band where it crosses to another one; a row with only a `conversation` gets the chain derived
-from this project's conversations, marked "from this project's records". A step in another project links to its
-conversation there while Projects lists that project as running; otherwise its project reads as offline and the steps
-stay, without links.
+from this project's conversations, marked "from this project's records". A step here opens its conversation at its
+`entry`, or a `message` step at the entry or tool call the messages log records for that message; without either it
+opens the conversation. A step in another project links to its conversation there while Projects lists that project
+as running; otherwise its project reads as offline and the steps stay, without links.
 
 **Origin** sits above the chain: "you said" with his words clamped to three lines; a click opens his conversation at
 that entry. "whole message" opens it in place, read live, the quoted parts bright and the rest dim; nothing of it is
