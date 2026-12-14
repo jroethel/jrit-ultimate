@@ -84,7 +84,7 @@ it('quotes his words and opens his conversation at that message; concise says no
 }) => {
   const container = await rail(origin, onTestFinished)
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
-  onTestFinished(() => vi.unstubAllGlobals())
+  onTestFinished(() => void vi.unstubAllGlobals())
   const opened: unknown[] = []
   onTestFinished(events.on('messages:open', (target) => void opened.push(target)))
   const quote = container.querySelector('[data-origin-quote="812"]')!
