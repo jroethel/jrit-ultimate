@@ -38,7 +38,7 @@ export const Done = defineDoc<{ next: number; items: Item[] }>({
 export const docs = [Done]
 
 const doc = (tx: Tx) => tx.doc(Done, ROOT_CONVERSATION_ID)
-const copy = (item: Item): Item => structuredClone(item)
+const copy = (item: Item): Item => JSON.parse(JSON.stringify(item))
 
 function line(value: unknown, name: string, chars: number) {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${name} must be nonempty`)
