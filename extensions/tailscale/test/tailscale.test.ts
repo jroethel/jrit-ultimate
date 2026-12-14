@@ -55,6 +55,7 @@ const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');
 const config = JSON.parse(fs.readFileSync(${JSON.stringify(config)}, 'utf8'));
 if (config.error && (!config.errorOn || args.join(' ') === config.errorOn)) { console.error(config.error); process.exit(1); }
+if (config.refuse) { console.log(config.refuse); process.exit(1); }
 if (args[0] === 'status') console.log(config.statusJson ?? JSON.stringify(config.node));
 else if (args.join(' ') === 'serve status --json') console.log(JSON.stringify(config.serve));
 else if (args[0] === 'serve') {
@@ -641,4 +642,170 @@ it('publishes another local server on a stable port that survives restarts and o
     '--https=4748',
     'http://127.0.0.1:4790',
   ])
+})
+
+// The macOS app runs its CLI only for the admin group; a restart after admin rights lapsed dropped a Serve mapping that
+// still worked, and the tailnet address answered 403 until admin came back.
+const refuse =
+  'Permission denied: the Tailscale CLI is only available to users in the "admin" group.'
+async function refuseCli(f: Awaited<ReturnType<typeof fixture>>) {
+  const config = JSON.parse(await readFile(f.config, 'utf8'))
+  await writeFile(f.config, JSON.stringify({ ...config, refuse }))
+}
+const tailnet = (login: string) => ({
+  method: 'GET',
+  url: '/',
+  headers: {
+    host: 'rog.example.ts.net:4747',
+    'x-forwarded-for': '100.64.0.1',
+    'tailscale-user-login': login,
+  },
+})
+const retry = async (host: unknown) =>
+  (await actions.retry(null, { host } as Parameters<typeof actions.retry>[1])) as Status
+async function lapseAdminAndRestart(f: Awaited<ReturnType<typeof fixture>>, root = '/project/a') {
+  const before = await f.instance(root)
+  await refuseCli(f)
+  await before.close()
+  expect(before.notices.at(-1)).toContain('left the Serve mapping in place')
+}
+
+it('keeps serving the last verified registration across a restart while the CLI is refused', async () => {
+  const f = await fixture()
+  await lapseAdminAndRestart(f)
+  const app = await f.instance()
+  expect(await app.status()).toMatchObject({
+    state: 'ready',
+    url: 'https://rog.example.ts.net:4747',
+    allow: ['owner@example.com'],
+    verifiedAt: expect.any(String),
+    hint: expect.stringMatching(/admin.*sudo tailscale set --operator=\$USER/s),
+  })
+  expect(await admit(tailnet('owner@example.com'), '4747', app.access.rules)).toBe(true)
+  expect(await admit(tailnet('shared@example.com'), '4747', app.access.rules)).toBe(false)
+  await app.close()
+  expect((await f.invocations()).filter((args) => args.includes('off'))).toHaveLength(0)
+
+  await writeFile(
+    join(f.home, '.ultimate/settings.json'),
+    JSON.stringify({ tailscale: { allow: ['guest@example.com'] } }),
+  )
+  const listed = await f.instance()
+  expect((await listed.status()).allow).toEqual(['guest@example.com'])
+  expect(await admit(tailnet('guest@example.com'), '4747', listed.access.rules)).toBe(true)
+  expect(await admit(tailnet('owner@example.com'), '4747', listed.access.rules)).toBe(false)
+})
+
+it('admits nobody and says why when no verified registration is stored', async () => {
+  const f = await fixture({ refuse })
+  const app = await f.instance()
+  expect(await app.status()).toMatchObject({
+    state: 'not-operator',
+    allow: [],
+    hint: expect.stringMatching(/admin.*no registration.*sudo tailscale set --operator=\$USER/s),
+  })
+  expect(app.access.origins()).toEqual([])
+})
+
+it('does not keep a registration whose mapping a clean shutdown removed', async () => {
+  const f = await fixture()
+  await (await f.instance()).close()
+  await refuseCli(f)
+  const app = await f.instance()
+  expect((await app.status()).state).toBe('not-operator')
+  expect(app.access.origins()).toEqual([])
+})
+
+it('does not reuse a registration verified for another project or local target', async () => {
+  const f = await fixture()
+  await lapseAdminAndRestart(f)
+  const other = await f.instance('/project/b', 4747)
+  expect((await other.status()).state).toBe('not-operator')
+  const moved = await f.instance('/project/a', 4750)
+  expect((await moved.status()).state).toBe('not-operator')
+  expect(moved.access.origins()).toEqual([])
+})
+
+it('replaces the kept registration with the next successful read, and a changed owner revokes the old one', async () => {
+  const f = await fixture()
+  await lapseAdminAndRestart(f)
+  const app = await f.instance()
+  expect((await app.status()).verifiedAt).toBeDefined()
+  const config = JSON.parse(await readFile(f.config, 'utf8'))
+  await writeFile(
+    f.config,
+    JSON.stringify({
+      ...config,
+      refuse: undefined,
+      node: { ...node, User: { '7': { LoginName: 'new-owner@example.com' } } },
+    }),
+  )
+  expect(await retry(app.host)).toEqual({
+    state: 'ready',
+    url: 'https://rog.example.ts.net:4747',
+    allow: ['new-owner@example.com'],
+    owner: 'new-owner@example.com',
+  })
+  expect(await admit(tailnet('owner@example.com'), '4747', app.access.rules)).toBe(false)
+  expect(await admit(tailnet('new-owner@example.com'), '4747', app.access.rules)).toBe(true)
+  expect(
+    JSON.parse(await readFile(join(f.home, '.ultimate/tailscale.json'), 'utf8')).ports['/project/a']
+      .verified,
+  ).toMatchObject({ login: 'new-owner@example.com', target: 'http://127.0.0.1:4747' })
+})
+
+it('drops the kept registration when a successful read finds Tailscale stopped', async () => {
+  const f = await fixture()
+  await lapseAdminAndRestart(f)
+  const app = await f.instance()
+  const config = JSON.parse(await readFile(f.config, 'utf8'))
+  await writeFile(
+    f.config,
+    JSON.stringify({ ...config, refuse: undefined, node: { ...node, BackendState: 'Stopped' } }),
+  )
+  expect((await retry(app.host)).state).toBe('not-running')
+  expect(app.access.origins()).toEqual([])
+  await writeFile(f.config, JSON.stringify({ ...config, refuse }))
+  expect((await retry(app.host)).state).toBe('not-operator')
+  expect(app.access.origins()).toEqual([])
+})
+
+it('drops the kept registration when a recheck fails for another reason', async () => {
+  const f = await fixture()
+  await lapseAdminAndRestart(f)
+  const app = await f.instance()
+  expect(app.access.origins()).toEqual(['https://rog.example.ts.net:4747'])
+  const config = JSON.parse(await readFile(f.config, 'utf8'))
+  await writeFile(
+    f.config,
+    JSON.stringify({
+      ...config,
+      refuse: undefined,
+      error: 'failed to connect to local tailscaled',
+    }),
+  )
+  expect((await retry(app.host)).state).toBe('not-running')
+  expect(app.access.origins()).toEqual([])
+})
+
+it('keeps a published page at its address while the CLI is refused, but cannot create a new one', async () => {
+  const f = await fixture()
+  const pages = join(f.home, 'pages')
+  await mkdir(pages)
+  const first = await f.instance()
+  const mapped = await first.service().publish(pages, 4790)
+  await refuseCli(f)
+  await first.close()
+  const app = await f.instance()
+  expect((await app.status()).verifiedAt).toBeDefined()
+  const kept = await app.service().publish(pages, 4790)
+  expect(kept.url).toBe(mapped.url)
+  expect(await kept.verify({ headers: { 'tailscale-user-login': 'owner@example.com' } })).toBe(true)
+  expect(await kept.verify({ headers: { 'tailscale-user-login': 'other@example.com' } })).toBe(
+    false,
+  )
+  await expect(app.service().publish(pages, 4791)).rejects.toThrow(/creating one needs the CLI/)
+  await expect(app.service().publish(join(f.home, 'new'), 4792)).rejects.toThrow(
+    /sudo tailscale set --operator/,
+  )
 })
