@@ -80,18 +80,34 @@ function steps(value: unknown): Step[] {
   })
 }
 
+function plainText(entry: EntryRecord | undefined) {
+  const content = entry?.model?.[0]?.role === 'user' ? entry.model[0].content : undefined
+  return typeof content === 'string'
+    ? content
+    : (content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
+}
+
+const ANSWERED = /^The user answered #\d+'s questions \(message \d+\):\n/
+
 function textOf(entry: EntryRecord) {
-  const content = entry.model?.[0]?.role === 'user' ? entry.model[0].content : undefined
-  const text =
-    typeof content === 'string'
-      ? content
-      : (content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
-  const data = (entry.data ?? {}) as { from?: unknown; text?: unknown; via?: unknown }
-  if (entry.kind === 'pi.user' && entry.input) return text
-  if (entry.kind === 'board.message' && data.from === 'user' && typeof data.text === 'string')
+  const data = (entry.data ?? {}) as {
+    from?: unknown
+    text?: unknown
+    via?: unknown
+    device?: unknown
+    dismissed?: unknown
+  }
+  if (entry.kind === 'pi.user' && typeof data.device === 'string') return plainText(entry)
+  if (
+    entry.kind === 'board.message' &&
+    data.from === 'user' &&
+    data.via === undefined &&
+    !data.dismissed &&
+    typeof data.text === 'string'
+  )
     return data.text
-  if (entry.kind === 'board.answered' && data.via === undefined)
-    return text.replace(/^The user answered #\d+'s questions \(message \d+\):\n/, '')
+  if (entry.kind === 'board.answered' && data.via === undefined && ANSWERED.test(plainText(entry)))
+    return plainText(entry).replace(ANSWERED, '')
   return undefined
 }
 
@@ -100,7 +116,7 @@ export async function userMessage(tx: Tx, conversation: unknown, entry: unknown)
   const text = record && record.conversationId === conversation ? textOf(record) : undefined
   if (!record || text === undefined)
     throw new Error(
-      `Entry ${String(entry)} is not one of the user's own messages in #${String(conversation)} (his typed message, his message to an agent or his card answer); find his message with ultimate.search() and pass its conversation and entry`,
+      `Entry ${String(entry)} is not one of the user's own messages in #${String(conversation)} (a message he typed, his message to an agent or his card answer; never a prompt an agent wrote); find his message with ultimate.search() and pass its conversation and entry`,
     )
   return { text, at: record.model?.[0]?.timestamp ?? 0 }
 }
@@ -148,8 +164,7 @@ async function prefilled(tx: Tx, branch: ConversationId): Promise<Origin | undef
       10,
     )
   ).items.find((entry) => entry.input && entry.conversationId === branch)
-  const content = first?.model?.[0]?.content
-  const lines = originLines(typeof content === 'string' ? content : '')
+  const lines = originLines(plainText(first))
   const found: Quote[] = []
   for (const pointer of lines) {
     const record = await tx.entry(pointer.entry as EntryId)
