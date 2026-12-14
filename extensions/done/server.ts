@@ -17,7 +17,7 @@ import { Standing } from '../subagents/api.ts'
 import { SubmissionLanded } from '../workspaces/api.ts'
 import type { LandedData } from '../workspaces/api.ts'
 import { KINDS } from './kinds.shared.ts'
-import { chainFrom } from './chain.shared.ts'
+import { HELPERS, chainFrom } from './chain.shared.ts'
 import type { Known } from './chain.shared.ts'
 import { DoneDoc, ReadAction } from './refs.ts'
 import type { Item, Link, Note, Step } from './refs.ts'
@@ -65,13 +65,17 @@ function links(value: unknown): Link[] {
 function steps(value: unknown): Step[] {
   if (!Array.isArray(value)) throw new Error('chain must be a list of steps')
   if (value.length > STEPS) throw new Error(`chain must have at most ${STEPS} steps`)
-  return value.map((step: Step) => ({
-    ...step,
-    role: line(step.role, 'step role', 60),
-    ...(step.title !== undefined && {
-      title: line(step.title, 'step title', TITLE_CHARS),
-    }),
-  }))
+  return value.map((step: Step) => {
+    if (step.machine !== undefined && step.project === undefined)
+      throw new Error('A step with a machine needs its project too')
+    return {
+      ...step,
+      role: line(step.role, 'step role', 60),
+      ...(step.title !== undefined && {
+        title: line(step.title, 'step title', TITLE_CHARS),
+      }),
+    }
+  })
 }
 
 export type Filing = Omit<Item, 'id' | 'at' | 'read' | 'notes' | 'links'> & {
@@ -168,7 +172,7 @@ async function lineageIn(tx: Tx, metadata: ExtensionHost['metadata'], id: Conver
     at = await add(at, false)
   )
     seen.add(at)
-  const helpers = await tx.scanConversations({ ownerConversationId: id }, STEPS)
+  const helpers = await tx.scanConversations({ ownerConversationId: id }, HELPERS)
   for (const helper of helpers.items) await add(helper.id, true)
   return chainFrom(id, known)
 }
@@ -176,11 +180,11 @@ async function lineageIn(tx: Tx, metadata: ExtensionHost['metadata'], id: Conver
 export async function landed(
   tx: Tx,
   data: LandedData,
+  metadata: ExtensionHost['metadata'],
   now = Date.now(),
-  metadata?: ExtensionHost['metadata'],
 ) {
   const divergence = data.divergence.trim()
-  const chain = metadata ? await lineageIn(tx, metadata, data.conversationId) : []
+  const chain = await lineageIn(tx, metadata, data.conversationId)
   return file(
     tx,
     {
@@ -296,7 +300,7 @@ export default function doneExtension(host: ExtensionHost) {
   host.react(
     'landed',
     [SubmissionLanded],
-    async (tx, { data }) => void (await landed(tx, data, Date.now(), host.metadata)),
+    async (tx, { data }) => void (await landed(tx, data, host.metadata)),
     { from: 'now' },
   )
   host.react('published', [Published], async (tx, { data }) => void (await published(tx, data)), {

@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight } from '@lucide/solid'
+import { ArrowLeft, ChevronRight, X } from '@lucide/solid'
 import { For, Show, createMemo } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
@@ -92,6 +92,7 @@ export function Reading(props: {
   phone: boolean
   repo: string | null | undefined
   onBack: () => void
+  onClose?: () => void
 }) {
   const chips = createMemo(() => chipsOf(props.item, props.repo))
   return (
@@ -108,6 +109,20 @@ export function Reading(props: {
           </Button>
           <span class="section-label">Done</span>
         </div>
+      </Show>
+      <Show when={props.onClose}>
+        {(onClose) => (
+          <div class="flex h-10 shrink-0 items-center justify-end border-b border-border/70 px-2">
+            <Button
+              aria-label={`Close ${props.item.title}`}
+              onClick={() => onClose()()}
+              size="icon"
+              variant="ghost"
+            >
+              <X class="size-4" />
+            </Button>
+          </div>
+        )}
       </Show>
       <div class="flex min-h-0 flex-1">
         <div class="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
