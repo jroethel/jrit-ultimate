@@ -11,6 +11,7 @@ import { cn, column, formatTime, plural } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { From, KindIcon } from './chrome.solid.tsx'
 import { chipsOf, dayWord, kindWord } from './items.web.ts'
+import { LineageFold, LineageRail } from './lineage.solid.tsx'
 import { Links } from './links.solid.tsx'
 import type { Item } from './refs.ts'
 
@@ -94,7 +95,7 @@ export function Reading(props: {
 }) {
   const chips = createMemo(() => chipsOf(props.item, props.repo))
   return (
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-done-item={props.item.id}>
+    <div class="@container flex min-h-0 min-w-0 flex-1 flex-col" data-done-item={props.item.id}>
       <Show when={props.phone}>
         <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-2">
           <Button
@@ -108,53 +109,59 @@ export function Reading(props: {
           <span class="section-label">Done</span>
         </div>
       </Show>
-      <div class="relative min-h-0 flex-1 overflow-y-auto">
-        <article
-          class={
-            props.phone
-              ? 'px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]'
-              : cn(column(), 'pt-8 pb-12')
-          }
-        >
-          <header class="flex min-w-0 flex-wrap items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
-            <span class="flex shrink-0 items-center gap-1 rounded border border-border/70 px-1 text-[0.625rem] leading-4">
-              <KindIcon class="size-2.5" kind={props.item.kind} />
-              {kindWord[props.item.kind]}
-            </span>
-            <From item={props.item} />
-            <time
-              class="ml-auto shrink-0 tabular-nums"
-              datetime={new Date(props.item.at).toISOString()}
-              title={new Date(props.item.at).toLocaleString()}
-            >
-              {when(props.item.at, props.now)}
-            </time>
-          </header>
-          <h2 class="mt-3 text-[1.0625rem] leading-7 font-semibold tracking-[-0.01em] break-words">
-            {props.item.title}
-          </h2>
-          <Show when={props.item.gist}>
-            <p class="mt-1 text-[0.9375rem] leading-6 text-foreground/90">{props.item.gist}</p>
-          </Show>
-          <Show when={chips().length > 0}>
-            <div class="mt-4">
-              <Links chips={chips()} item={props.item} pane />
-            </div>
-          </Show>
-          <Show when={props.item.text}>
-            {(text) => (
-              <Markdown
-                class="mt-6 border-t border-border/60 pt-5 text-[0.9375rem] leading-6 text-foreground/90"
-                text={text()}
-                without={['img']}
-              />
-            )}
-          </Show>
-          <Show when={props.item.landing}>{(landing) => <Commits landing={landing()} />}</Show>
-          <Show when={props.item.notes.length > 0}>
-            <Notes item={props.item} now={props.now} />
-          </Show>
-        </article>
+      <div class="flex min-h-0 flex-1">
+        <div class="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <article
+            class={
+              props.phone
+                ? 'px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]'
+                : cn(column(), 'pt-8 pb-12')
+            }
+          >
+            <header class="flex min-w-0 flex-wrap items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
+              <span class="flex shrink-0 items-center gap-1 rounded border border-border/70 px-1 text-[0.625rem] leading-4">
+                <KindIcon class="size-2.5" kind={props.item.kind} />
+                {kindWord[props.item.kind]}
+              </span>
+              <From item={props.item} />
+              <time
+                class="ml-auto shrink-0 tabular-nums"
+                datetime={new Date(props.item.at).toISOString()}
+                title={new Date(props.item.at).toLocaleString()}
+              >
+                {when(props.item.at, props.now)}
+              </time>
+            </header>
+            <h2 class="mt-3 text-[1.0625rem] leading-7 font-semibold tracking-[-0.01em] break-words">
+              {props.item.title}
+            </h2>
+            <Show when={props.item.gist}>
+              <p class="mt-1 text-[0.9375rem] leading-6 text-foreground/90">{props.item.gist}</p>
+            </Show>
+            <LineageFold class={cn('mt-4', !props.phone && '@[38rem]:hidden')} item={props.item} />
+            <Show when={chips().length > 0}>
+              <div class="mt-4">
+                <Links chips={chips()} item={props.item} pane />
+              </div>
+            </Show>
+            <Show when={props.item.text}>
+              {(text) => (
+                <Markdown
+                  class="mt-6 border-t border-border/60 pt-5 text-[0.9375rem] leading-6 text-foreground/90"
+                  text={text()}
+                  without={['img']}
+                />
+              )}
+            </Show>
+            <Show when={props.item.landing}>{(landing) => <Commits landing={landing()} />}</Show>
+            <Show when={props.item.notes.length > 0}>
+              <Notes item={props.item} now={props.now} />
+            </Show>
+          </article>
+        </div>
+        <Show when={!props.phone}>
+          <LineageRail class="hidden @[38rem]:flex" item={props.item} />
+        </Show>
       </div>
     </div>
   )
