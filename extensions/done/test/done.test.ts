@@ -432,7 +432,8 @@ it('records an origin from his own words, refuses anything else, and pre-fills a
         model: [
           {
             role: 'user',
-            content: "The user answered #12's questions (message 9):\n1a. Land it?: yes\n\nNote: trace each idea back to its origin",
+            content:
+              "The user answered #12's questions (message 9):\n1a. Land it?: yes\n\nNote: trace each idea back to its origin",
             timestamp: 200,
           },
         ],
@@ -487,7 +488,9 @@ it('records an origin from his own words, refuses anything else, and pre-fills a
         } as never)
         return fork.id
       }, context)
-    const traced = await branch(`Build it.\n\nOrigin: #${root.id}/${typed}\nOrigin: #${root.id}/${answer}\n`)
+    const traced = await branch(
+      `Build it.\n\nOrigin: #${root.id}/${typed}\nOrigin: #${root.id}/${answer}\n`,
+    )
     const untraced = await branch('Build it.')
     const first = await harness.commit(
       (tx) => landed(tx, { ...landing, conversationId: traced }, Metadata),
