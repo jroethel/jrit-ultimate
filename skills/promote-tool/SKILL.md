@@ -1,6 +1,6 @@
 ---
 name: promote-tool
-description: Promote an outside tool that a project tried (a checkout in ~/ai/tools with a trial wrapper skill) into this fork's toolbench, pinned to a reviewed commit, with its wrapper skill, manifest entry and FORK.md row. Use when a project's assessment says to promote a tool, or someone asks to add a tool, skill wrapper or pinned repository to the toolbench.
+description: Promote an outside tool that a project tried and assessed (the assess-tool skill's verdict) into this fork: decide where it goes (a pinned repository with a wrapper skill, or a skill, agent definition or extension copied into the clone), land it with its FORK.md row, and hand deployment on. Use when a project's assessment says to promote a tool, or someone asks to add a tool, skill wrapper, agent, extension or pinned repository to the fork.
 ---
 
 # Promote a tool into the toolbench
@@ -10,22 +10,38 @@ This runs in a branch of the fork, never in the project that tried the tool.
 
 ## Before you start
 
-You need from the project: the tool's repository URL, the commit it tried, its trial wrapper skill and its verdict
-(what the tool is for, what it needs to run, on which platforms it was tried). When one is missing, ask for it
-instead of guessing.
+You need from the project the `assess-tool` skill's verdict (the tool's repository URL, the commit it tried, what
+it is for, what it runs and needs, the platforms it was tried on), the path of its trial checkout
+(`<project>/.ultimate/trials/<name>`) and its trial wrapper skill. When one is missing, ask for it instead of
+guessing.
 
-Decide the kind with the user when the request does not say:
+## Placement
 
-- **pinned**: the repository is used as it is. The usual case.
-- **fork**: it needs changes of the user's own; `repo` is then their fork, which they create.
-- **port**: only a few files are needed, or it must work without a checkout. Its files are copied into the clone
-  with their licence and source commit named, and it gets no manifest entry. Stop here and say so: a port is a
-  normal change to the clone, not a promotion.
+Decide where the tool goes, with the user when the verdict does not say:
+
+| Kind       | When                                                             | Where it goes                                                                     |
+| ---------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| **pinned** | The repository is used as it is. The usual case.                 | Wrapper in `skills/<name>`, an entry in `toolbench/tools.json`                    |
+| **fork**   | It needs changes of the user's own.                              | The same; `repo` is their fork, which they create                                 |
+| **port**   | Only a few files are needed, or it must work without a checkout. | Copied into the clone: `skills/<name>`, `agents/<name>.md` or `extensions/<name>` |
+| **core**   | Every machine should have it, on by default.                     | Ported like a port; an earlier `tools.json` entry is deleted                      |
+
+A port or a core tool gets no manifest entry and no checkout: in the steps below, step 1 still applies to every
+file copied, steps 2 and 3 are replaced by the copy, and step 5 by the project's checks.
+
+- The commit body names each copied file's source repository, commit and licence; a licence that does not allow
+  the copy stops the promotion.
+- A skill or agent definition is rewritten to this repository's conventions (generic names, no third-party
+  instructions an agent would follow unread).
+- An extension follows the `write-extension` skill and is listed in FORK.md as fork-only.
+
+A tool that installs another way (an npm package, a binary release) has no kind yet: stop and report what the
+manifest and the installer would need, instead of fitting it into one of these.
 
 ## Steps
 
-1. **Read what the tool runs, at the commit to pin.** A pinned sha is only as safe as this review. In the trial
-   checkout, at exactly that commit, read:
+1. **Read what the tool runs, at the commit to pin.** A pinned sha is only as safe as this review. In the project's
+   trial checkout, at exactly that commit, read:
    - every entry point the wrapper will call, and what those import or spawn;
    - install and lifecycle hooks (`package.json` scripts, `postinstall`, setup or update scripts, anything that
      runs on its own);
@@ -52,9 +68,16 @@ Decide the kind with the user when the request does not say:
 4. **Add a FORK.md row** with the platform, and say the platform in the commit body.
 
 5. **Prove it**, with the commands and their output in your report:
-   - `node scripts/toolbench.ts --check` shows the tool at its pin on this machine;
+   - `node scripts/toolbench.ts <name>` installs it into `~/ai/tools/<name>` on this machine, and `--check` then
+     shows it at its pin;
    - an install into an empty home fetches it: `HOME="$(mktemp -d)" node scripts/toolbench.ts <name>`;
    - the wrapper's own first check passes with the variable unset.
 
-6. **Land it**, then tell the project to delete its trial skill, and tell whoever deploys machines which hosts
-   should list the tool. The trial checkout in `~/ai/tools/<name>` stays: it is now the installed one.
+6. **Land it**, then end your report with two requests for @ultimate to send, filled in:
+   - to the project that tried it: "`<name>` is promoted at `<landed sha>`. Delete `.ultimate/trials/<name>` and
+     `.ultimate/skills/<name>`; the fork's `skills/<name>` replaces the wrapper."
+   - to whatever deploys machines, for a pinned or forked tool: "List `<name>` in
+     `~/.ultimate/operations/toolbench/host.json` on `<hosts>`, then run `node scripts/toolbench.ts` in each
+     host's clone after it is updated to `<landed sha>`. It needs: `<needs>`. Platforms: `<platforms>`."
+     Which hosts is the user's choice; ask when the verdict does not say. A port needs no request: it arrives
+     with the clone.

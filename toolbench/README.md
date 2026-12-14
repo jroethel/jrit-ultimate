@@ -8,13 +8,13 @@ gets here. All of it is in files of the fork's own that upstream does not have, 
 
 ## Lifecycle
 
-| Step    | Who                             | What happens                                                                                                           |
-| ------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Trial   | The project that needs the tool | A checkout in `~/ai/tools/<name>` and a trial skill in that project's `.ultimate/skills/`. Nothing leaves the project. |
-| Assess  | The same project                | A verdict: drop it, keep it local, or promote it.                                                                      |
-| Promote | A branch in this fork           | The `promote-tool` skill: read what the tool runs, pin it in `tools.json`, move the wrapper to `skills/<name>`.        |
-| Deploy  | Whatever sets up a machine      | The machine's tool list names the tool; the installer fetches it at its pin.                                           |
-| Core    | A branch in this fork           | The tool is ported into the clone and its `tools.json` entry is deleted.                                               |
+| Step    | Who                             | What happens                                                                                                                                                        |
+| ------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trial   | The project that needs the tool | The `assess-tool` skill: a checkout in that project's `.ultimate/trials/<name>` and a trial skill in its `.ultimate/skills/`. Nothing leaves the project.           |
+| Assess  | The same project                | A verdict: drop it, keep it local, or promote it.                                                                                                                   |
+| Promote | A branch in this fork           | The `promote-tool` skill: decide where the tool goes, read what it runs, pin it in `tools.json` and move the wrapper to `skills/<name>`, or copy it into the clone. |
+| Deploy  | Whatever sets up a machine      | The machine's tool list names the tool; the installer fetches it at its pin.                                                                                        |
+| Core    | A branch in this fork           | The tool is ported into the clone and its `tools.json` entry is deleted.                                                                                            |
 
 ## The four kinds
 
@@ -24,6 +24,9 @@ gets here. All of it is in files of the fork's own that upstream does not have, 
 | Fork of a repo       | The same; `repo` is the owner's fork, `kind` is `fork`         | `commit` in `tools.json` | The installer         | The machine's tool list             |
 | Port                 | Files in the clone (`skills/`, `agents/`, `extensions/<name>`) | The clone's own commit   | With the clone        | `extensions.disable` for extensions |
 | Core                 | The clone, on by default                                       | The clone's own commit   | With the clone        | None                                |
+
+A tool that is not promoted lives only in the project that tried it. `~/ai/tools` holds promoted tools alone, put
+there by the installer.
 
 A wrapper skill is listed on every machine, also where its tool is absent: there it answers with the install
 command and stops. It never clones by itself.
