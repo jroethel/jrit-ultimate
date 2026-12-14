@@ -34,6 +34,8 @@ function fakeTx() {
         )
       return docs.get(key)
     },
+    conversation: async () => undefined,
+    scanConversations: async () => ({ items: [] }),
   } as unknown as Tx
 }
 const rows = async (tx: Tx) => (await tx.doc(Done, 1 as ConversationId)).items
@@ -60,6 +62,7 @@ function extension() {
   const reactors = new Map<string, (tx: Tx, event: { data: unknown }) => unknown>()
   const ext = doneExtension(
     createTestExtensionHost({
+      metadata: Metadata,
       react: (_name: string, events: readonly { name: string }[], handler: never) =>
         void reactors.set(events[0].name, handler),
     }),
@@ -91,7 +94,7 @@ it('files a landing with its range, summary line and divergence as a note', asyn
   const { reactors } = extension()
   const tx = fakeTx()
   await reactors.get(SubmissionLanded.name)!(tx, { data: landing })
-  await landed(tx, { ...landing, divergence: 'None.', summary: undefined })
+  await landed(tx, { ...landing, divergence: 'None.', summary: undefined }, Metadata)
   const [first, second] = await rows(tx)
   expect(first).toMatchObject({
     kind: 'landed',
@@ -240,7 +243,7 @@ it('updates a filed row and republishes a page in a real transaction', async () 
       desktop: 'http://127.0.0.1:4790/packs/',
       conversation: 7 as ConversationId,
     }
-    const { id } = await harness.commit((tx) => landed(tx, landing), context)
+    const { id } = await harness.commit((tx) => landed(tx, landing, Metadata), context)
     await harness.commit((tx) => published(tx, page), context)
     const updated = await harness.commit(
       (tx) =>
@@ -268,7 +271,7 @@ it('files rows from real landed and published events, through the event log', as
   )
   await harness.root(context)
   const events = eventHost(() => harness, 'done')
-  doneExtension(createTestExtensionHost(events))
+  doneExtension(createTestExtensionHost({ ...events, metadata: Metadata }))
   await events.start()
   try {
     await harness.commit((tx) => events.emit(tx, SubmissionLanded, landing), context)
@@ -354,7 +357,7 @@ it('stores chains in a real transaction: a landing derives its own, add and upda
       return { branch: fork.id, reviewer: helper.id }
     }, context)
     const row = await harness.commit(
-      (tx) => landed(tx, { ...landing, conversationId: branch }, 7, Metadata),
+      (tx) => landed(tx, { ...landing, conversationId: branch }, Metadata, 7),
       context,
     )
     expect(row.chain).toEqual([

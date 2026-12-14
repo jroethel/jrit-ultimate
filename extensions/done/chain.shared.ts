@@ -1,6 +1,8 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import type { Step } from './refs.ts'
 
+export const HELPERS = 40
+
 export type Known = {
   id: ConversationId
   up?: ConversationId
@@ -28,7 +30,12 @@ export function chainFrom(id: ConversationId, known: readonly Known[]): Step[] {
   )
     line.unshift(at)
   if (!line.length) return []
-  const helpers = known.filter((conversation) => conversation.owned && conversation.up === id)
+  const helpers =
+    line.length > 1
+      ? known
+          .filter((conversation) => conversation.owned && conversation.up === id)
+          .slice(0, HELPERS)
+      : []
   return [
     ...line.map((conversation) => step(conversation)),
     ...helpers.map((helper) => step(helper, true)),

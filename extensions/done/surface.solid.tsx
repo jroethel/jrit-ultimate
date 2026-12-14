@@ -38,7 +38,9 @@ export function DoneSurface() {
   createEffect(
     () => {
       const row = item()
-      return row && !row.read && visible() && (!phone() || reading()) ? row.id : undefined
+      return row && !row.read && visible() && (phone() || board() ? reading() : true)
+        ? row.id
+        : undefined
     },
     (id) => {
       if (id !== undefined) writingAs('app', () => void api.action(ReadAction, { id }))
@@ -56,7 +58,16 @@ export function DoneSurface() {
   })
   const pane = () => (
     <For each={open()} fallback={<Pick unread={unread()} />} keyed={(row) => row.id}>
-      {(row) => <Reading item={row()} now={now()} onBack={close} phone={phone()} repo={repo()} />}
+      {(row) => (
+        <Reading
+          item={row()}
+          now={now()}
+          onBack={close}
+          onClose={!phone() && board() ? close : undefined}
+          phone={phone()}
+          repo={repo()}
+        />
+      )}
     </For>
   )
   const list = () => <List head={head()} items={rows()} phone={phone()} repo={repo()} />
