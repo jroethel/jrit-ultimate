@@ -8,13 +8,13 @@ gets here. All of it is in files of the fork's own that upstream does not have, 
 
 ## Lifecycle
 
-| Step    | Who                             | What happens                                                                                                                                                        |
-| ------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trial   | The project that needs the tool | The `assess-tool` skill: a checkout in that project's `.ultimate/trials/<name>` and a trial skill in its `.ultimate/skills/`. Nothing leaves the project.           |
-| Assess  | The same project                | A verdict: drop it, keep it local, or promote it.                                                                                                                   |
-| Promote | A branch in this fork           | The `promote-tool` skill: decide where the tool goes, read what it runs, pin it in `tools.json` and move the wrapper to `skills/<name>`, or copy it into the clone. |
-| Deploy  | Whatever sets up a machine      | The machine's tool list names the tool; the installer fetches it at its pin.                                                                                        |
-| Core    | A branch in this fork           | The tool is ported into the clone and its `tools.json` entry is deleted.                                                                                            |
+| Step    | Who                             | What happens                                                                                                                                                                     |
+| ------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trial   | The project that needs the tool | The `assess-tool` skill: what it reads and runs in that project's `.ultimate/trials/<name>` and an untracked trial skill in its `.ultimate/skills/`. Nothing leaves the project. |
+| Assess  | The same project                | A verdict the user picks on a card: drop it, keep it local (the wrapper stays, the trial folder may go), or promote it.                                                          |
+| Promote | A branch in this fork           | The `promote-tool` skill: decide where the tool goes, read what it runs, pin it in `tools.json` and move the wrapper to `skills/<name>`, or copy it into the clone.              |
+| Deploy  | Whatever sets up a machine      | The machine's tool list names the tool; the installer fetches it at its pin.                                                                                                     |
+| Core    | A branch in this fork           | The tool is ported into the clone and its `tools.json` entry is deleted.                                                                                                         |
 
 ## The five kinds
 
