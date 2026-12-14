@@ -135,3 +135,59 @@ export function chipsOf(
     ...[...conversations].map((id) => ({ type: 'conversation' as const, id })),
   ]
 }
+
+export const VIEW = 'ext.done.view'
+export const GROUP = 'ext.done.group'
+export type View = 'list' | 'board'
+export type Grouping = 'kind' | 'feature' | 'read'
+export const groupings: readonly Grouping[] = ['kind', 'feature', 'read']
+export const groupingWord: Record<Grouping, string> = {
+  kind: 'Type',
+  feature: 'Feature',
+  read: 'Read',
+}
+export const asView = (stored: unknown): View => (stored === 'board' ? 'board' : 'list')
+export const asGrouping = (stored: unknown): Grouping =>
+  groupings.find((grouping) => grouping === stored) ?? 'kind'
+
+export type Column = { key: string; label: string; feature?: string; items: Item[] }
+
+export function columnsOf(items: readonly Item[], grouping: Grouping): Column[] {
+  const by = (key: (item: Item) => string | undefined) => {
+    const groups = new Map<string, Item[]>()
+    for (const item of items) {
+      const value = key(item) ?? ''
+      groups.set(value, [...(groups.get(value) ?? []), item])
+    }
+    return groups
+  }
+  if (grouping === 'kind') {
+    const groups = by((item) => item.kind)
+    return KINDS.filter((kind) => groups.has(kind)).map((kind) => ({
+      key: kind,
+      label: filterWord[kind],
+      items: groups.get(kind)!,
+    }))
+  }
+  if (grouping === 'read') {
+    const groups = by((item) => (item.read ? 'read' : 'unread'))
+    return (['unread', 'read'] as const)
+      .filter((key) => groups.has(key))
+      .map((key) => ({ key, label: key === 'read' ? 'Read' : 'Unread', items: groups.get(key)! }))
+  }
+  const groups = by((item) => item.feature)
+  const none = groups.get('') ?? []
+  groups.delete('')
+  const shared = [...groups].filter(([, rows]) => rows.length > 1)
+  const oneOffs = [...groups].filter(([, rows]) => rows.length === 1).flatMap(([, rows]) => rows)
+  return [
+    ...shared.map(([feature, rows]) => ({
+      key: `feature:${feature}`,
+      label: feature,
+      feature,
+      items: rows,
+    })),
+    ...(oneOffs.length ? [{ key: 'one-offs', label: 'One-offs', items: oneOffs }] : []),
+    ...(none.length ? [{ key: 'no-feature', label: 'No feature', items: none }] : []),
+  ]
+}
