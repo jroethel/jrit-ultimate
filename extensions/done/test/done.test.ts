@@ -1,11 +1,19 @@
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { createModels } from '@earendil-works/pi-ai/models'
-import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
+import {
+  createRegistry,
+  defineExtension,
+  defineTask,
+  Harness,
+  MemoryStorage,
+} from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
+import { Metadata } from '../../../server/metadata.ts'
 import doneExtension, { Done, LIMIT, file, landed, markRead, published, update } from '../server.ts'
 import { createTestExtensionHost, eventHost, until } from '../../../test/helpers.ts'
 import { Published } from '../../artifacts/api.ts'
+import { Standing } from '../../subagents/api.ts'
 import { SubmissionLanded } from '../../workspaces/api.ts'
 import type { LandedData } from '../../workspaces/api.ts'
 
@@ -235,10 +243,17 @@ it('updates a filed row and republishes a page in a real transaction', async () 
     const { id } = await harness.commit((tx) => landed(tx, landing), context)
     await harness.commit((tx) => published(tx, page), context)
     const updated = await harness.commit(
-      (tx) => update(tx, id, { gist: 'Recipes are live', note: { text: 'From #30' } }),
+      (tx) =>
+        update(tx, id, {
+          gist: 'Recipes are live',
+          note: { text: 'From #30' },
+        }),
       context,
     )
-    expect(updated).toMatchObject({ gist: 'Recipes are live', notes: [{}, { text: 'From #30' }] })
+    expect(updated).toMatchObject({
+      gist: 'Recipes are live',
+      notes: [{}, { text: 'From #30' }],
+    })
     expect(await harness.commit((tx) => published(tx, page), context)).toMatchObject({ id: 2 })
   } finally {
     await harness.close(context)
@@ -272,6 +287,120 @@ it('files rows from real landed and published events, through the event log', as
     expect(done?.items.map((item) => item.kind)).toEqual(['landed', 'artefact'])
   } finally {
     await events.stop()
+    await harness.close(context)
+  }
+})
+
+const anchor = defineTask<null, { phase: 'done' }, null>({
+  name: 'done-test-anchor',
+  version: 1,
+  initial: () => ({ phase: 'done' }),
+  phases: {
+    done: async (_task, runtime, caller) => {
+      await runtime.commit(
+        () => ({
+          status: 'terminal',
+          outcome: { status: 'completed', result: null },
+        }),
+        caller,
+      )
+    },
+  },
+  abort: async (_task, runtime, caller) => {
+    await runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), caller)
+  },
+})
+
+it('stores chains in a real transaction: a landing derives its own, add and update take one', async () => {
+  const registry = createRegistry()
+  registry.install(defineExtension({ name: 'done-test', tasks: [anchor] }))
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    { models: createModels(), registry },
+    context,
+  )
+  const root = await harness.root(context)
+  try {
+    const at = await harness.commit(
+      (tx) =>
+        tx.appendEntry(root.id, {
+          kind: 'pi.user',
+          model: [{ role: 'user', content: 'Build it', timestamp: 1 }],
+        }),
+      context,
+    )
+    const { branch, reviewer } = await harness.commit(async (tx) => {
+      Object.assign(await tx.doc(Metadata, root.id), { title: '@ultimate' })
+      Object.assign(await tx.doc(Standing, root.id), { ultimate: root.id })
+      const branch = await tx.forkConversation(root.id, at.id, {
+        ownership: { kind: 'ownerless' },
+      })
+      Object.assign(await tx.doc(Metadata, branch.id), {
+        title: 'Build the recipe list',
+        label: 'coordinator',
+      })
+      const owner = await tx.createTask(anchor, null, {
+        ownership: { kind: 'conversation' },
+        conversationId: branch.id,
+        background: true,
+      })
+      const reviewer = await tx.createConversation({
+        ownership: { kind: 'task', taskId: owner },
+      })
+      Object.assign(await tx.doc(Metadata, reviewer.id), {
+        title: 'Review the range',
+        label: 'reviewer',
+      })
+      return { branch: branch.id, reviewer: reviewer.id }
+    }, context)
+    const row = await harness.commit(
+      (tx) => landed(tx, { ...landing, conversationId: branch }, 7, Metadata),
+      context,
+    )
+    expect(row.chain).toEqual([
+      { conversation: root.id, role: '@ultimate' },
+      {
+        conversation: branch,
+        role: 'coordinator',
+        title: 'Build the recipe list',
+      },
+      {
+        conversation: reviewer,
+        role: 'reviewer',
+        title: 'Review the range',
+        nested: true,
+      },
+      { conversation: 3, role: 'landed', title: '3 commits bbbbbbb', at: 7 },
+    ])
+    const crossing = [
+      { conversation: root.id, role: '@ultimate' },
+      {
+        role: 'message',
+        title: 'Add a tailnet-port column',
+        message: 232,
+        key: 'e7f0',
+      },
+      { project: 'deploy-kit', role: 'received', message: 141, key: 'e7f0' },
+    ]
+    const { run } = extension()
+    await harness.commit(
+      (tx) =>
+        run(tx, root.id, {
+          action: 'add',
+          kind: 'closed',
+          title: 'ultimate-ps shows each tailnet port',
+          chain: crossing,
+        }),
+      context,
+    )
+    const updated = await harness.commit(
+      (tx) => update(tx, row.id, { chain: crossing.slice(0, 2) }),
+      context,
+    )
+    expect(updated.chain).toEqual(crossing.slice(0, 2))
+    const done = await harness.snapshot(Done, 1 as ConversationId, context)
+    expect(done?.items.map((item) => item.chain?.length)).toEqual([2, 3])
+  } finally {
     await harness.close(context)
   }
 })
