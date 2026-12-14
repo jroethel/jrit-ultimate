@@ -76,7 +76,8 @@ marked as a fork setting): `concise` (default) hides his later replies; `verbose
 replied N times" that opens to them.
 
 The list groups by Date or by Message, and the board has a Message grouping too: one group per message his rows came
-from, the rows without an origin last.
+from, the rows without an origin last. On the board, messages that led to one row each share a first One row each
+column.
 
 The unread count is the Done tab's badge only: never the app icon, the Inbox count or the sidebar.
 
