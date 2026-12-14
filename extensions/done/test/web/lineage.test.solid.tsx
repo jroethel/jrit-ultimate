@@ -1,0 +1,137 @@
+import { settle } from '@ui-sdk/core/testing'
+import { flush } from 'solid-js'
+import { expect, it, vi } from 'vitest'
+import { parseConversationId } from '../../../../lib/ids.shared.ts'
+import { ExtensionName } from '@/sdk/solid'
+import type { FakeSource } from '../../../../test/web/fake-source.ts'
+import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { LineageRail } from '../../lineage.solid.tsx'
+import type { Item, Step } from '../../refs.ts'
+
+const harness = vi.hoisted(() => ({ sources: [] as FakeSource[], projects: [] as unknown[] }))
+vi.mock('../../../../web/src/sdk/client.ts', async () => {
+  const { createStore } = await import('../../../../web/src/sdk/store.ts')
+  const { createApi } = await import('../../../../web/src/sdk/api.ts')
+  const { createReads } = await import('../../../../web/src/sdk/reads.ts')
+  const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
+  const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
+  const fake = await import('../../../../test/web/fake-source.ts')
+  const server = fake.fakeSubscriptions(harness.sources)
+  const fetch = fake.answerReadsWith(async (input, init) =>
+    input === '/api/extensions/projects/actions/list'
+      ? Response.json({ result: harness.projects })
+      : (server.handle(input as string, init) ?? Response.json({ ok: true })),
+  )
+  const store = createStore({
+    eventSource: (url) => {
+      const stream = new fake.FakeSource(url)
+      harness.sources.push(stream)
+      return stream
+    },
+    fetch,
+  })
+  const api = createApi(store, { fetch })
+  return {
+    store,
+    api,
+    reads: createReads(api, store),
+    registry: createRegistry(),
+    uiState: createUiState(undefined),
+  }
+})
+
+import { registry, store } from '../../../../web/src/sdk/client.ts'
+
+const id = (value: number) => parseConversationId(value)
+
+const row = (chain?: Step[]): Item => ({
+  id: 7,
+  kind: 'closed',
+  title: 'Port column',
+  links: [],
+  notes: [],
+  at: 1000,
+  read: true,
+  chain,
+})
+
+const rail = async (item: Item) => {
+  const container = renderSolid(() => (
+    <ExtensionName value="done">
+      <LineageRail item={item} />
+    </ExtensionName>
+  ))
+  await settle()
+  return container
+}
+
+it('draws every stored step and the border where the chain crosses to another project', async () => {
+  const title = `Add a port column ${'and keep every word of a long title '.repeat(4)}`.trim()
+  const container = await rail(
+    row([
+      { role: 'you', title: 'Approved the request' },
+      { role: 'message', conversation: id(62), title, message: 232, key: 'e7f0' },
+      {
+        role: 'received',
+        project: 'my-app',
+        conversation: id(812),
+        title,
+        message: 141,
+        key: 'e7f0',
+      },
+      { role: 'reviewer', project: 'my-app', conversation: id(815), nested: true },
+      { role: 'answer', project: 'my-app', title: 'Done there' },
+    ]),
+  )
+  const steps = [...container.querySelectorAll('[data-lineage-step]')]
+  expect(steps.map((step) => step.getAttribute('data-lineage-step'))).toEqual([
+    'you',
+    'message',
+    'received',
+    'reviewer',
+    'answer',
+  ])
+  expect(steps[2].textContent).toContain(title)
+  expect(steps[2].textContent).toContain('message 141')
+  const borders = container.querySelectorAll('[data-lineage-border]')
+  expect(borders).toHaveLength(1)
+  expect(borders[0].textContent).toContain('crosses to my-app')
+  expect(borders[0].getAttribute('title')).toBe('key e7f0')
+  expect(container.querySelector('[data-lineage-project="my-app"]')?.textContent).toContain(
+    'offline',
+  )
+  expect(container.querySelector('a')).toBeNull()
+})
+
+it('links a step to its conversation in a running project, and not once that project is offline', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({ '/extensions/projects/web.solid.tsx': async () => ({ default: {} }) })
+  harness.projects = [{ name: 'my-app', url: 'http://127.0.0.1:4748', current: false }]
+  store.start()
+  onTestFinished(() => store.stop())
+  harness.sources.at(-1)!.open()
+  const container = await rail(
+    row([
+      { role: 'message', conversation: id(62) },
+      { role: 'received', project: 'my-app', conversation: id(812) },
+      { role: 'received', project: 'my-app', machine: 'build-box', conversation: id(9) },
+    ]),
+  )
+  flush()
+  await settle()
+  const links = [...container.querySelectorAll('a')].map((link) => link.getAttribute('href'))
+  expect(links).toEqual([
+    'http://127.0.0.1:4748/?conversation=',
+    'http://127.0.0.1:4748/?conversation=812',
+  ])
+  expect(
+    container.querySelector('[data-lineage-project="my-app"]:not(:has(a))')?.textContent,
+  ).toContain('build-box offline')
+})
+
+it('says so when a row has neither a chain nor a conversation', async () => {
+  const container = await rail(row())
+  expect(container.textContent).toContain('No chain recorded for this row.')
+  expect(container.querySelector('[data-lineage-step]')).toBeNull()
+})

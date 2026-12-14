@@ -114,7 +114,9 @@ export function DoneSurface() {
                 <div class="flex min-h-0 flex-1">
                   {boardView()}
                   <Show when={reading()}>
-                    <div class="flex w-[36rem] shrink-0 border-l border-border/70">{pane()}</div>
+                    <div class="flex w-[40rem] max-w-[60%] shrink-0 border-l border-border/70">
+                      {pane()}
+                    </div>
                   </Show>
                 </div>
               }

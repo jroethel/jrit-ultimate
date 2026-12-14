@@ -332,26 +332,26 @@ it('stores chains in a real transaction: a landing derives its own, add and upda
     const { branch, reviewer } = await harness.commit(async (tx) => {
       Object.assign(await tx.doc(Metadata, root.id), { title: '@ultimate' })
       Object.assign(await tx.doc(Standing, root.id), { ultimate: root.id })
-      const branch = await tx.forkConversation(root.id, at.id, {
+      const fork = await tx.forkConversation(root.id, at.id, {
         ownership: { kind: 'ownerless' },
       })
-      Object.assign(await tx.doc(Metadata, branch.id), {
+      Object.assign(await tx.doc(Metadata, fork.id), {
         title: 'Build the recipe list',
         label: 'coordinator',
       })
       const owner = await tx.createTask(anchor, null, {
         ownership: { kind: 'conversation' },
-        conversationId: branch.id,
+        conversationId: fork.id,
         background: true,
       })
-      const reviewer = await tx.createConversation({
+      const helper = await tx.createConversation({
         ownership: { kind: 'task', taskId: owner },
       })
-      Object.assign(await tx.doc(Metadata, reviewer.id), {
+      Object.assign(await tx.doc(Metadata, helper.id), {
         title: 'Review the range',
         label: 'reviewer',
       })
-      return { branch: branch.id, reviewer: reviewer.id }
+      return { branch: fork.id, reviewer: helper.id }
     }, context)
     const row = await harness.commit(
       (tx) => landed(tx, { ...landing, conversationId: branch }, 7, Metadata),

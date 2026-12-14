@@ -40,6 +40,13 @@ by date, newest first; each row shows the feature tag, title, gist, link chips, 
 pane shows the full text, the links, **Open page** for an artefact (the tailnet link when the page itself is open over
 the tailnet, else the desktop link) and the branch notes, collapsed. Opening a row marks it read. One column on phones.
 
+**Lineage** is the chain of who asked whom that led to a row. Beside a wide reading pane it is a rail; in a narrow
+pane and on phones it is a closed line under the gist that opens in place. A stored `chain` is drawn whole, grouped by
+project with a border band where it crosses to another one; a row with only a `conversation` gets the chain derived
+from this project's conversations, marked "from this project's records". A step in another project links to its
+conversation there while Projects lists that project as running; otherwise its project reads as offline and the steps
+stay, without links.
+
 The unread count is the Done tab's badge only: never the app icon, the Inbox count or the sidebar.
 
 ## Actions
