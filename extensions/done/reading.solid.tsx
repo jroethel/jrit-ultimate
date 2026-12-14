@@ -175,7 +175,7 @@ export function Reading(props: {
           </article>
         </div>
         <Show when={!props.phone}>
-          <LineageRail class="hidden @[38rem]:flex" item={props.item} />
+          <LineageRail item={props.item} />
         </Show>
       </div>
     </div>

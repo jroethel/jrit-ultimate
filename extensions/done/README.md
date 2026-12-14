@@ -65,6 +65,13 @@ from this project's conversations, marked "from this project's records". A step 
 opens the conversation. A step in another project links to its conversation there while Projects lists that project
 as running; otherwise its project reads as offline and the steps stay, without links.
 
+**Widths and the rail's side.** On a desktop, the boundary between the list and the reading pane, between the board
+and an open card, and beside the lineage rail is a thin handle: drag it to resize, double-click to reset. Each pane
+keeps a minimum and always leaves its neighbour room, so a stored width never breaks a narrow window. The panel button in the rail
+header puts the rail on the left or the right of the reading pane. Widths and side are durable UI
+state (`ext.done.listWidth`, `ext.done.paneWidth`, `ext.done.railWidth`, `ext.done.railSide`), like the filter and
+selection, not settings. The folded lineage and phones have no handles.
+
 **Origin** sits above the chain: "you said" with his words clamped to three lines; a click opens his conversation at
 that entry. "whole message" opens it in place, read live, the quoted parts bright and the rest dim; nothing of it is
 stored. "same message also led to" lists the other rows that quote the same entry. A row without an origin says

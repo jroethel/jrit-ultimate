@@ -18,6 +18,7 @@ import { FILTER, SELECTED, asFilter, filtered, shown } from './items.web.ts'
 import type { Filter, Selection } from './items.web.ts'
 import { List } from './list.solid.tsx'
 import { Reading } from './reading.solid.tsx'
+import { LIST, READING, ResizeHandle, createWidth } from './resize.solid.tsx'
 import { ReadAction } from './refs.ts'
 
 export function DoneSurface() {
@@ -35,6 +36,8 @@ export function DoneSurface() {
   const { view, grouping, listGrouping } = useView()
   const board = () => view() === 'board'
   const visible = usePageVisible()
+  const listWidth = createWidth(LIST, () => 'right')
+  const readingWidth = createWidth(READING, () => 'left')
   createEffect(
     () => {
       const row = item()
@@ -133,7 +136,11 @@ export function DoneSurface() {
                 <div class="flex min-h-0 flex-1">
                   {boardView()}
                   <Show when={reading()}>
-                    <div class="flex w-[40rem] max-w-[60%] shrink-0 border-l border-border/70">
+                    <div
+                      class="relative flex shrink-0 border-l border-border/70"
+                      style={readingWidth.style()}
+                    >
+                      <ResizeHandle label="Resize the reading pane" width={readingWidth} />
                       {pane()}
                     </div>
                   </Show>
@@ -141,7 +148,11 @@ export function DoneSurface() {
               }
             >
               <div class="flex min-h-0 flex-1">
-                <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">
+                <div
+                  class="relative flex shrink-0 flex-col border-r border-border/70"
+                  style={listWidth.style()}
+                >
+                  <ResizeHandle label="Resize the list" width={listWidth} />
                   {list()}
                 </div>
                 {pane()}
