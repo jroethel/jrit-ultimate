@@ -5,9 +5,18 @@ import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { api, cn, formatTime, useNow, useShortcut, useUiState } from '@/sdk/solid'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { KindIcon } from './chrome.solid.tsx'
-import { SELECTED, chipsOf, groupByDay, kindWord, shown } from './items.web.ts'
+import {
+  SELECTED,
+  chipsOf,
+  excerptOf,
+  groupByDay,
+  groupByMessage,
+  kindWord,
+  shown,
+} from './items.web.ts'
 import type { Selection } from './items.web.ts'
 import { Links } from './links.solid.tsx'
+import { SaidHead } from './origin.solid.tsx'
 import { ReadAction } from './refs.ts'
 import type { Item } from './refs.ts'
 
@@ -15,6 +24,7 @@ function Row(props: {
   item: Item
   current: boolean
   repo: string | null | undefined
+  quoted?: boolean
   select: (item: Item) => void
 }) {
   const chips = createMemo(() => chipsOf(props.item, props.repo))
@@ -71,10 +81,10 @@ function Row(props: {
         >
           {props.item.title}
         </span>
-        <Show when={props.item.gist}>
-          <span class="truncate text-[0.75rem] font-normal text-muted-foreground">
-            {props.item.gist}
-          </span>
+        <Show when={props.quoted ? `“${excerptOf(props.item)}”` : props.item.gist}>
+          {(line) => (
+            <span class="truncate text-[0.75rem] font-normal text-muted-foreground">{line()}</span>
+          )}
         </Show>
       </Button>
       <Links chips={chips()} item={props.item} pane={false} />
@@ -89,18 +99,23 @@ export function List(props: {
   phone: boolean
   head: JSX.Element
   repo: string | null | undefined
+  byMessage?: boolean
 }) {
   const now = useNow(60_000)
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
   const current = createMemo(() => shown(props.items, selected()))
-  const groups = createMemo(() => groupByDay(props.items, now()))
+  const groups = createMemo(() => groupByDay(props.byMessage ? [] : props.items, now()))
+  const said = createMemo(() => (props.byMessage ? groupByMessage(props.items) : []))
+  const order = createMemo(() =>
+    props.byMessage ? said().flatMap((group) => group.items) : props.items,
+  )
   const select = (item: Item) => {
     setSelected({ id: item.id, open: true })
     if (!item.read) void api.action(ReadAction, { id: item.id })
   }
   const move = (step: number) => () => {
-    const at = props.items.findIndex((candidate) => candidate.id === current()?.id)
-    const next = props.items[Math.max(0, Math.min(props.items.length - 1, at + step))]
+    const at = order().findIndex((candidate) => candidate.id === current()?.id)
+    const next = order()[Math.max(0, Math.min(order().length - 1, at + step))]
     if (next) select(next)
   }
   const keys = () => ({ when: () => !props.phone && props.items.length > 0, repeat: true })
@@ -111,6 +126,26 @@ export function List(props: {
     <div class="flex min-h-0 flex-1 flex-col">
       {props.head}
       <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-4" data-done-list>
+        <For each={said()} keyed={(group) => group.key}>
+          {(group) => (
+            <section aria-label={group().excerpts[0] ?? 'Origin not recorded'}>
+              <SaidHead class="px-3 pt-3 pb-1" said={group()} />
+              <ul class="ml-5 flex flex-col border-l border-muted-foreground/40 pl-1">
+                <For each={group().items} keyed={(item) => item.id}>
+                  {(item) => (
+                    <Row
+                      current={!props.phone && item().id === current()?.id}
+                      item={item()}
+                      quoted={group().excerpts.length > 1}
+                      repo={props.repo}
+                      select={select}
+                    />
+                  )}
+                </For>
+              </ul>
+            </section>
+          )}
+        </For>
         <For each={groups()} keyed={(group) => group.day}>
           {(group) => (
             <section aria-label={group().label}>

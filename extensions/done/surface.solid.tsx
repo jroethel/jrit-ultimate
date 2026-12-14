@@ -32,7 +32,7 @@ export function DoneSurface() {
   const now = useNow(60_000)
   const item = createMemo(() => shown(rows(), selected()))
   const reading = () => !!item() && !!selected()?.open
-  const { view, grouping } = useView()
+  const { view, grouping, listGrouping } = useView()
   const board = () => view() === 'board'
   const visible = usePageVisible()
   createEffect(
@@ -70,7 +70,15 @@ export function DoneSurface() {
       )}
     </For>
   )
-  const list = () => <List head={head()} items={rows()} phone={phone()} repo={repo()} />
+  const list = () => (
+    <List
+      byMessage={listGrouping() === 'message'}
+      head={head()}
+      items={rows()}
+      phone={phone()}
+      repo={repo()}
+    />
+  )
   const boardView = () => (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       {head()}

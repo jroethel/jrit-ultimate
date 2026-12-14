@@ -4,7 +4,7 @@ Done: the project's record of what got done (landings, published pages, assessme
 
 The `done` document on conversation 1 holds `{ next, items }`, oldest first, capped at the newest **1000** rows by
 time; older rows drop off (a published page itself stays in its folder). A row is
-`{ id, kind, title, gist?, text?, feature?, links[], notes[], chain?, conversation?, at, read, slug?, landing? }`:
+`{ id, kind, title, gist?, text?, feature?, links[], notes[], chain?, origin?, conversation?, at, read, slug?, landing? }`:
 
 - `kind`: `landed`, `assessment`, `artefact` (a published page), `decision`, `settings` (a settings or memory change)
   or `closed` (closed without building).
@@ -15,6 +15,15 @@ time; older rows drop off (a published page itself stays in its folder). A row i
   nested?, at? }`; `project` and `machine` are absent for this project on this machine, `message` and `key` name a
   cross-project message (its number in that project's log and the key both sides share), `nested` marks a helper of
   the step before.
+- `origin`: the user's own message the row came from, `{ quotes, replies? }`. A quote is `{ conversation, entry,
+  excerpt, at?, project?, machine? }`, at most **4**: `excerpt` is his exact words (at most 200 characters) for this
+  row's part of the message, two spans of one message are two quotes with the same `entry`, and a cluster is quotes
+  of several messages (a thread's follow-up included). `replies` are his later replies about it, `{ conversation,
+  entry, at }`, at most **20**. A local quote or reply must be one of his own messages in that conversation: a
+  `pi.user` he typed (it carries his device; a prompt an agent wrote does not), a `board.message` from him, or a
+  `board.answered` he gave (neither one settled for him nor a dismissal), and the
+  excerpt must appear in it word for word (whitespace may differ); `at` is taken from the entry. Anything else is
+  refused with the fix. A quote with `project` cannot be checked and is stored as given.
 - `notes`: `{ conversation?, text, at }`, what a branch added, shown as collapsible more detail inside the row. A
   branch never gets a row of its own.
 
@@ -22,11 +31,14 @@ time; older rows drop off (a published page itself stays in its folder). A row i
 
 - **Landings** file themselves: a reaction to `workspaces.landed` adds a `landed` row with the branch's title, feature,
   first summary line as the gist, the commit range and subjects, its divergence (unless "None") as the first note, and
-  its chain from this project's records: the branch's starters, the branch, its owned helpers, then the landing.
+  its chain from this project's records: the branch's starters, the branch, its owned helpers, then the landing. Its
+  origin comes from the `Origin: #<conversation>/<entry>` lines in the branch's first input (up to 4), each with the
+  message's first 200 characters, for @ultimate to narrow with `update`; no line, no origin.
 - **Published pages** file themselves: a reaction to `artifacts.published` adds an `artefact` row per slug with its
   page link (desktop and tailnet). Publishing the slug again updates that row, moves it to now and marks it unread.
 - **@ultimate** files the rest with `done {action: 'add' | 'update' | 'list'}`, with a `chain` for work that crossed
-  into another project (`update`'s chain replaces the stored one), and updates a landing's gist when it
+  into another project (`update`'s chain replaces the stored one) and an `origin` (`update`'s origin replaces the
+  stored one and leaves the chain alone), and updates a landing's gist when it
   reports; `update {id, note}` attaches a branch's detail to the row it belongs to. The tool is deferred and belongs to
   @ultimate: any other caller is refused. The user's overlay `~/.ultimate/agents/ultimate.md` adds it
   (`addTools: [done]`) with a paragraph on when to file; the shipped `agents/ultimate.md` does not name it.
@@ -51,8 +63,23 @@ from this project's conversations, marked "from this project's records". A step 
 conversation there while Projects lists that project as running; otherwise its project reads as offline and the steps
 stay, without links.
 
+**Origin** sits above the chain: "you said" with his words clamped to three lines; a click opens his conversation at
+that entry. "whole message" opens it in place, read live, the quoted parts bright and the rest dim; nothing of it is
+stored. "same message also led to" lists the other rows that quote the same entry. A row without an origin says
+"Not recorded" with the exact point its branch was started, never a guessed message. A quote from an offline project
+keeps its words and loses its link. On a phone the origin sits open between the gist and the closed Lineage line.
+
+**Lineage verbosity** (`done.lineage` in `~/.ultimate/settings.json`, the Concise/Verbose control in the rail,
+marked as a fork setting): `concise` (default) hides his later replies; `verbose` adds one closed line "then you
+replied N times" that opens to them.
+
+The list groups by Date or by Message, and the board has a Message grouping too: one group per message his rows came
+from, the rows without an origin last.
+
 The unread count is the Done tab's badge only: never the app icon, the Inbox count or the sidebar.
 
 ## Actions
 
 - `read { id }` marks one row read; `read { all: true }` marks every row read. Both return `{ read }`, how many changed.
+- `message { conversation, entry }` returns `{ text, at }`, one of the user's own messages in this project, read live.
+- `settings {}` returns `{ lineage }`; `settings { lineage }` sets it in the user settings first.
