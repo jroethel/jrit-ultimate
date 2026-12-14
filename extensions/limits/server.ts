@@ -9,7 +9,7 @@ import {
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { claudeReading, codexReading } from './readings.ts'
+import { claudeReading, codexReading, zaiReading } from './readings.ts'
 import { LimitsDoc } from './refs.ts'
 import type { LimitsState, Reading } from './refs.ts'
 
@@ -25,14 +25,13 @@ const State = defineDoc<LimitsState>({
 export const docs = [State]
 
 export const CODEX = 'openai-codex'
+const ZAI = 'zai'
 const CLAUDE = 'claude-code'
-const CODEX_EVERY = 10 * 60_000
+const ASK_EVERY = 10 * 60_000
 const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
+const ZAI_URL = 'https://api.z.ai/api/monitor/usage/quota/limit'
 
 type Host = Pick<ExtensionHost, 'harness' | 'modelRuntime' | 'onOpen'>
-
-const codexDue = (state: LimitsState | undefined, now: number) =>
-  (state?.codexAskedAt ?? 0) + CODEX_EVERY <= now
 
 const accountOf = (token: string) => {
   const claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString()) as {
@@ -72,6 +71,36 @@ export async function fetchCodex(
   }
 }
 
+export async function fetchZai(
+  key: () => Promise<string | undefined>,
+  now: number,
+  request: typeof fetch = fetch,
+): Promise<Reading | string> {
+  let token: string | undefined
+  try {
+    token = await key()
+  } catch (error) {
+    console.error('limits: Z.AI key unavailable:', (error as Error).name)
+    return 'login unavailable'
+  }
+  try {
+    if (!token) return 'not logged in'
+    const response = await request(ZAI_URL, {
+      headers: {
+        authorization: token,
+        'accept-language': 'en-US,en',
+        'content-type': 'application/json',
+      },
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!response.ok) return `HTTP ${response.status}`
+    return zaiReading(await response.json(), now) ?? 'unexpected response'
+  } catch (error) {
+    console.error('limits: Z.AI quota request failed:', (error as Error).name)
+    return 'request failed'
+  }
+}
+
 export function apply(doc: LimitsState, provider: string, result: Reading | string, now: number) {
   const before = doc.readings[provider]
   const reading =
@@ -86,6 +115,8 @@ export function apply(doc: LimitsState, provider: string, result: Reading | stri
 const codexLoggedIn = (host: Host) =>
   host.modelRuntime.getProviderAuthStatus(CODEX).configured && host.modelRuntime.isUsingOAuth(CODEX)
 
+const zaiConfigured = (host: Host) => host.modelRuntime.getProviderAuthStatus(ZAI).configured
+
 const claudePlanLabel = (host: Host) => {
   const status = host.modelRuntime.getProviderAuthStatus(CLAUDE)
   return 'label' in status ? status.label : undefined
@@ -94,20 +125,29 @@ const claudePlanLabel = (host: Host) => {
 export default function limits(host: Host) {
   const commit = <T>(work: (doc: LimitsState) => T) =>
     host.harness().commit(async (tx) => work(await tx.doc(State, ROOT_CONVERSATION_ID)), context)
-  const refreshCodex = async () => {
-    if (!codexLoggedIn(host)) return
+  const refresh = async (
+    provider: string,
+    asked: 'codexAskedAt' | 'zaiAskedAt',
+    read: typeof fetchCodex,
+  ) => {
     const now = Date.now()
     const claimed = await commit((doc) => {
-      if (!codexDue(doc, now)) return false
-      doc.codexAskedAt = now
+      if ((doc[asked] ?? 0) + ASK_EVERY > now) return false
+      doc[asked] = now
       return true
     })
     if (!claimed) return
-    const result = await fetchCodex(
-      async () => (await host.modelRuntime.getAuth(CODEX))?.auth.apiKey,
+    const result = await read(
+      async () => (await host.modelRuntime.getAuth(provider))?.auth.apiKey,
       now,
     )
-    await commit((doc) => apply(doc, CODEX, result, now))
+    await commit((doc) => apply(doc, provider, result, now))
+  }
+  const refreshCodex = async () => {
+    if (codexLoggedIn(host)) await refresh(CODEX, 'codexAskedAt', fetchCodex)
+  }
+  const refreshZai = async () => {
+    if (zaiConfigured(host)) await refresh(ZAI, 'zaiAskedAt', fetchZai)
   }
   const record = (why: string, work: Promise<void>) =>
     inProcess(
@@ -116,6 +156,7 @@ export default function limits(host: Host) {
     )
   host.onOpen(async () => {
     record('a usage reading is advisory: the next Codex answer asks again', refreshCodex())
+    record('a usage reading is advisory: the next Z.AI answer asks again', refreshZai())
   })
   return defineExtension({
     name: 'limits',
@@ -124,6 +165,8 @@ export default function limits(host: Host) {
         afterResponse(message) {
           if (message.provider === CODEX)
             record('a usage reading is advisory: the next Codex answer asks again', refreshCodex())
+          if (message.provider === ZAI)
+            record('a usage reading is advisory: the next Z.AI answer asks again', refreshZai())
           if (message.provider !== CLAUDE) return
           const now = Date.now()
           const reading = claudeReading(message, now, claudePlanLabel(host))
