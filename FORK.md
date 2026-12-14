@@ -31,6 +31,7 @@ when only one platform made it necessary.
 | `extensions/artifacts`: `publish` tool and a server of its own for produced pages                                       | All      | Links to produced HTML came from a branch's background `http.server` and died with the branch or a restart, and never opened on the phone. Pages are copied into one folder per machine (`~/.ultimate/artifacts`, `artifacts.root`) and served on a stored loopback port apart from Ultimate's origin, by whichever running Ultimate holds the lock, and on a stable tailnet port for allowed logins.                                                                                       |                        |
 | `TailscaleApi.publish` (`extensions/tailscale/api.ts`, `server.ts`)                                                     | All      | `artifacts` needs a second, stable tailnet port that startup cleanup keeps, checked against the same `tailscale.allow`; about 40 lines in the upstream-owned extension.                                                                                                                                                                                                                                                                                                                     | `4a5c84d3`             |
 | `extensions/done`: the Done tab, a record of what got done                                                              | All      | Results (landings, published pages, assessments, decisions) were scattered through transcripts with no landing summary to check back on. A `done` document per project, filed by reactions to `workspaces.landed` and `artifacts.published` and by @ultimate's `done` tool, read in its own tab after Inbox with unread marks; branch detail shows as collapsible notes inside a row. Inbox and `agents/ultimate.md` stay untouched: the tool reaches @ultimate through the user's overlay. |                        |
+| `extensions/limits`: GLM Coding Plan (Z.AI) quota reader                                                                | All      | GLM work runs on the Z.AI plan, whose limits upstream shows nowhere. The chip reads the plan's own quota endpoint at most every 10 minutes with the stored key; quota pace is not ported.                                                                                                                                                                                                                                                                                                   |                        |
 
 Nothing here is specific to a Linux VM or VPS.
 
@@ -40,8 +41,8 @@ Nothing here is specific to a Linux VM or VPS.
   all platforms). Without it a configured pi-opentelemetry package fails to import its peer, the host says
   "OpenTelemetry export is off" at each start and runs on without export. A port also has to match the package by
   its real path, or it does nothing behind a symlinked Pi npm folder, as in a preview.
-- Telemetry tab in System, overlay Changes tab in the definition editor, quota pace, families grouped by where they
-  are set: each decided separately.
+- Telemetry tab in System, overlay Changes tab in the definition editor, quota pace (the per-window pace, the agent
+  note and its setting; the Z.AI reader is carried), families grouped by where they are set: each decided separately.
 
 ## Dropped for now, to be redesigned on v2
 

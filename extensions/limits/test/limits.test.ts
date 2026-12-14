@@ -12,8 +12,8 @@ import {
 import type { Extension } from '@earendil-works/pi-durable'
 import { afterEach, expect, it, vi } from 'vitest'
 import { until } from '../../../test/helpers.ts'
-import { claudeReading, codexReading } from '../readings.ts'
-import limits, { apply, docs, fetchCodex } from '../server.ts'
+import { claudeReading, codexReading, zaiReading } from '../readings.ts'
+import limits, { apply, docs, fetchCodex, fetchZai } from '../server.ts'
 import type { LimitsState } from '../refs.ts'
 
 const now = Date.parse('2026-11-29T12:00:00Z')
@@ -97,7 +97,68 @@ it('keeps the last Codex windows when a refresh fails, and never stores provider
   expect(logged.join('\n')).not.toContain('secret')
 })
 
-async function launch(storage = new MemoryStorage(), codex = false, seed?: LimitsState) {
+it('reads the Z.AI quota of a credits plan and keeps the last windows when a refresh fails', async () => {
+  const H = 3600_000
+  const limit = { type: 'CREDIT_LIMIT', usage: 12000, currentValue: 471, remaining: 11528 }
+  const body = {
+    code: 200,
+    success: true,
+    data: {
+      level: 'pro',
+      limits: [
+        { ...limit, unit: 6, number: 1, percentage: 40, nextResetTime: now + 6 * 24 * H },
+        { ...limit, unit: 3, number: 5, percentage: 100, nextResetTime: now + 2 * H },
+        { ...limit, unit: 5, number: 1, percentage: 3 },
+      ],
+    },
+  }
+  const good = zaiReading(body, now)!
+  expect(good).toEqual({
+    at: now,
+    plan: 'pro',
+    windows: [
+      { name: 'seven_day', used: 40, resetsAt: now + 6 * 24 * H },
+      { name: 'five_hour', used: 100, resetsAt: now + 2 * H, limited: true },
+    ],
+  })
+  expect(zaiReading({ data: { limits: [{ type: 'TOKENS_LIMIT', percentage: 5 }] } }, now)).toBe(
+    undefined,
+  )
+  const doc: LimitsState = { readings: {} }
+  const token = 'secret-zai-key'
+  const sent: RequestInit[] = []
+  const ok = (async (_url: string, init: RequestInit) => (
+    sent.push(init),
+    Response.json(body)
+  )) as unknown as typeof fetch
+  apply(doc, 'zai', await fetchZai(async () => token, now, ok), now)
+  expect(doc.readings.zai).toEqual(good)
+  expect(sent[0].headers).toMatchObject({ authorization: token })
+  const logged: string[] = []
+  const log = vi
+    .spyOn(console, 'error')
+    .mockImplementation((...args) => void logged.push(format(...args)))
+  const broken = (async () => {
+    throw new TypeError(`Invalid header value "${token}"`)
+  }) as typeof fetch
+  apply(doc, 'zai', await fetchZai(async () => token, now + 1, broken), now + 1)
+  expect(doc.readings.zai).toEqual({ ...good, error: 'request failed' })
+  const refused = async () => new Response(`bad key ${token}`, { status: 401 })
+  apply(doc, 'zai', await fetchZai(async () => token, now + 2, refused), now + 2)
+  expect(doc.readings.zai).toEqual({ ...good, error: 'HTTP 401' })
+  const empty = async () => Response.json({ msg: token })
+  apply(doc, 'zai', await fetchZai(async () => token, now + 3, empty), now + 3)
+  expect(doc.readings.zai).toEqual({ ...good, error: 'unexpected response' })
+  log.mockRestore()
+  expect(JSON.stringify(doc)).not.toContain('secret')
+  expect(logged.join('\n')).not.toContain('secret')
+})
+
+async function launch(
+  storage = new MemoryStorage(),
+  configured: string[] = [],
+  seed?: LimitsState,
+) {
   const models = createModels()
   const faux = fauxProvider({ provider: 'claude-code' })
   models.setProvider(faux.provider)
@@ -109,8 +170,8 @@ async function launch(storage = new MemoryStorage(), codex = false, seed?: Limit
     harness: () => harness,
     onOpen: (opener: () => Promise<void>) => void openers.push(opener),
     modelRuntime: {
-      getProviderAuthStatus: () => ({ configured: codex }),
-      isUsingOAuth: () => codex,
+      getProviderAuthStatus: (provider: string) => ({ configured: configured.includes(provider) }),
+      isUsingOAuth: (provider: string) => configured.includes(provider),
       getAuth: async () => ({ auth: { apiKey: 'header.eyJ4IjoxfQ.signature' } }),
     },
   } as unknown as Parameters<typeof limits>[0]
@@ -128,25 +189,31 @@ async function launch(storage = new MemoryStorage(), codex = false, seed?: Limit
   return { harness, faux, storage }
 }
 
-it('a failed Codex request is not repeated by a reopen within 10 minutes', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('', { status: 503 }))
-  vi.stubGlobal('fetch', fetch)
-  try {
-    const hourAgo = Date.now() - 3600_000
-    const old = { at: hourAgo, windows: [{ name: 'seven_day', used: 65 }] }
-    const first = await launch(undefined, true, { readings: { 'openai-codex': old } })
-    const read = (harness: Harness) => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
-    await until(async () => !!(await read(first.harness))?.readings['openai-codex'].error)
-    expect((await read(first.harness))!.readings['openai-codex'].at).toBe(hourAgo)
-    expect((await read(first.harness))!.readings['openai-codex'].error).toBe('HTTP 503')
-    await first.harness.close(context)
-    const second = await launch(first.storage, true)
-    await until(async () => (await read(second.harness))?.codexAskedAt !== undefined)
-    expect(fetch).toHaveBeenCalledTimes(1)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
+it.each([
+  ['openai-codex', 'codexAskedAt'],
+  ['zai', 'zaiAskedAt'],
+] as const)(
+  'a failed %s request is not repeated by a reopen within 10 minutes',
+  async (provider, asked) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('', { status: 503 }))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const hourAgo = Date.now() - 3600_000
+      const old = { at: hourAgo, windows: [{ name: 'seven_day', used: 65 }] }
+      const first = await launch(undefined, [provider], { readings: { [provider]: old } })
+      const read = (harness: Harness) => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
+      await until(async () => !!(await read(first.harness))?.readings[provider].error)
+      expect((await read(first.harness))!.readings[provider].at).toBe(hourAgo)
+      expect((await read(first.harness))!.readings[provider].error).toBe('HTTP 503')
+      await first.harness.close(context)
+      const second = await launch(first.storage, [provider])
+      await until(async () => (await read(second.harness))?.[asked] !== undefined)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  },
+)
 
 it("a Claude Code answer in any conversation updates conversation 1's reading", async () => {
   const { harness, faux } = await launch()
