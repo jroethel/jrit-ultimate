@@ -38,6 +38,9 @@ export function originLines(text: string) {
 
 export const local = (quote: Quote) => quote.project === undefined
 
+export const messageKey = (quote: Quote) =>
+  `${quote.project ?? ''}/${quote.machine ?? ''}/${quote.conversation}/${quote.entry}`
+
 export function siblingsOf(item: Item, items: readonly Item[]) {
   const mine = new Set(
     (item.origin?.quotes ?? [])
