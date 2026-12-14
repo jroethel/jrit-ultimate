@@ -20,7 +20,8 @@ time; older rows drop off (a published page itself stays in its folder). A row i
   row's part of the message, two spans of one message are two quotes with the same `entry`, and a cluster is quotes
   of several messages (a thread's follow-up included). `replies` are his later replies about it, `{ conversation,
   entry, at }`, at most **20**. A local quote or reply must be one of his own messages in that conversation: a
-  `pi.user` input, a `board.message` from the user, or a `board.answered` he gave (not one settled for him), and the
+  `pi.user` he typed (it carries his device; a prompt an agent wrote does not), a `board.message` from him, or a
+  `board.answered` he gave (neither one settled for him nor a dismissal), and the
   excerpt must appear in it word for word (whitespace may differ); `at` is taken from the entry. Anything else is
   refused with the fix. A quote with `project` cannot be checked and is stored as given.
 - `notes`: `{ conversation?, text, at }`, what a branch added, shown as collapsible more detail inside the row. A

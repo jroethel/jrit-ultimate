@@ -30,7 +30,10 @@ import type { Item, Quote, Reply, Verbosity } from './refs.ts'
 const none = {}
 const useSettings = () => useAction(SettingsAction, none, { conversation: ROOT, onError: keepLast })
 const useMessage = (of: () => { conversation: number; entry: number }) =>
-  useAction(MessageAction, of, { conversation: ROOT, onError: keepLast })
+  useAction(MessageAction, () => ({ conversation: of().conversation, entry: of().entry }), {
+    conversation: ROOT,
+    onError: keepLast,
+  })
 
 function openAt(conversation: Quote['conversation'], entry: number) {
   events.emit('messages:open', { conversation, entry })

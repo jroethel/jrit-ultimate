@@ -419,11 +419,12 @@ it('records an origin from his own words, refuses anything else, and pre-fills a
   const root = await harness.root(context)
   try {
     const said = 'how about adding:\n- a kanban option with columns for status\n- a lineage rail'
-    const { typed, answer, mine } = await harness.commit(async (tx) => {
+    const { typed, answer, mine, card } = await harness.commit(async (tx) => {
       Object.assign(await tx.doc(Standing, root.id), { ultimate: root.id })
       const said1 = await tx.appendEntry(root.id, {
         kind: 'pi.user',
         input: true,
+        data: { device: 'desktop' },
         model: [{ role: 'user', content: said, timestamp: 100 }],
       } as never)
       const answered = await tx.appendEntry(root.id, {
@@ -442,7 +443,13 @@ it('records an origin from his own words, refuses anything else, and pre-fills a
         kind: 'pi.assistant',
         model: [{ role: 'assistant', content: [{ type: 'text', text: 'a kanban option' }] }],
       } as never)
-      return { typed: said1.id, answer: answered.id, mine: own.id }
+      const settled = await tx.appendEntry(root.id, {
+        kind: 'board.message',
+        input: true,
+        data: { id: 10, from: 'user', text: 'a kanban option', via: root.id },
+        model: [{ role: 'user', content: 'a kanban option', timestamp: 250 }],
+      } as never)
+      return { typed: said1.id, answer: answered.id, mine: own.id, card: settled.id }
     }, context)
     const { run } = extension()
     const add = (origin: object) =>
@@ -464,6 +471,9 @@ it('records an origin from his own words, refuses anything else, and pre-fills a
     await expect(
       add({ quotes: [{ conversation: root.id, entry: mine, excerpt: 'a kanban option' }] }),
     ).rejects.toThrow("not one of the user's own messages")
+    await expect(
+      add({ quotes: [{ conversation: root.id, entry: card, excerpt: 'a kanban option' }] }),
+    ).rejects.toThrow("not one of the user's own messages")
     const chain = [{ role: '@ultimate', conversation: root.id }]
     await harness.commit((tx) => update(tx, 1, { chain }), context)
     const updated = await harness.commit(
@@ -481,17 +491,40 @@ it('records an origin from his own words, refuses anything else, and pre-fills a
     const branch = async (prompt: string) =>
       harness.commit(async (tx) => {
         const fork = await tx.forkConversation(root.id, mine, { ownership: { kind: 'ownerless' } })
-        await tx.appendEntry(fork.id, {
-          kind: 'board.message',
+        const input = await tx.appendEntry(fork.id, {
+          kind: 'pi.user',
           input: true,
-          model: [{ role: 'user', content: prompt, timestamp: 300 }],
+          model: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: prompt },
+                { type: 'image', data: 'AA==', mimeType: 'image/png' },
+              ],
+              timestamp: 300,
+            },
+          ],
         } as never)
-        return fork.id
+        return { id: fork.id, prompt: input.id }
       }, context)
-    const traced = await branch(
+    const tracedBranch = await branch(
       `Build it.\n\nOrigin: #${root.id}/${typed}\nOrigin: #${root.id}/${answer}\n`,
     )
-    const untraced = await branch('Build it.')
+    const traced = tracedBranch.id
+    const untraced = (await branch('Build it.')).id
+    await expect(
+      harness.commit(
+        (tx) =>
+          run(tx, root.id, {
+            action: 'update',
+            id: 1,
+            origin: {
+              quotes: [{ conversation: traced, entry: tracedBranch.prompt, excerpt: 'Build it.' }],
+            },
+          }),
+        context,
+      ),
+    ).rejects.toThrow('never a prompt an agent wrote')
     const first = await harness.commit(
       (tx) => landed(tx, { ...landing, conversationId: traced }, Metadata),
       context,
