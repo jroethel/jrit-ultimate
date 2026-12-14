@@ -1,6 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { compareUrl } from '../../lib/compare.shared.ts'
 import { KINDS } from './kinds.shared.ts'
+import { local, messageKey } from './origin.shared.ts'
 import type { Item, Kind } from './refs.ts'
 
 export const SURFACE = 'done'
@@ -86,6 +87,38 @@ export function groupByDay(items: readonly Item[], now: number): Group[] {
   return groups
 }
 
+export type Said = { key: string; at?: number; excerpts: string[]; items: Item[] }
+
+const saidBy = (item: Item) => item.origin?.quotes.find(local) ?? item.origin?.quotes[0]
+
+export function excerptOf(item: Item) {
+  const first = saidBy(item)
+  return (item.origin?.quotes ?? [])
+    .filter((quote) => first && messageKey(quote) === messageKey(first))
+    .map((quote) => quote.excerpt)
+    .join(' … ')
+}
+
+export function groupByMessage(items: readonly Item[]): Said[] {
+  const groups = new Map<string, Said>()
+  for (const item of items) {
+    const quote = saidBy(item)
+    const key = quote ? messageKey(quote) : ''
+    const group = groups.get(key) ?? { key, at: quote?.at, excerpts: [], items: [] }
+    const excerpt = excerptOf(item)
+    if (excerpt && !group.excerpts.includes(excerpt)) group.excerpts.push(excerpt)
+    group.items.push(item)
+    groups.set(key, group)
+  }
+  const none = groups.get('')
+  groups.delete('')
+  const newest = (said: Said) => said.at ?? said.items[0].at
+  return [
+    ...[...groups.values()].toSorted((a, b) => newest(b) - newest(a)),
+    ...(none ? [none] : []),
+  ]
+}
+
 export function httpUrl(value: string | undefined): string | undefined {
   if (!value || !URL.canParse(value)) return undefined
   const url = new URL(value)
@@ -139,18 +172,30 @@ export function chipsOf(
 export const VIEW = 'ext.done.view'
 export const GROUP = 'ext.done.group'
 export type View = 'list' | 'board'
-export type Grouping = 'kind' | 'feature' | 'read'
-export const groupings: readonly Grouping[] = ['kind', 'feature', 'read']
+export const LIST_GROUP = 'ext.done.listGroup'
+export type ListGrouping = 'date' | 'message'
+export const asListGrouping = (stored: unknown): ListGrouping =>
+  stored === 'message' ? 'message' : 'date'
+export type Grouping = 'kind' | 'feature' | 'read' | 'message'
+export const groupings: readonly Grouping[] = ['kind', 'feature', 'read', 'message']
 export const groupingWord: Record<Grouping, string> = {
   kind: 'Type',
   feature: 'Feature',
   read: 'Read',
+  message: 'Message',
 }
 export const asView = (stored: unknown): View => (stored === 'board' ? 'board' : 'list')
 export const asGrouping = (stored: unknown): Grouping =>
   groupings.find((grouping) => grouping === stored) ?? 'kind'
 
-export type Column = { key: string; label: string; feature?: string; items: Item[] }
+export type Column = {
+  key: string
+  label: string
+  feature?: string
+  said?: Said
+  quoted?: boolean
+  items: Item[]
+}
 
 export function columnsOf(items: readonly Item[], grouping: Grouping): Column[] {
   const by = (key: (item: Item) => string | undefined) => {
@@ -174,6 +219,31 @@ export function columnsOf(items: readonly Item[], grouping: Grouping): Column[] 
     return (['unread', 'read'] as const)
       .filter((key) => groups.has(key))
       .map((key) => ({ key, label: key === 'read' ? 'Read' : 'Unread', items: groups.get(key)! }))
+  }
+  if (grouping === 'message') {
+    const said = groupByMessage(items)
+    const single = said.filter((group) => group.key && group.items.length === 1)
+    return [
+      ...said
+        .filter((group) => !group.key || group.items.length > 1)
+        .map((group) => ({
+          key: `message:${group.key}`,
+          label: group.key ? `You said: ${group.excerpts[0]}` : 'Origin not recorded',
+          said: group,
+          quoted: group.excerpts.length > 1,
+          items: group.items,
+        })),
+      ...(single.length
+        ? [
+            {
+              key: 'one-row',
+              label: 'One row each',
+              quoted: true,
+              items: single.flatMap((group) => group.items),
+            },
+          ]
+        : []),
+    ].toSorted((a, b) => Number(a.key === 'message:') - Number(b.key === 'message:'))
   }
   const groups = by((item) => item.feature)
   const none = groups.get('') ?? []

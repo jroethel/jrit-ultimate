@@ -3,8 +3,9 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { api, cn, formatTime, useUiState } from '@/sdk/solid'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { KindIcon } from './chrome.solid.tsx'
-import { SELECTED, chipsOf, columnsOf, kindWord, shown } from './items.web.ts'
+import { SELECTED, chipsOf, columnsOf, excerptOf, kindWord, shown } from './items.web.ts'
 import type { Grouping, Selection } from './items.web.ts'
+import { SaidHead } from './origin.solid.tsx'
 import { ReadAction } from './refs.ts'
 import type { Item } from './refs.ts'
 
@@ -12,6 +13,7 @@ function Card(props: {
   item: Item
   current: boolean
   feature: boolean
+  quoted?: boolean
   repo: string | null | undefined
   select: (item: Item) => void
 }) {
@@ -48,8 +50,17 @@ function Card(props: {
         >
           {props.item.title}
         </span>
-        <Show when={props.item.gist}>
-          <span class="truncate text-[0.75rem] text-muted-foreground">{props.item.gist}</span>
+        <Show
+          when={props.quoted}
+          fallback={
+            <Show when={props.item.gist}>
+              <span class="truncate text-[0.75rem] text-muted-foreground">{props.item.gist}</span>
+            </Show>
+          }
+        >
+          <span class="my-0.5 line-clamp-3 border-l-2 border-border pl-2 text-[0.75rem] leading-[1.0625rem] text-foreground/70">
+            {excerptOf(props.item)}
+          </span>
         </Show>
         <Show when={links() > 0}>
           <span class="font-mono text-[0.625rem] text-muted-foreground/80">
@@ -85,12 +96,19 @@ export function Board(props: {
             aria-label={column().label}
             class="flex w-60 shrink-0 snap-start flex-col pointer-coarse:w-[80vw]"
           >
-            <h3 class="flex min-w-0 items-center gap-1.5 px-1 pb-2 section-label">
-              <Show when={column().feature} fallback={column().label}>
-                {(feature) => <FeatureTag class="max-w-full min-w-0" feature={feature()} />}
-              </Show>
-              <span class="text-muted-foreground/60">{column().items.length}</span>
-            </h3>
+            <Show
+              when={column().said}
+              fallback={
+                <h3 class="flex min-w-0 items-center gap-1.5 px-1 pb-2 section-label">
+                  <Show when={column().feature} fallback={column().label}>
+                    {(feature) => <FeatureTag class="max-w-full min-w-0" feature={feature()} />}
+                  </Show>
+                  <span class="text-muted-foreground/60">{column().items.length}</span>
+                </h3>
+              }
+            >
+              {(said) => <SaidHead class="px-1 pb-2" said={said()} />}
+            </Show>
             <ul class="flex min-h-0 flex-col gap-1.5 overflow-y-auto">
               <For each={column().items} keyed={(item) => item.id}>
                 {(item) => (
@@ -98,6 +116,7 @@ export function Board(props: {
                     current={!props.phone && item().id === current()?.id}
                     feature={props.grouping !== 'feature' || !column().feature}
                     item={item()}
+                    quoted={column().quoted}
                     repo={props.repo}
                     select={select}
                   />
