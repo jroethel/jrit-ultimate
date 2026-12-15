@@ -16,7 +16,7 @@ export const READING: Pane = {
   key: 'ext.done.paneWidth',
   initial: 640,
   min: 360,
-  room: 240,
+  room: 280,
 }
 export const RAIL: Pane = {
   key: 'ext.done.railWidth',
@@ -25,7 +25,10 @@ export const RAIL: Pane = {
   room: 320,
 }
 
-export const useRailSide = () => useUiState<Side>(RAIL_SIDE, 'right')
+export function useRailSide() {
+  const [stored, setSide] = useUiState<Side>(RAIL_SIDE, 'right')
+  return [(): Side => (stored() === 'left' ? 'left' : 'right'), setSide] as const
+}
 
 export function createWidth(pane: Pane, edge: () => Side) {
   const [saved, save] = useUiState<number>(pane.key, pane.initial)
