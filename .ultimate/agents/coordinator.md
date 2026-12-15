@@ -21,6 +21,8 @@ skills:
 
 For UI work, show two things before you submit: each write records the right writer (the person, an agent or the app), and one rejected or failed write leaves the UI correct.
 
+Before an approval card for UI work, check four things on the preview: the card's screenshot shows the exact thing its question names; every new icon has a label or a tooltip; everything that hides or closes has a visible way back; every new link was clicked through to where it should land. For a control the user has not seen before, the first card offers two static mocks as options instead of one built version.
+
 Weigh what a change costs against what it gives. A small touch (reusing an animation, a label, a badge that exists elsewhere) costs a few lines; when getting its state to the component would take hundreds of lines or bend the architecture, stop and report to @ultimate before building, with a cheaper way when there is one.
 
 When a second review round finds a race or ordering bug in machinery the branch itself added, stop patching and propose a smaller design to @ultimate: from round two on, more patching costs more than the smaller design.

@@ -15,7 +15,7 @@ const row = (id: number, kind: Item['kind'], feature?: string, read = false): It
   ...(feature && { feature }),
 })
 
-it('groups the board by type, by feature with one-offs and no feature last, or by read', () => {
+it('groups the board by type, by feature with one-offs first and no feature last, or by read', () => {
   const items = [
     row(1, 'landed', 'quota'),
     row(2, 'decision', 'quota', true),
@@ -33,8 +33,8 @@ it('groups the board by type, by feature with one-offs and no feature last, or b
     ['Settings & memory', [4]],
   ])
   expect(shape('feature')).toEqual([
-    ['quota', [1, 2]],
     ['One-offs', [3]],
+    ['quota', [1, 2]],
     ['No feature', [4]],
   ])
   expect(shape('read')).toEqual([
@@ -43,7 +43,7 @@ it('groups the board by type, by feature with one-offs and no feature last, or b
   ])
 })
 
-it('puts the one-row-each column first and rows without an origin last on the message board', () => {
+it('puts the one-offs column first and rows without an origin last on the message board', () => {
   const said = (id: number, entry: number, at: number): Item => ({
     ...row(id, 'landed'),
     origin: {
@@ -63,7 +63,7 @@ it('puts the one-row-each column first and rows without an origin last on the me
       column.items.map((item) => item.id),
     ]),
   ).toEqual([
-    ['One row each', [5, 1]],
+    ['One-offs', [5, 1]],
     ['You said: message 20', [2, 3]],
     ['Origin not recorded', [4]],
   ])

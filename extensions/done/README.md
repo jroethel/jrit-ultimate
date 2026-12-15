@@ -55,7 +55,7 @@ the tailnet, else the desktop link) and the branch notes, collapsed. Opening a r
 
 **Board** (the List/Board toggle in the header) shows the same filtered rows as read-only groups: by type, by
 feature, by read/unread, by message or by date (one group per day, newest first, labelled like the list's days; stored
-as `time`), offered in alphabetical order; features with one row share a One-offs group. The **Layout** switch
+as `time`), offered in alphabetical order; features with one row share a first One-offs group. The **Layout** switch
 (column and row icons) beside the List/Board toggle lays each group out as a
 column (groups side by side, cards top to bottom) or as a row (groups stacked, cards left to right, each row scrolling
 on its own), in the same order, stored as `ext.done.boardLayout`. Either way the board keeps room for one whole
@@ -89,8 +89,8 @@ marked as a fork setting): `concise` (default) hides his later replies; `verbose
 replied N times" that opens to them.
 
 The list groups by Date or by Message, and the board has a Message grouping too: one group per message his rows came
-from, the rows without an origin last. On the board, messages that led to one row each share a first One row each
-column.
+from, the rows without an origin last. On the board, messages that led to one row each share a first One-offs
+group.
 
 The unread count is the Done tab's badge only: never the app icon, the Inbox count or the sidebar.
 

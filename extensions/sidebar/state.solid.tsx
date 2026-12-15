@@ -58,11 +58,12 @@ export const shell = {
   },
 }
 
-export const standingAgent = (conversation: SidebarConversation) =>
-  conversation.label === 'lander' ||
-  (conversation.label === 'agent' &&
-    conversation.parentConversationId === undefined &&
-    conversation.ownerTaskId === undefined)
+export const standingAgent = (conversation: SidebarConversation, concluded: ReadonlySet<number>) =>
+  !concluded.has(conversation.id) &&
+  (conversation.label === 'lander' ||
+    (conversation.label === 'agent' &&
+      conversation.parentConversationId === undefined &&
+      conversation.ownerTaskId === undefined))
 
 export const newestInputFirst = (a: SidebarConversation, b: SidebarConversation) =>
   (b.inputAt ?? 0) - (a.inputAt ?? 0) || b.id - a.id
