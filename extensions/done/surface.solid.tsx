@@ -1,5 +1,5 @@
 import { CheckCheck, CircleCheckBig } from '@lucide/solid'
-import { For, Show, createEffect, createMemo } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   Header,
@@ -13,8 +13,18 @@ import {
 } from '@/sdk/solid'
 import { useGithubRepo } from '../workspaces/ui.solid.tsx'
 import { Board } from './board.solid.tsx'
-import { Badge, Filters, Pick, ViewToggle, Zero, useDone, useView } from './chrome.solid.tsx'
-import { FILTER, SELECTED, asFilter, filtered, shown } from './items.web.ts'
+import {
+  Badge,
+  Filters,
+  NoMatch,
+  Pick,
+  SearchBox,
+  ViewToggle,
+  Zero,
+  useDone,
+  useView,
+} from './chrome.solid.tsx'
+import { FILTER, SELECTED, asFilter, filtered, searched, shown } from './items.web.ts'
 import type { Filter, Selection } from './items.web.ts'
 import { List } from './list.solid.tsx'
 import { Reading } from './reading.solid.tsx'
@@ -26,7 +36,9 @@ export function DoneSurface() {
   const repo = useGithubRepo()
   const [stored] = useUiState<Filter>(FILTER, 'all')
   const filter = () => asFilter(stored())
-  const rows = createMemo(() => filtered(items(), filter()))
+  const [query, setQuery] = createSignal('')
+  const matching = createMemo(() => searched(items(), query()))
+  const rows = createMemo(() => filtered(matching(), filter()))
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
   const viewport = useViewport()
   const phone = () => viewport() !== 'desktop'
@@ -51,8 +63,9 @@ export function DoneSurface() {
   )
   const close = () => setSelected((current) => current && { ...current, open: false })
   const head = () => (
-    <div class="px-3 pt-3 pb-1">
-      <Filters items={items()} />
+    <div class="flex flex-col gap-2 px-3 pt-3 pb-1">
+      <SearchBox phone={phone()} query={query()} setQuery={setQuery} />
+      <Filters items={matching()} />
     </div>
   )
   const open = createMemo(() => {
@@ -73,9 +86,15 @@ export function DoneSurface() {
       )}
     </For>
   )
+  const empty = () => (
+    <Show when={query().trim()} fallback={<Zero filter={filter()} />}>
+      <NoMatch onClear={() => setQuery('')} query={query()} />
+    </Show>
+  )
   const list = () => (
     <List
       byMessage={listGrouping() === 'message'}
+      empty={empty()}
       head={head()}
       items={rows()}
       phone={phone()}
@@ -85,12 +104,20 @@ export function DoneSurface() {
   const boardView = () => (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       {head()}
-      <Show when={!phone() && !reading()}>
+      <Show when={!phone() && !reading() && rows().length > 0}>
         <p class="px-4 pb-1 font-mono text-[0.6875rem] text-muted-foreground/70">
           Click a card to open it with its lineage.
         </p>
       </Show>
-      <Board grouping={grouping()} items={rows()} layout={layout()} phone={phone()} repo={repo()} />
+      <Show when={rows().length > 0} fallback={empty()}>
+        <Board
+          grouping={grouping()}
+          items={rows()}
+          layout={layout()}
+          phone={phone()}
+          repo={repo()}
+        />
+      </Show>
     </div>
   )
   return (
@@ -118,15 +145,7 @@ export function DoneSurface() {
             </Show>
           </Header>
         </Show>
-        <Show
-          when={rows().length > 0}
-          fallback={
-            <div class="flex min-h-0 flex-1 flex-col">
-              <Show when={items().length > 0}>{head()}</Show>
-              <Zero filter={filter()} />
-            </div>
-          }
-        >
+        <Show when={items().length > 0} fallback={<Zero filter={filter()} />}>
           <Show
             when={!phone()}
             fallback={

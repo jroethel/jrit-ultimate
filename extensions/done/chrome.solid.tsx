@@ -10,13 +10,17 @@ import {
   FileText,
   GitMerge,
   Scale,
+  Search,
   SlidersHorizontal,
+  X,
 } from '@lucide/solid'
 import { Dynamic } from '@solidjs/web'
 import { For, Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
+import { Input } from '@/components/ui/input.solid.tsx'
+import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { cn, ROOT, useDocOf, useUiState } from '@/sdk/solid'
+import { cn, ROOT, useDocOf, useShortcut, useUiState } from '@/sdk/solid'
 import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
 import { useRailSide } from './resize.solid.tsx'
 import {
@@ -128,6 +132,77 @@ export function Filters(props: { items: readonly Item[] }) {
         )}
       </For>
     </SegmentedControl>
+  )
+}
+
+export function SearchBox(props: {
+  query: string
+  setQuery: (query: string) => void
+  phone: boolean
+}) {
+  let field: HTMLInputElement | undefined
+  useShortcut('/', () => field?.focus(), { description: 'Done: search' })
+  return (
+    <label class="flex h-7 w-full max-w-72 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 focus-within:border-ring">
+      <Search class="size-3 shrink-0 text-muted-foreground" />
+      <Input
+        aria-label="Search Done"
+        class="h-auto w-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[0.6875rem] outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && props.query) {
+            event.preventDefault()
+            props.setQuery('')
+          }
+        }}
+        onValueChange={props.setQuery}
+        placeholder="search titles, text, tags, what you said"
+        ref={(element: HTMLInputElement) => (field = element)}
+        value={props.query}
+      />
+      <Show
+        when={props.query}
+        fallback={
+          <Show when={!props.phone}>
+            <Kbd class="h-4 min-w-4 rounded-[3px] px-1 font-mono text-[0.625rem]">/</Kbd>
+          </Show>
+        }
+      >
+        <Button
+          aria-label="Clear the search"
+          class="-mr-1 text-muted-foreground"
+          onClick={() => {
+            props.setQuery('')
+            field?.focus()
+          }}
+          size="icon-xs"
+          title="Clear the search (Esc)"
+          variant="ghost"
+        >
+          <X />
+        </Button>
+      </Show>
+    </label>
+  )
+}
+
+export function NoMatch(props: { query: string; onClear: () => void }) {
+  return (
+    <div class="flex min-h-0 flex-1 overflow-y-auto" data-done-no-match>
+      <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
+        <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
+          <Search class="size-5 text-muted-foreground" />
+        </span>
+        <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em] break-words">
+          No rows match “{props.query.trim()}”
+        </h2>
+        <p class="mt-1 text-[0.875rem] text-muted-foreground">
+          Every word has to appear in a row's title, text, feature tag or what you said.
+        </p>
+        <Button class="mt-4" onClick={props.onClear} size="xs" variant="outline">
+          Clear the search
+        </Button>
+      </div>
+    </div>
   )
 }
 
