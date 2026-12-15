@@ -76,11 +76,9 @@ function Tree() {
   const data = useData()
   const system = useSystem()
   const listed = createMemo(() =>
-    data.topLevel().filter((c) => !standingAgent(c) && !data.hidden().has(c.id)),
+    data.topLevel().filter((c) => !standingAgent(c, data.hidden()) && !data.hidden().has(c.id)),
   )
-  const hidden = createMemo(() =>
-    data.topLevel().filter((c) => !standingAgent(c) && data.hidden().has(c.id)),
-  )
+  const hidden = createMemo(() => data.topLevel().filter((c) => data.hidden().has(c.id)))
   const landings = useLandings()
   const branches = createMemo(() => {
     const result = new Map<ConversationId, ConversationId[]>()
@@ -152,7 +150,7 @@ function Tree() {
       .topLevel()
       .filter(
         (c) =>
-          standingAgent(c) &&
+          standingAgent(c, data.hidden()) &&
           c.id !== ultimate() &&
           (data.standingIds() !== undefined || c.label === 'lander'),
       )
@@ -174,7 +172,11 @@ function Tree() {
   const nested = createMemo(() => new Set([...standingFlights().values()].flat()))
   const summary = createMemo(() => {
     const id = data.shownTop()
-    if (id === undefined || data.hidden().has(id) || standingAgent(data.byConversation(id)))
+    if (
+      id === undefined ||
+      data.hidden().has(id) ||
+      standingAgent(data.byConversation(id), data.hidden())
+    )
       return undefined
     const row = data.row(id)
     if (
@@ -237,7 +239,7 @@ function Tree() {
     )
   }
   const ownBranches = (id: ConversationId, closed: boolean) =>
-    !closed && (id === data.ultimateId() || standingAgent(data.byConversation(id)))
+    !closed && (id === data.ultimateId() || standingAgent(data.byConversation(id), data.hidden()))
       ? []
       : (branches().get(id) ?? []).filter(
           (branch) => data.hidden().has(branch) === closed && !flightIds().has(branch),
@@ -480,7 +482,7 @@ function ConversationTree(props: TreeProps) {
         <Match when={props.nested}>
           <ChildRow id={props.id} />
         </Match>
-        <Match when={standingAgent(conversation())}>
+        <Match when={standingAgent(conversation(), data.hidden())}>
           <StandingRow id={props.id} />
         </Match>
       </Switch>
