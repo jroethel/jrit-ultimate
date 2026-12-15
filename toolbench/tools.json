@@ -21,6 +21,28 @@
       "needs": ["Node 18 or later", "git"]
     },
     {
+      "name": "impeccable",
+      "repo": "https://github.com/pbakaus/impeccable",
+      "commit": "84135a5b29be4f4fe939fe72f95debf03b286ded",
+      "kind": "pinned",
+      "platforms": ["darwin"],
+      "env": "IMPECCABLE_TOOL_HOME",
+      "subpath": ".pi/skills/impeccable",
+      "needs": ["git", "a local Chrome, Chromium or Edge for shot and live"],
+      "assets": {
+        "darwin-arm64": {
+          "url": "https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.52/impeccable-darwin-arm64",
+          "sha256": "de29b547bf3a26c642af5e11315be9dd4f2f5ed17cd24e960bf3216d3b817c72",
+          "path": ".pi/skills/impeccable/scripts/bin/darwin-arm64/impeccable"
+        },
+        "darwin-x64": {
+          "url": "https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.52/impeccable-darwin-x64",
+          "sha256": "486ac75a9d8e0a1543751bdab92cd8e8cfac004c468f79e1ed15938155623941",
+          "path": ".pi/skills/impeccable/scripts/bin/darwin-x64/impeccable"
+        }
+      }
+    },
+    {
       "name": "rex",
       "kind": "app",
       "platforms": ["darwin", "linux"],
