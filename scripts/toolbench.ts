@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, normalize } from 'node:path'
 import { git, slowGitTimeoutMs } from '../lib/git.ts'
 import { ignoring, isMissing } from '../lib/errors.shared.ts'
 import { readJson, writeJson } from '../lib/json-file.ts'
@@ -49,14 +49,23 @@ export const listPath = (home: string) => join(home, '.ultimate/operations/toolb
 export const checkoutOf = (home: string, name: string) => join(home, 'ai/tools', name)
 
 export async function readManifest(path: string): Promise<Tool[]> {
-  const { tools } = JSON.parse(await readFile(path, 'utf8')) as { tools: Tool[] }
+  const { tools } = JSON.parse(await readFile(path, 'utf8')) as {
+    tools: Tool[]
+  }
   for (const tool of tools)
     if (tool.kind !== 'app' && !/^[0-9a-f]{40}$/.test(tool.commit))
       throw new Error(`${path}: ${tool.name} needs a full 40-character commit sha as its pin`)
   for (const tool of tools)
     for (const [key, asset] of Object.entries((tool.kind !== 'app' && tool.assets) || {}))
-      if (!/^[0-9a-f]{64}$/.test(asset.sha256))
-        throw new Error(`${path}: ${tool.name}'s ${key} asset needs a 64-character sha256`)
+      if (
+        !/^[0-9a-f]{64}$/.test(asset.sha256) ||
+        !/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(asset.url) ||
+        isAbsolute(asset.path) ||
+        normalize(asset.path).startsWith('..')
+      )
+        throw new Error(
+          `${path}: ${tool.name}'s ${key} asset needs an https url, a 64-character sha256 and a path inside the checkout`,
+        )
   return tools
 }
 
@@ -101,7 +110,11 @@ export async function assetState(
 ): Promise<{ asset?: Asset; ok: boolean; wording?: string }> {
   if (!tool.assets) return { ok: true }
   const asset = tool.assets[`${options.platform}-${options.arch}`]
-  if (!asset) return { ok: false, wording: `no asset for ${options.platform}-${options.arch}` }
+  if (!asset)
+    return {
+      ok: false,
+      wording: `no asset for ${options.platform}-${options.arch}`,
+    }
   const path = join(checkout, asset.path)
   if (!(await exists(path))) return { asset, ok: false, wording: 'asset missing' }
   if ((await sha256(path)) !== asset.sha256)

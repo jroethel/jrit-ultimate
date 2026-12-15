@@ -68,7 +68,9 @@ it('installs a listed tool at its pin and reports it', async () => {
   expect(await install(options)).toBe(true)
   expect(await readFile(join(path, 'tool.txt'), 'utf8')).toBe('one')
   expect(await stateOf(path, pin)).toEqual({ state: 'at-pin', head: pin })
-  expect(await stateOf(checkoutOf(options.home, 'elsewhere'), pin)).toEqual({ state: 'absent' })
+  expect(await stateOf(checkoutOf(options.home, 'elsewhere'), pin)).toEqual({
+    state: 'absent',
+  })
   expect(await check(options)).toBe(true)
 })
 
@@ -81,7 +83,9 @@ it('installs nothing without a list, and a named tool joins the list', async () 
   expect(lines.at(-2)).toMatch(/^mapper {2}absent .* not listed .*to install: .* mapper$/)
 
   expect(await install({ ...options, add: ['mapper'] })).toBe(true)
-  expect(JSON.parse(await readFile(listPath(options.home), 'utf8'))).toEqual({ tools: ['mapper'] })
+  expect(JSON.parse(await readFile(listPath(options.home), 'utf8'))).toEqual({
+    tools: ['mapper'],
+  })
   expect((await stateOf(path, pin)).state).toBe('at-pin')
   await expect(install({ ...options, add: ['nope'] })).rejects.toThrow('no tool "nope"')
 })
@@ -95,7 +99,10 @@ it('leaves a checkout at another commit alone until told to repin', async () => 
   expect(await install(options)).toBe(false)
   expect(lines.at(-1)).toContain('left untouched. Fix: node ')
   expect(lines.at(-1)).toMatch(/toolbench\.ts --repin$/)
-  expect(await stateOf(path, pin)).toEqual({ state: 'other-commit', head: later })
+  expect(await stateOf(path, pin)).toEqual({
+    state: 'other-commit',
+    head: later,
+  })
 
   expect(await install({ ...options, repin: true })).toBe(true)
   expect((await stateOf(path, pin)).state).toBe('at-pin')
@@ -121,7 +128,11 @@ it('reports an app as present with its version or absent with its hint, and neve
   await writeFile(fake, `#!/bin/sh\necho run >> ${ran}\necho "fake 2.0"\necho "commit: abc"\n`, {
     mode: 0o755,
   })
-  const app = { kind: 'app', platforms: ['test'], install: { test: 'get it from the vendor' } }
+  const app = {
+    kind: 'app',
+    platforms: ['test'],
+    install: { test: 'get it from the vendor' },
+  }
   const manifest = join(root, 'tools.json')
   await writeFile(
     manifest,
@@ -183,6 +194,10 @@ it('fetches a release asset into the checkout only when its sha256 matches the p
     expect((await stat(join(path, 'bin/engine'))).mode & 0o111).toBeTruthy()
     expect(await check(options)).toBe(true)
     expect(await check({ ...options, arch: 'arm64' })).toBe(false)
+
+    manifest.tools[0].assets['test-x64'].path = '../outside'
+    await writeFile(options.manifest, JSON.stringify(manifest))
+    await expect(check(options)).rejects.toThrow('a path inside the checkout')
   } finally {
     server.close()
   }

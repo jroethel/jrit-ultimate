@@ -44,13 +44,20 @@ The wrapper points the engine at the toolbench's checksum-checked binary (`IMPEC
 `IMPECCABLE_NO_TELEMETRY`, `DO_NOT_TRACK`, `IMPECCABLE_NO_UPDATE_CHECK`, `IMPECCABLE_OFFLINE`, `IMPECCABLE_NO_TASTE`,
 `IMPECCABLE_NO_SWITCH_SYNC` and `IMPECCABLE_NO_ENGINE_CONSOLIDATION`, aims every Impeccable service URL at a dead
 loopback port, and starts the browser for `shot`, URL `detect` and `live` through `chrome` next to it, which sends
-every request off the machine to a dead proxy (local dev servers still load).
+every request off the machine to a dead proxy (local dev servers still load). `IMPECCABLE_HOOK_DISABLED` keeps
+`context` from restoring hooks an earlier Impeccable install left consented in a project, and offline the decision
+page's world cards are never downloaded.
 
-Three features need the network, and run only when the user asked for that feature in their request:
+Two things it cannot cover: `serve-question` opens its decision page on loopback in the user's default browser,
+which may load Google Fonts for the sketches; and `live-*` `--open` would start the user's own browser, so the
+wrapper refuses it: open the printed URL with the `screenshot` or `browser` tool instead.
+
+Four features need the network, and run only when the user asked for that feature in their request:
 
 | Feature                                                      | How                                                  |
 | ------------------------------------------------------------ | ---------------------------------------------------- |
 | Style suggestions from impeccable.style in new-work          | `IMPECCABLE_ONLINE=1 "$IMPECCABLE" concept-seed …`   |
+| `font-match`: rank Google Fonts against a comp's lettering   | `IMPECCABLE_ONLINE=1 "$IMPECCABLE" font-match …`     |
 | `font-fetch`: self-host a Google font                        | `IMPECCABLE_ONLINE=1 "$IMPECCABLE" font-fetch …`     |
 | `generate-image`: OpenAI image generation (`OPENAI_API_KEY`) | `IMPECCABLE_ONLINE=1 "$IMPECCABLE" generate-image …` |
 
@@ -62,7 +69,7 @@ image models (codemode `models.generateImages`).
 - **Playbooks:** all 24 commands, as reference files you read and follow.
 - **Engine verbs:** `context`, `detect` (files, folders or local URLs; `--json`), `shot`, `critique-storage`,
   `audit-storage`, `doctor` (without `--fix`), `signals`, `palette`, `surface-brief`, the new-work and comp verbs
-  (`concept-seed`, `serve-question`, `build-phase`, `comp-spec`, `comp-diff`, `font-match`, `embed-prompt`,
+  (`concept-seed`, `serve-question`, `build-phase`, `comp-spec`, `comp-diff`, `embed-prompt`,
   `first-viewport`, `component-review`), `motion-capture` and `live`/`live-*`.
 - **Agents:** the five definitions above, on the `impeccable` model family.
 

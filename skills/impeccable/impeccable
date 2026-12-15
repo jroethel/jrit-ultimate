@@ -20,9 +20,9 @@ verb="${1:-}"
 case "$verb" in
   context | detect | detect-csp | critique-storage | audit-storage | shot | measure | signals | doctor | \
     design-compact | design-lookup | palette | surface-brief | embed-prompt | comp-spec | comp-diff | \
-    font-match | build-phase | first-viewport | component-review | motion-capture | concept-seed | \
+    build-phase | first-viewport | component-review | motion-capture | concept-seed | \
     serve-question | capture-server | ignores | engine-probe | --version | --help | help | live | live-*) ;;
-  font-fetch | generate-image)
+  font-fetch | font-match | generate-image)
     if [ "${IMPECCABLE_ONLINE:-}" != 1 ]; then
       echo "impeccable: $verb reaches the network; run it only when the user asked for it, with IMPECCABLE_ONLINE=1" >&2
       exit 2
@@ -33,11 +33,12 @@ case "$verb" in
     exit 2
     ;;
 esac
-if [ "$verb" = doctor ]; then
-  for arg in "$@"; do
-    [ "$arg" = --fix ] && { echo "impeccable: doctor --fix rewrites hook files; run doctor without it" >&2; exit 2; }
-  done
-fi
+for arg in "$@"; do
+  case "$verb $arg" in
+    "doctor --fix") echo "impeccable: doctor --fix rewrites hook files; run doctor without it" >&2; exit 2 ;;
+    "live-"*" --open") echo "impeccable: --open starts your own browser; leave it out and open the printed URL with the screenshot or browser tool" >&2; exit 2 ;;
+  esac
+done
 
 loopback=http://127.0.0.1:9
 export IMPECCABLE_BIN="$engine"
@@ -45,10 +46,10 @@ export IMPECCABLE_BROWSER="$(cd "$(dirname "$0")" && pwd)/chrome"
 export IMPECCABLE_SKILL_DIR="$tool"
 export IMPECCABLE_SELF="$0"
 export IMPECCABLE_NO_TELEMETRY=1 DO_NOT_TRACK=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_NO_TASTE=1
-export IMPECCABLE_NO_SWITCH_SYNC=1 IMPECCABLE_NO_ENGINE_CONSOLIDATION=1
+export IMPECCABLE_NO_SWITCH_SYNC=1 IMPECCABLE_NO_ENGINE_CONSOLIDATION=1 IMPECCABLE_HOOK_DISABLED=1
 export IMPECCABLE_DOWNLOAD_BASE="$loopback" IMPECCABLE_ACCOUNT_URL="$loopback"
 if [ "${IMPECCABLE_ONLINE:-}" != 1 ]; then
   export IMPECCABLE_OFFLINE=1 IMPECCABLE_API_URL="$loopback/api" IMPECCABLE_UPDATE_HOST="$loopback"
-  export IMPECCABLE_CARD_BASE="$loopback/cards"
+  export IMPECCABLE_CARD_BASE="$loopback/cards" IMPECCABLE_IMAGE_GEN_FAKE=1
 fi
 exec "$tool/scripts/impeccable" "$@"
