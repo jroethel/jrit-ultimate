@@ -85,6 +85,11 @@ export function DoneSurface() {
   const boardView = () => (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       {head()}
+      <Show when={!phone() && !reading()}>
+        <p class="px-4 pb-1 font-mono text-[0.6875rem] text-muted-foreground/70">
+          Click a card to open it with its lineage.
+        </p>
+      </Show>
       <Board grouping={grouping()} items={rows()} phone={phone()} repo={repo()} />
     </div>
   )
