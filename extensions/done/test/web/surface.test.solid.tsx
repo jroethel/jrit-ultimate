@@ -120,7 +120,8 @@ it('switches and stores the board layout with one button, lists groupings alphab
       ?.textContent,
   ).toBe('Date')
   const toggle = () => container.querySelector<HTMLElement>('[aria-label^="Show each group as"]')!
-  expect(toggle().textContent).toBe('Cols')
+  expect(toggle().textContent).toBe('ColsRows')
+  expect(toggle().getAttribute('aria-label')).toBe('Show each group as a row')
 
   toggle().click()
   flush()
@@ -128,7 +129,6 @@ it('switches and stores the board layout with one button, lists groupings alphab
   expect(uiState.get(LAYOUT)).toBe('rows')
   expect(board().dataset.doneLayout).toBe('rows')
   expect(shape()).toEqual(columns)
-  expect(toggle().textContent).toBe('Rows')
   expect(toggle().getAttribute('aria-label')).toBe('Show each group as a column')
 
   toggle().click()
