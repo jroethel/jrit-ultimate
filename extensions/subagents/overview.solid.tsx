@@ -40,7 +40,16 @@ import {
   useOpenDefinition,
 } from './definitions.solid.tsx'
 import { DefinitionsAction } from './refs.ts'
-import type { Definition } from './refs.ts'
+import type { Definition, Discovery } from './refs.ts'
+import {
+  AgentScopeTags,
+  familyScope,
+  LayerMarks,
+  layerNote,
+  LayersHelp,
+  SCOPES,
+  ScopeSection,
+} from './scopes.solid.tsx'
 
 export function AgentsSummary() {
   const families = useFamilies()
@@ -75,6 +84,7 @@ export function Agents() {
   const definitions = () => data()?.definitions ?? []
   const errors = () => data()?.errors ?? []
   const byFamily = createMemo(() => Map.groupBy(definitions(), (item) => item.runs?.family))
+  const byScope = createMemo(() => Map.groupBy(families()?.families ?? [], familyScope))
   const featuresByFamily = createMemo(() =>
     Map.groupBy(
       families()?.users.filter((item) => item.kind === 'feature') ?? [],
@@ -118,6 +128,7 @@ export function Agents() {
               </Show>
             </span>
             <span class="ml-auto flex items-center gap-2 text-muted-foreground/70">
+              <LayersHelp />
               <AddFamily view={view()} />
               <Button
                 aria-label="New agent definition"
@@ -146,22 +157,30 @@ export function Agents() {
               </p>
             )}
           </Show>
-          <For each={view().families} keyed={(family) => family.name}>
-            {(family) => (
-              <FamilyGroup
-                agents={byFamily().get(family().name) ?? []}
-                family={family()}
-                features={featuresByFamily().get(family().name) ?? []}
-                onMoveAgent={moveAgent}
-                onMoveFeature={moveFeatureTo}
-                onOpen={show}
-                view={view()}
-              />
+          <For each={SCOPES} keyed={(scope) => scope.id}>
+            {(scope) => (
+              <ScopeSection count={byScope().get(scope().id)?.length ?? 0} scope={scope()}>
+                <For each={byScope().get(scope().id) ?? []} keyed={(family) => family.name}>
+                  {(family) => (
+                    <FamilyGroup
+                      agents={byFamily().get(family().name) ?? []}
+                      discovery={data()!}
+                      family={family()}
+                      features={featuresByFamily().get(family().name) ?? []}
+                      onMoveAgent={moveAgent}
+                      onMoveFeature={moveFeatureTo}
+                      onOpen={show}
+                      view={view()}
+                    />
+                  )}
+                </For>
+              </ScopeSection>
             )}
           </For>
           <Show when={byFamily().has(undefined) || featuresByFamily().has(undefined)}>
             <FamilyGroup
               agents={byFamily().get(undefined) ?? []}
+              discovery={data()!}
               features={featuresByFamily().get(undefined) ?? []}
               onMoveAgent={moveAgent}
               onMoveFeature={moveFeatureTo}
@@ -209,6 +228,7 @@ export function Agents() {
 function FamilyGroup(props: {
   family?: FamilyView
   view: FamiliesView
+  discovery: Discovery
   agents: Definition[]
   features: FamilyUser[]
   onOpen: (name: string) => void
@@ -229,27 +249,41 @@ function FamilyGroup(props: {
         {(family) => {
           const model = () => runsOn(family())
           const thinking = () => family().thinking ?? family().followsThinking
+          const note = () => layerNote(family())
           return (
-            <FamilyPopover
-              class="group/family flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[0.7188rem] transition-colors hover:bg-accent/50 data-open:bg-accent/50"
-              family={family()}
-              title={`${model() ?? 'No model'}${thinking() ? ` · thinking ${thinking()}` : ''}${family().name === DEFAULT_FAMILY && family().follows ? " (Pi's default)" : ''} · click to change`}
-              view={props.view}
-            >
-              <FamilyDot color={family().color} />
-              <span class="shrink-0 font-medium" style={{ color: familyColor(family().color) }}>
-                {familyTitle(family().name)}
-              </span>
-              <span class="min-w-0 truncate text-muted-foreground">
-                {model() ? modelIdOf(model()!) : 'no model'}
-                <Show when={thinking()}>
-                  <span class="text-muted-foreground/70"> · {thinking()}</span>
-                </Show>
-              </span>
-              <span class="ml-auto shrink-0 pl-2 text-[0.6563rem] text-muted-foreground/60 opacity-0 transition-opacity group-hover/family:opacity-100">
-                edit
-              </span>
-            </FamilyPopover>
+            <>
+              <FamilyPopover
+                class="group/family flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[0.7188rem] transition-colors hover:bg-accent/50 data-open:bg-accent/50"
+                family={family()}
+                title={`${model() ?? 'No model'}${thinking() ? ` · thinking ${thinking()}` : ''}${family().name === DEFAULT_FAMILY && family().follows ? " (Pi's default)" : ''} · click to change`}
+                view={props.view}
+              >
+                <FamilyDot color={family().color} />
+                <span class="shrink-0 font-medium" style={{ color: familyColor(family().color) }}>
+                  {familyTitle(family().name)}
+                </span>
+                <LayerMarks family={family()} />
+                <span class="min-w-0 truncate text-muted-foreground">
+                  {model() ? modelIdOf(model()!) : 'no model'}
+                  <Show when={thinking()}>
+                    <span class="text-muted-foreground/70"> · {thinking()}</span>
+                  </Show>
+                </span>
+                <span class="ml-auto shrink-0 pl-2 text-[0.6563rem] text-muted-foreground/60 opacity-0 transition-opacity group-hover/family:opacity-100">
+                  edit
+                </span>
+              </FamilyPopover>
+              <Show when={note()}>
+                {(text) => (
+                  <p
+                    class="truncate pr-3 pb-0.5 pl-6.5 font-mono text-[0.6563rem] text-muted-foreground/60"
+                    title={text()}
+                  >
+                    {text()}
+                  </p>
+                )}
+              </Show>
+            </>
           )
         }}
       </Show>
@@ -263,6 +297,7 @@ function FamilyGroup(props: {
           {(definition) => (
             <AgentRow
               definition={definition()}
+              discovery={props.discovery}
               family={props.family}
               onMove={(to) => props.onMoveAgent(definition(), to)}
               onOpen={() => props.onOpen(definition().name)}
@@ -305,6 +340,7 @@ function FamilyGroup(props: {
 
 function AgentRow(props: {
   definition: Definition
+  discovery: Discovery
   family?: FamilyView
   view: FamiliesView
   onOpen: () => void
@@ -338,9 +374,7 @@ function AgentRow(props: {
       onOpen={props.onOpen}
       tags={
         <>
-          <Show when={definition().source !== 'builtin'}>
-            <Tag>{definition().source}</Tag>
-          </Show>
+          <AgentScopeTags definition={definition()} discovery={props.discovery} />
           <Show when={definition().isolate === 'worktree'}>
             <Tag>worktree</Tag>
           </Show>

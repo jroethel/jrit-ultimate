@@ -10,6 +10,7 @@ export const familiesPath = (userHome: string) => join(userHome, '.ultimate/mode
 
 type Stored = { recent?: unknown; projects?: Record<string, unknown> }
 type Layer = ReturnType<typeof parseFamilies>
+export type FamilySetIn = 'user' | 'recent' | 'team' | 'project'
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
@@ -78,6 +79,22 @@ export async function readFamilyLayers(
 
 export const mergeLayers = ({ user, base, from, project }: FamilyLayers) =>
   from === 'project' ? mergeFamilies(user, project, base) : mergeFamilies(user, base, project)
+
+export function familySetIn({ user, base, from, project }: FamilyLayers, name: string) {
+  const order: [FamilySetIn, Layer][] =
+    from === 'project'
+      ? [
+          ['user', user],
+          ['team', project],
+          ['project', base],
+        ]
+      : [
+          ['user', user],
+          ['recent', base],
+          ['team', project],
+        ]
+  return order.filter(([, layer]) => Object.hasOwn(layer.families, name)).map(([where]) => where)
+}
 
 export async function readFamilies(
   userHome: string,

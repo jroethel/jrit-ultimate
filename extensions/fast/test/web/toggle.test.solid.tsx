@@ -120,7 +120,13 @@ it('sets Fast for the shown model from the model popover as the agent', async ()
 })
 
 it('saves Fast with the family draft, without changing the model for everyone', async () => {
-  const family = { name: 'review', model: 'openai-codex/gpt-test', color: 'violet', builtin: true }
+  const family = {
+    name: 'review',
+    model: 'openai-codex/gpt-test',
+    color: 'violet',
+    builtin: true,
+    setIn: [],
+  }
   const view = { families: [family], assign: {}, users: [], errors: [], from: 'builtin' as const }
   const page = renderSolid(() => (
     <FamilyPopover family={family} view={view}>

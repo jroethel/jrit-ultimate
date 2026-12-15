@@ -2,7 +2,12 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { definitionRuns, mergeFamilies, parseFamilies } from '../lib/families.shared.ts'
-import { readFamilies, readFamilyLayers, writeFamilies } from '../lib/families-settings.ts'
+import {
+  familySetIn,
+  readFamilies,
+  readFamilyLayers,
+  writeFamilies,
+} from '../lib/families-settings.ts'
 import { temp } from './helpers.ts'
 
 const families = (value: unknown, project?: unknown) =>
@@ -100,4 +105,23 @@ it("starts every project from the user's modelFamilies, under the saved and team
   expect((await review(fresh)).model).toBe('acme/review')
   const team = { modelFamilies: { families: { review: { model: 'acme/team' } } } }
   expect((await review(fresh, team)).model).toBe('acme/team')
+})
+
+it('names the layers that set a family, in the order they apply', async () => {
+  const userHome = await temp('ultimate-families-')
+  const [saved, fresh] = ['saved', 'fresh'].map((name) => join(userHome, name))
+  for (const root of [saved, fresh, join(userHome, '.ultimate')]) await mkdir(root)
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({ modelFamilies: { families: { review: { model: 'acme/review' } } } }),
+  )
+  const team = { modelFamilies: { families: { review: { thinking: 'low' }, lab: {} } } }
+  const setIn = async (root: string, name: string) =>
+    familySetIn(await readFamilyLayers(userHome, root, team), name)
+  expect(await setIn(saved, 'review')).toEqual(['user', 'team'])
+  expect(await setIn(saved, 'tiny')).toEqual([])
+  await writeFamilies(userHome, saved, { families: { review: { color: 'indigo' } } })
+  expect(await setIn(saved, 'review')).toEqual(['user', 'team', 'project'])
+  expect(await setIn(fresh, 'review')).toEqual(['user', 'recent', 'team'])
+  expect(await setIn(fresh, 'lab')).toEqual(['team'])
 })

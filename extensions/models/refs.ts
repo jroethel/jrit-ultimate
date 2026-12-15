@@ -76,6 +76,12 @@ export type FamilyView = {
   follows?: string
   followsThinking?: ModelThinkingLevel
   builtin: boolean
+  /**
+   * The settings layers that set it, in the order they apply: `user` (`modelFamilies` in the user's settings, every
+   * project), `recent` (the first saved families, for a project without its own), `team` (the project's
+   * `.ultimate/settings.json`) and `project` (this project's own saved families). Empty: only the built-in.
+   */
+  setIn: ('user' | 'recent' | 'team' | 'project')[]
   /** A value from the project's settings is in effect for it: one the person's own families for the project don't set. */
   project?: true
 }
