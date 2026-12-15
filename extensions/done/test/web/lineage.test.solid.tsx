@@ -220,30 +220,28 @@ it('resizes the rail by its handle within the room the reading pane leaves, and 
   expect(uiState.get(RAIL.key)).toBe(RAIL.initial)
 })
 
-it('moves the rail to the left and back, keeping the side, and the handle follows it', async () => {
+it('puts the rail on the side the stored setting names, and the handle follows it', async () => {
+  uiState.set(RAIL_SIDE, 'left')
   const container = await rail(row())
   const wrapper = container.querySelector<HTMLElement>('[data-rail-side]')!
-  expect(wrapper.dataset.railSide).toBe('right')
-  container.querySelector<HTMLElement>('[aria-label="Move lineage to the left"]')!.click()
-  flush()
-  expect(uiState.get(RAIL_SIDE)).toBe('left')
   expect(wrapper.dataset.railSide).toBe('left')
   expect(wrapper.className).toContain('order-first')
   Object.defineProperty(wrapper.parentElement!, 'clientWidth', { value: 900 })
   drag(container.querySelector<HTMLElement>('[data-resize]')!, 300, 350)
   expect(uiState.get(RAIL.key)).toBe(RAIL.initial + 50)
-  container.querySelector<HTMLElement>('[aria-label="Move lineage to the right"]')!.click()
+  uiState.set(RAIL_SIDE, 'right')
   flush()
-  expect(uiState.get(RAIL_SIDE)).toBe('right')
+  expect(wrapper.dataset.railSide).toBe('right')
 })
 
-it('draws no resize handle in the folded lineage', async () => {
+it('draws no resize handle in the folded lineage, which opens by default beside a desktop board', async () => {
   const container = renderSolid(() => (
     <ExtensionName value="done">
-      <LineageFold item={row([{ role: 'you', title: 'Asked' }])} />
+      <LineageFold item={row([{ role: 'you', title: 'Asked' }])} open />
     </ExtensionName>
   ))
   await settle()
   expect(container.querySelector('[data-lineage-fold]')).not.toBeNull()
   expect(container.querySelector('[data-resize]')).toBeNull()
+  expect(container.querySelector('[data-lineage-step="you"]')).not.toBeNull()
 })

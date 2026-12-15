@@ -5,8 +5,6 @@ import {
   GitBranch,
   GitMerge,
   MessageSquare,
-  PanelLeft,
-  PanelRight,
   User,
   WifiOff,
 } from '@lucide/solid'
@@ -403,9 +401,8 @@ function Size(props: { count: number; groups: Group[]; derived: boolean }) {
 
 export function LineageRail(props: { item: Item }) {
   const lineage = useLineage(() => props.item)
-  const [side, setSide] = useRailSide()
+  const [side] = useRailSide()
   const width = createWidth(RAIL, () => (side() === 'right' ? 'left' : 'right'))
-  const other = () => (side() === 'left' ? 'right' : 'left')
   return (
     <div
       class={cn(
@@ -425,18 +422,6 @@ export function LineageRail(props: { item: Item }) {
           <div class="flex items-center gap-2">
             <h3 class="section-label">Lineage</h3>
             <VerbosityControl class="ml-auto" />
-            <Button
-              aria-label={`Move lineage to the ${other()}`}
-              class="-mr-1 text-muted-foreground"
-              onClick={() => setSide(other())}
-              size="icon-xs"
-              title={`Move lineage to the ${other()}`}
-              variant="ghost"
-            >
-              <Show when={side() === 'left'} fallback={<PanelLeft />}>
-                <PanelRight />
-              </Show>
-            </Button>
           </div>
           <Show when={lineage.count() > 0}>
             <p class={cn(meta, 'mt-0.5 text-muted-foreground/70')}>
@@ -461,7 +446,7 @@ export function LineageRail(props: { item: Item }) {
   )
 }
 
-export function LineageFold(props: { item: Item; class?: string }) {
+export function LineageFold(props: { item: Item; open?: boolean; class?: string }) {
   const lineage = useLineage(() => props.item)
   return (
     <div class={cn('flex flex-col gap-3', props.class)}>
@@ -470,6 +455,7 @@ export function LineageFold(props: { item: Item; class?: string }) {
         <Collapsible
           class="group/lineage overflow-hidden rounded-md border border-border/70"
           data-lineage-fold={props.item.id}
+          defaultOpen={props.open}
         >
           <CollapsibleTrigger
             aria-label={`Lineage of ${props.item.title}`}
