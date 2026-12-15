@@ -53,6 +53,13 @@ by date, newest first; each row shows the feature tag, title, gist, link chips, 
 pane shows the full text, the links, **Open page** for an artefact (the tailnet link when the page itself is open over
 the tailnet, else the desktop link) and the branch notes, collapsed. Opening a row marks it read. One column on phones.
 
+**Search** (the box above the kind chips, focused with `/`) narrows List and Board as you type, on top of the kind
+filter: every word has to appear, in any order and ignoring case, in a row's title, gist, text, feature tag or the
+"you said" excerpts. The chip counts count only the matching rows. × or Escape clears it; with no match it says so
+and offers to clear. A row the search hides closes the reading pane, as the kind filter does. The search lives only in
+the open tab and starts empty after a reload: it is a quick lookup, and a stale stored search would hide rows without
+the user noticing.
+
 **Board** (the List/Board toggle in the header) shows the same filtered rows as read-only groups: by type, by
 feature, by read/unread, by message or by date (one group per day, newest first, labelled like the list's days; stored
 as `time`), offered in alphabetical order; features with one row share a first One-offs group. The **Layout** switch
