@@ -458,3 +458,41 @@ it('lets an agent switch, rename, and persist a folded section', async ({ onTest
     source: 'agent',
   })
 })
+
+it('moves a concluded lander from the agents to the concluded conversations', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, stream } = await mount(onTestFinished)
+  const live = parseConversationId(40)
+  const gone = parseConversationId(41)
+  const previous = uiState.snapshot()
+  uiState.receive({ ...previous, 'ext.conversations.concluded': [gone] })
+  onTestFinished(() => uiState.receive(previous))
+  stream.send('conversations', [
+    ...conversations,
+    { id: live, title: 'Lander', label: 'lander', busy: false },
+    { id: gone, title: 'Lander', label: 'lander', busy: false },
+  ])
+  flush()
+  const agents = () =>
+    [
+      ...container.querySelectorAll<HTMLElement>(
+        'fieldset[aria-label="Agents"] [data-conversation]',
+      ),
+    ].map((row) => row.dataset.conversation)
+  expect(agents()).toEqual([String(live)])
+  expect(container.textContent).toContain('Concluded · 1')
+  const ref = agent
+    .snapshot()
+    .find((entry) => !entry.offPage && entry.label === 'Concluded conversations')!.ref
+  expect(await agent.act({ steps: [{ ref, action: 'setOpen', args: [true] }] })).toMatchObject({
+    ok: true,
+  })
+  flush()
+  expect(
+    container.querySelector(
+      `section[aria-label="Concluded conversations"] [data-conversation="${gone}"]`,
+    ),
+  ).not.toBeNull()
+})
