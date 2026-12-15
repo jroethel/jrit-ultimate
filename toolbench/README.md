@@ -52,6 +52,12 @@ command and stops. It never clones by itself.
 - `platforms` are Node's `process.platform` values; the installer skips a tool elsewhere.
 - `subpath` is the folder inside the checkout the wrapper works from, and `env` the variable that overrides it.
 - `needs` is what must already be on the machine; the installer prints it and installs none of it.
+- `assets` (optional) holds release files the tool needs beside its checkout, such as a prebuilt binary, keyed by
+  `<platform>-<arch>` (Node's `process.platform` and `process.arch`): `{"url", "sha256", "path"}`. The installer
+  downloads the file for this machine at install time, writes it to `path` inside the checkout only when its sha256
+  matches, and makes it executable; `path` must be ignored by the tool's own `.gitignore` so the checkout stays
+  clean. `--check` reports a missing asset or one that fails its checksum, and the installer fetches it again. Take
+  the sha256 from the tool's own pinned checksum file when it has one, never from a file published beside the asset.
 
 An installed app (kind `app`) is an application or CLI the toolbench never clones or installs:
 
@@ -61,7 +67,10 @@ An installed app (kind `app`) is an application or CLI the toolbench never clone
   "kind": "app",
   "platforms": ["darwin", "linux"],
   "detect": "my-app version",
-  "install": { "darwin": "the vendor's app", "linux": "the vendor's install command" }
+  "install": {
+    "darwin": "the vendor's app",
+    "linux": "the vendor's install command"
+  }
 }
 ```
 
