@@ -211,7 +211,24 @@ export function ViewToggle(props: { phone: boolean }) {
         <Show when={!props.phone}>
           <span class={label}>Layout</span>
         </Show>
-        <LayoutToggle layout={layout()} phone={props.phone} setLayout={setLayout} />
+        <SegmentedControl aria-label="Board layout" bind={[layout, setLayout]}>
+          <SegmentedControlItem
+            aria-label="Columns"
+            class={segment}
+            title="Show each group as a column"
+            value="columns"
+          >
+            <Columns3 class="size-3" />
+          </SegmentedControlItem>
+          <SegmentedControlItem
+            aria-label="Rows"
+            class={segment}
+            title="Show each group as a row"
+            value="rows"
+          >
+            <Rows3 class="size-3" />
+          </SegmentedControlItem>
+        </SegmentedControl>
         <SegmentedControl aria-label="Group board by" bind={[grouping, setGrouping]}>
           <For each={groupings}>
             {(value) => (
@@ -227,52 +244,6 @@ export function ViewToggle(props: { phone: boolean }) {
         <RailSide />
       </Show>
     </div>
-  )
-}
-
-function LayoutToggle(props: {
-  layout: Layout
-  phone: boolean
-  setLayout: (layout: Layout) => void
-}) {
-  const next = () => (props.layout === 'columns' ? 'rows' : 'columns')
-  const side = (value: Layout) =>
-    cn(
-      'flex items-center gap-1',
-      props.layout === value ? 'text-foreground' : 'text-muted-foreground/60',
-    )
-  return (
-    <Button
-      aria-label={`Show each group as a ${next() === 'rows' ? 'row' : 'column'}`}
-      class="relative gap-9 px-2.5! font-mono text-[0.6875rem]"
-      onClick={() => props.setLayout(next())}
-      size="xs"
-      title={`Show each group as a ${next() === 'rows' ? 'row' : 'column'}`}
-      variant="outline"
-    >
-      <span class={side('columns')}>
-        <Columns3 class="size-3" />
-        {props.phone ? '' : 'Cols'}
-      </span>
-      <svg
-        aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 left-1/2 size-auto! h-3! w-6! -translate-x-1/2 -translate-y-1/2 text-muted-foreground"
-        fill="none"
-        stroke="currentColor"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="1.25"
-        viewBox="0 0 16 8"
-      >
-        <path d="M2.5 7 Q8 -2 13.5 7" />
-        <path d="M0.8 4.8 L2.5 7 L4.8 6.2" />
-        <path d="M15.2 4.8 L13.5 7 L11.2 6.2" />
-      </svg>
-      <span class={side('rows')}>
-        <Rows3 class="size-3" />
-        {props.phone ? '' : 'Rows'}
-      </span>
-    </Button>
   )
 }
 

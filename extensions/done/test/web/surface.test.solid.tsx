@@ -83,7 +83,7 @@ it('marks the opened row read as the person, and the badge counts the unread row
   expect(harness.reads).toEqual([{ args: { id: 3 }, source: 'person' }])
 })
 
-it('switches and stores the board layout with one button, lists groupings alphabetically, opens a stored time grouping as Date, and shows the same groups in the same order as rows and as columns', async () => {
+it('switches and stores the board layout, lists groupings alphabetically, opens a stored time grouping as Date, and shows the same groups in the same order as rows and as columns', async () => {
   const day = (id: number, date: number) => ({
     ...item(id, true),
     at: new Date(2026, 11, date, 12).getTime(),
@@ -119,19 +119,17 @@ it('switches and stores the board layout with one button, lists groupings alphab
     grouping.querySelector('[aria-checked="true"], [data-pressed], [aria-pressed="true"]')
       ?.textContent,
   ).toBe('Date')
-  const toggle = () => container.querySelector<HTMLElement>('[aria-label^="Show each group as"]')!
-  expect(toggle().textContent).toBe('ColsRows')
-  expect(toggle().getAttribute('aria-label')).toBe('Show each group as a row')
+  const layoutButton = (name: string) =>
+    container.querySelector<HTMLElement>(`[aria-label="Board layout"] [aria-label="${name}"]`)!
 
-  toggle().click()
+  layoutButton('Rows').click()
   flush()
   await settle()
   expect(uiState.get(LAYOUT)).toBe('rows')
   expect(board().dataset.doneLayout).toBe('rows')
   expect(shape()).toEqual(columns)
-  expect(toggle().getAttribute('aria-label')).toBe('Show each group as a column')
 
-  toggle().click()
+  layoutButton('Columns').click()
   flush()
   await settle()
   expect(uiState.get(LAYOUT)).toBe('columns')

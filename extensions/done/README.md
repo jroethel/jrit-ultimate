@@ -55,8 +55,8 @@ the tailnet, else the desktop link) and the branch notes, collapsed. Opening a r
 
 **Board** (the List/Board toggle in the header) shows the same filtered rows as read-only groups: by type, by
 feature, by read/unread, by message or by date (one group per day, newest first, labelled like the list's days; stored
-as `time`), offered in alphabetical order; features with one row share a One-offs group. The **Layout** button
-(Cols/Rows) beside the List/Board toggle lays each group out as a
+as `time`), offered in alphabetical order; features with one row share a One-offs group. The **Layout** switch
+(column and row icons) beside the List/Board toggle lays each group out as a
 column (groups side by side, cards top to bottom) or as a row (groups stacked, cards left to right, each row scrolling
 on its own), in the same order, stored as `ext.done.boardLayout`. Either way the board keeps room for one whole
 column or one card beside an open card, and on phones columns and the cards in a row snap at 80% of the screen.
