@@ -50,6 +50,24 @@ export const newestFirst = (items: readonly Item[]) =>
 export const filtered = (items: readonly Item[], filter: Filter) =>
   filter === 'all' ? items : items.filter((item) => item.kind === filter)
 
+const haystack = (item: Item) =>
+  [
+    item.title,
+    item.gist,
+    item.text,
+    item.feature,
+    ...(item.origin?.quotes ?? []).map((quote) => quote.excerpt),
+  ]
+    .join('\n')
+    .toLowerCase()
+
+export function searched(items: readonly Item[], query: string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return words.length
+    ? items.filter((item) => words.every((word) => haystack(item).includes(word)))
+    : items
+}
+
 export const unreadOf = (items: readonly Item[]) => items.filter((item) => !item.read).length
 
 export function shown(items: readonly Item[], selected: Selection): Item | undefined {
