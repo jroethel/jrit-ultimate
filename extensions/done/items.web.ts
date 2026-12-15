@@ -177,13 +177,13 @@ export type ListGrouping = 'date' | 'message'
 export const asListGrouping = (stored: unknown): ListGrouping =>
   stored === 'message' ? 'message' : 'date'
 export type Grouping = 'kind' | 'feature' | 'read' | 'message' | 'time'
-export const groupings: readonly Grouping[] = ['kind', 'feature', 'read', 'message', 'time']
+export const groupings: readonly Grouping[] = ['time', 'feature', 'message', 'read', 'kind']
 export const groupingWord: Record<Grouping, string> = {
   kind: 'Type',
   feature: 'Feature',
   read: 'Read',
   message: 'Message',
-  time: 'Time',
+  time: 'Date',
 }
 export const LAYOUT = 'ext.done.boardLayout'
 export type Layout = 'columns' | 'rows'

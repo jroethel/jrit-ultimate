@@ -177,6 +177,7 @@ export function useView() {
   }
 }
 
+const label = 'font-mono text-[0.6875rem] text-muted-foreground'
 const segment = 'gap-1 rounded-[5px] px-2 font-mono text-[0.6875rem] whitespace-nowrap'
 
 export function ViewToggle(props: { phone: boolean }) {
@@ -207,26 +208,10 @@ export function ViewToggle(props: { phone: boolean }) {
           </SegmentedControl>
         }
       >
-        <SegmentedControl aria-label="Board layout" bind={[layout, setLayout]}>
-          <SegmentedControlItem
-            aria-label="Columns"
-            class={segment}
-            title="Show each group as a column"
-            value="columns"
-          >
-            <Columns3 class="size-3" />
-            {props.phone ? '' : 'Columns'}
-          </SegmentedControlItem>
-          <SegmentedControlItem
-            aria-label="Rows"
-            class={segment}
-            title="Show each group as a row"
-            value="rows"
-          >
-            <Rows3 class="size-3" />
-            {props.phone ? '' : 'Rows'}
-          </SegmentedControlItem>
-        </SegmentedControl>
+        <Show when={!props.phone}>
+          <span class={label}>Layout</span>
+        </Show>
+        <LayoutToggle layout={layout()} phone={props.phone} setLayout={setLayout} />
         <SegmentedControl aria-label="Group board by" bind={[grouping, setGrouping]}>
           <For each={groupings}>
             {(value) => (
@@ -238,9 +223,31 @@ export function ViewToggle(props: { phone: boolean }) {
         </SegmentedControl>
       </Show>
       <Show when={!props.phone}>
+        <span class={label}>Lineage</span>
         <RailSide />
       </Show>
     </div>
+  )
+}
+
+function LayoutToggle(props: {
+  layout: Layout
+  phone: boolean
+  setLayout: (layout: Layout) => void
+}) {
+  const next = () => (props.layout === 'columns' ? 'rows' : 'columns')
+  return (
+    <Button
+      aria-label={`Show each group as a ${next() === 'rows' ? 'row' : 'column'}`}
+      class="gap-1 font-mono text-[0.6875rem]"
+      onClick={() => props.setLayout(next())}
+      size="xs"
+      title={`Show each group as a ${next() === 'rows' ? 'row' : 'column'}`}
+      variant="outline"
+    >
+      <Dynamic class="size-3" component={props.layout === 'columns' ? Columns3 : Rows3} />
+      {props.phone ? '' : props.layout === 'columns' ? 'Cols' : 'Rows'}
+    </Button>
   )
 }
 
