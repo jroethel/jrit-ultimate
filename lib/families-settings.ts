@@ -10,7 +10,7 @@ export const familiesPath = (userHome: string) => join(userHome, '.ultimate/mode
 
 type Stored = { recent?: unknown; projects?: Record<string, unknown> }
 type Layer = ReturnType<typeof parseFamilies>
-export type FamilySetIn = 'user' | 'recent' | 'team' | 'project'
+type FamilySetIn = 'user' | 'recent' | 'team' | 'project'
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
