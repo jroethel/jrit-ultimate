@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Check,
   CircleSlash,
   Columns3,
@@ -11,6 +12,7 @@ import {
 } from '@lucide/solid'
 import { Dynamic } from '@solidjs/web'
 import { For, Show, createMemo } from 'solid-js'
+import { Button } from '@/components/ui/button.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { cn, ROOT, useDocOf, useUiState } from '@/sdk/solid'
 import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
@@ -215,21 +217,18 @@ export function ViewToggle(props: { phone: boolean }) {
 }
 
 function RailSide() {
-  const side = useRailSide()
+  const [side, setSide] = useRailSide()
+  const other = () => (side() === 'left' ? 'right' : 'left')
   return (
-    <span
-      class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground"
-      title="Which side of the open card the lineage column sits on"
+    <Button
+      aria-label={`Move lineage to the ${other()} of the card`}
+      class="text-muted-foreground"
+      onClick={() => setSide(other())}
+      size="icon-xs"
+      title={`Swap lineage and card (lineage to the ${other()})`}
+      variant="ghost"
     >
-      Lineage on
-      <SegmentedControl aria-label="Lineage side" bind={side}>
-        <SegmentedControlItem class={segment} value="left">
-          Left
-        </SegmentedControlItem>
-        <SegmentedControlItem class={segment} value="right">
-          Right
-        </SegmentedControlItem>
-      </SegmentedControl>
-    </span>
+      <ArrowLeftRight />
+    </Button>
   )
 }

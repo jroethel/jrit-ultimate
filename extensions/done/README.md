@@ -67,9 +67,9 @@ as running; otherwise its project reads as offline and the steps stay, without l
 
 **Widths and the rail's side.** On a desktop, the boundary between the list and the reading pane, between the board
 and an open card, and beside the lineage rail is a thin handle: drag it to resize, double-click to reset. Each pane
-keeps a minimum and always leaves its neighbour room, so a stored width never breaks a narrow window. The Lineage
-Left | Right switch in the header puts the rail on either side of the reading pane. In a pane too narrow for the rail,
-the lineage line under the gist starts open on a desktop. Widths and side are durable UI state (`ext.done.listWidth`,
+keeps a minimum and always leaves its neighbour room, so a stored width never breaks a narrow window. The ⇄ button in
+the header swaps the rail and the card. In a pane too narrow for the rail, the lineage line under the gist starts open
+on a desktop. Widths and side are durable UI state (`ext.done.listWidth`,
 `ext.done.paneWidth`, `ext.done.railWidth`, `ext.done.railSide`), like the filter and selection, not settings. The
 folded lineage and phones have no handles.
 
