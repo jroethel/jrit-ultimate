@@ -113,7 +113,7 @@ export function Board(props: {
               <For each={column().items} keyed={(item) => item.id}>
                 {(item) => (
                   <Card
-                    current={!props.phone && item().id === current()?.id}
+                    current={!props.phone && !!selected()?.open && item().id === current()?.id}
                     feature={props.grouping !== 'feature' || !column().feature}
                     item={item()}
                     quoted={column().quoted}

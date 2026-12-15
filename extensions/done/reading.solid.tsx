@@ -153,7 +153,11 @@ export function Reading(props: {
             <Show when={props.item.gist}>
               <p class="mt-1 text-[0.9375rem] leading-6 text-foreground/90">{props.item.gist}</p>
             </Show>
-            <LineageFold class={cn('mt-4', !props.phone && '@[38rem]:hidden')} item={props.item} />
+            <LineageFold
+              class={cn('mt-4', !props.phone && '@[38rem]:hidden')}
+              item={props.item}
+              open={!props.phone}
+            />
             <Show when={chips().length > 0}>
               <div class="mt-4">
                 <Links chips={chips()} item={props.item} pane />

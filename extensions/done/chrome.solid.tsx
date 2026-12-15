@@ -14,6 +14,7 @@ import { For, Show, createMemo } from 'solid-js'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { cn, ROOT, useDocOf, useUiState } from '@/sdk/solid'
 import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
+import { useRailSide } from './resize.solid.tsx'
 import {
   FILTER,
   GROUP,
@@ -206,6 +207,26 @@ export function ViewToggle(props: { phone: boolean }) {
           </For>
         </SegmentedControl>
       </Show>
+      <Show when={!props.phone}>
+        <RailSide />
+      </Show>
     </div>
+  )
+}
+
+function RailSide() {
+  const side = useRailSide()
+  return (
+    <span class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground">
+      Lineage
+      <SegmentedControl aria-label="Lineage side" bind={side}>
+        <SegmentedControlItem class={segment} value="left">
+          Left
+        </SegmentedControlItem>
+        <SegmentedControlItem class={segment} value="right">
+          Right
+        </SegmentedControlItem>
+      </SegmentedControl>
+    </span>
   )
 }
