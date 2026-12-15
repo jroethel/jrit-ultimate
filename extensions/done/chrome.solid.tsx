@@ -217,8 +217,11 @@ export function ViewToggle(props: { phone: boolean }) {
 function RailSide() {
   const side = useRailSide()
   return (
-    <span class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground">
-      Lineage
+    <span
+      class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground"
+      title="Which side of the open card the lineage column sits on"
+    >
+      Lineage on
       <SegmentedControl aria-label="Lineage side" bind={side}>
         <SegmentedControlItem class={segment} value="left">
           Left
