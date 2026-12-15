@@ -207,15 +207,6 @@ export function ViewToggle(props: { phone: boolean }) {
           </SegmentedControl>
         }
       >
-        <SegmentedControl aria-label="Group board by" bind={[grouping, setGrouping]}>
-          <For each={groupings}>
-            {(value) => (
-              <SegmentedControlItem class={segment} value={value}>
-                {groupingWord[value]}
-              </SegmentedControlItem>
-            )}
-          </For>
-        </SegmentedControl>
         <SegmentedControl aria-label="Board layout" bind={[layout, setLayout]}>
           <SegmentedControlItem
             aria-label="Columns"
@@ -235,6 +226,15 @@ export function ViewToggle(props: { phone: boolean }) {
             <Rows3 class="size-3" />
             {props.phone ? '' : 'Rows'}
           </SegmentedControlItem>
+        </SegmentedControl>
+        <SegmentedControl aria-label="Group board by" bind={[grouping, setGrouping]}>
+          <For each={groupings}>
+            {(value) => (
+              <SegmentedControlItem class={segment} value={value}>
+                {groupingWord[value]}
+              </SegmentedControlItem>
+            )}
+          </For>
         </SegmentedControl>
       </Show>
       <Show when={!props.phone}>
