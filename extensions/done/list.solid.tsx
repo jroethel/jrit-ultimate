@@ -98,6 +98,7 @@ export function List(props: {
   items: readonly Item[]
   phone: boolean
   head: JSX.Element
+  empty?: JSX.Element
   repo: string | null | undefined
   byMessage?: boolean
 }) {
@@ -125,55 +126,57 @@ export function List(props: {
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       {props.head}
-      <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-4" data-done-list>
-        <For each={said()} keyed={(group) => group.key}>
-          {(group) => (
-            <section aria-label={group().excerpts[0] ?? 'Origin not recorded'}>
-              <SaidHead class="px-3 pt-3 pb-1" said={group()} />
-              <ul class="ml-5 flex flex-col border-l border-muted-foreground/40 pl-1">
-                <For each={group().items} keyed={(item) => item.id}>
-                  {(item) => (
-                    <Row
-                      current={!props.phone && item().id === current()?.id}
-                      item={item()}
-                      quoted={group().excerpts.length > 1}
-                      repo={props.repo}
-                      select={select}
-                    />
-                  )}
-                </For>
-              </ul>
-            </section>
-          )}
-        </For>
-        <For each={groups()} keyed={(group) => group.day}>
-          {(group) => (
-            <section aria-label={group().label}>
-              <h3 class="sticky top-0 z-20 flex items-baseline gap-1.5 bg-background px-3 pt-3 pb-1.5 section-label">
-                {group().label}
-                <span class="text-muted-foreground/60">{group().items.length}</span>
-              </h3>
-              <ul class="flex flex-col">
-                <For each={group().items} keyed={(item) => item.id}>
-                  {(item) => (
-                    <Row
-                      current={!props.phone && item().id === current()?.id}
-                      item={item()}
-                      repo={props.repo}
-                      select={select}
-                    />
-                  )}
-                </For>
-              </ul>
-            </section>
-          )}
-        </For>
-      </div>
-      <Show when={!props.phone}>
-        <div class="flex items-center gap-1 border-t border-border/70 px-5 py-2 font-mono text-[0.6875rem] text-muted-foreground">
-          <Kbd class={keyClass}>j</Kbd>
-          <Kbd class={keyClass}>k</Kbd> next · opening a row marks it read
+      <Show when={props.items.length > 0} fallback={props.empty}>
+        <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-4" data-done-list>
+          <For each={said()} keyed={(group) => group.key}>
+            {(group) => (
+              <section aria-label={group().excerpts[0] ?? 'Origin not recorded'}>
+                <SaidHead class="px-3 pt-3 pb-1" said={group()} />
+                <ul class="ml-5 flex flex-col border-l border-muted-foreground/40 pl-1">
+                  <For each={group().items} keyed={(item) => item.id}>
+                    {(item) => (
+                      <Row
+                        current={!props.phone && item().id === current()?.id}
+                        item={item()}
+                        quoted={group().excerpts.length > 1}
+                        repo={props.repo}
+                        select={select}
+                      />
+                    )}
+                  </For>
+                </ul>
+              </section>
+            )}
+          </For>
+          <For each={groups()} keyed={(group) => group.day}>
+            {(group) => (
+              <section aria-label={group().label}>
+                <h3 class="sticky top-0 z-20 flex items-baseline gap-1.5 bg-background px-3 pt-3 pb-1.5 section-label">
+                  {group().label}
+                  <span class="text-muted-foreground/60">{group().items.length}</span>
+                </h3>
+                <ul class="flex flex-col">
+                  <For each={group().items} keyed={(item) => item.id}>
+                    {(item) => (
+                      <Row
+                        current={!props.phone && item().id === current()?.id}
+                        item={item()}
+                        repo={props.repo}
+                        select={select}
+                      />
+                    )}
+                  </For>
+                </ul>
+              </section>
+            )}
+          </For>
         </div>
+        <Show when={!props.phone}>
+          <div class="flex items-center gap-1 border-t border-border/70 px-5 py-2 font-mono text-[0.6875rem] text-muted-foreground">
+            <Kbd class={keyClass}>j</Kbd>
+            <Kbd class={keyClass}>k</Kbd> next · opening a row marks it read
+          </div>
+        </Show>
       </Show>
     </div>
   )
