@@ -3,6 +3,8 @@ import {
   Check,
   CircleSlash,
   Columns3,
+  Kanban,
+  Rows3,
   List as ListIcon,
   ClipboardCheck,
   FileText,
@@ -20,10 +22,12 @@ import { useRailSide } from './resize.solid.tsx'
 import {
   FILTER,
   GROUP,
+  LAYOUT,
   LIST_GROUP,
   VIEW,
   asFilter,
   asGrouping,
+  asLayout,
   asListGrouping,
   asView,
   groupingWord,
@@ -35,7 +39,7 @@ import {
   newestFirst,
   unreadOf,
 } from './items.web.ts'
-import type { Filter, Grouping, ListGrouping, View } from './items.web.ts'
+import type { Filter, Grouping, Layout, ListGrouping, View } from './items.web.ts'
 import { DoneDoc } from './refs.ts'
 import type { Item, Kind } from './refs.ts'
 
@@ -160,7 +164,10 @@ export function useView() {
   const [view, setView] = useUiState<View>(VIEW, 'list')
   const [grouping, setGrouping] = useUiState<Grouping>(GROUP, 'kind')
   const [listGrouping, setListGrouping] = useUiState<ListGrouping>(LIST_GROUP, 'date')
+  const [layout, setLayout] = useUiState<Layout>(LAYOUT, 'columns')
   return {
+    layout: () => asLayout(layout()),
+    setLayout,
     listGrouping: () => asListGrouping(listGrouping()),
     setListGrouping,
     view: () => asView(view()),
@@ -173,7 +180,8 @@ export function useView() {
 const segment = 'gap-1 rounded-[5px] px-2 font-mono text-[0.6875rem] whitespace-nowrap'
 
 export function ViewToggle(props: { phone: boolean }) {
-  const { view, setView, grouping, setGrouping, listGrouping, setListGrouping } = useView()
+  const { view, setView, grouping, setGrouping, listGrouping, setListGrouping, layout, setLayout } =
+    useView()
   return (
     <div class="flex min-w-0 items-center gap-2">
       <SegmentedControl aria-label="Done view" bind={[view, setView]}>
@@ -182,7 +190,7 @@ export function ViewToggle(props: { phone: boolean }) {
           {props.phone ? '' : 'List'}
         </SegmentedControlItem>
         <SegmentedControlItem aria-label="Board" class={segment} value="board">
-          <Columns3 class="size-3" />
+          <Kanban class="size-3" />
           {props.phone ? '' : 'Board'}
         </SegmentedControlItem>
       </SegmentedControl>
@@ -207,6 +215,26 @@ export function ViewToggle(props: { phone: boolean }) {
               </SegmentedControlItem>
             )}
           </For>
+        </SegmentedControl>
+        <SegmentedControl aria-label="Board layout" bind={[layout, setLayout]}>
+          <SegmentedControlItem
+            aria-label="Columns"
+            class={segment}
+            title="Show each group as a column"
+            value="columns"
+          >
+            <Columns3 class="size-3" />
+            {props.phone ? '' : 'Columns'}
+          </SegmentedControlItem>
+          <SegmentedControlItem
+            aria-label="Rows"
+            class={segment}
+            title="Show each group as a row"
+            value="rows"
+          >
+            <Rows3 class="size-3" />
+            {props.phone ? '' : 'Rows'}
+          </SegmentedControlItem>
         </SegmentedControl>
       </Show>
       <Show when={!props.phone}>

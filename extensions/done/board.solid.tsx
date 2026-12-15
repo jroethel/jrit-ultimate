@@ -1,10 +1,10 @@
 import { For, Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { api, cn, formatTime, useUiState } from '@/sdk/solid'
+import { api, cn, formatTime, useNow, useUiState } from '@/sdk/solid'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { KindIcon } from './chrome.solid.tsx'
 import { SELECTED, chipsOf, columnsOf, excerptOf, kindWord, shown } from './items.web.ts'
-import type { Grouping, Selection } from './items.web.ts'
+import type { Grouping, Layout, Selection } from './items.web.ts'
 import { SaidHead } from './origin.solid.tsx'
 import { ReadAction } from './refs.ts'
 import type { Item } from './refs.ts'
@@ -75,26 +75,38 @@ function Card(props: {
 export function Board(props: {
   items: readonly Item[]
   grouping: Grouping
+  layout: Layout
   phone: boolean
   repo: string | null | undefined
 }) {
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
+  const now = useNow(60_000)
   const current = createMemo(() => shown(props.items, selected()))
-  const columns = createMemo(() => columnsOf(props.items, props.grouping))
+  const columns = createMemo(() => columnsOf(props.items, props.grouping, now()))
+  const rows = () => props.layout === 'rows'
   const select = (item: Item) => {
     setSelected({ id: item.id, open: true })
     if (!item.read) void api.action(ReadAction, { id: item.id })
   }
   return (
     <div
-      class="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pt-2 pb-4 pointer-coarse:snap-x pointer-coarse:snap-mandatory"
+      class={cn(
+        'flex min-h-0 flex-1 gap-3 px-3 pt-2 pb-4',
+        rows()
+          ? 'flex-col overflow-y-auto'
+          : 'overflow-x-auto pointer-coarse:snap-x pointer-coarse:snap-mandatory',
+      )}
       data-done-board={props.grouping}
+      data-done-layout={props.layout}
     >
       <For each={columns()} keyed={(column) => column.key}>
         {(column) => (
           <section
             aria-label={column().label}
-            class="flex w-60 shrink-0 snap-start flex-col pointer-coarse:w-[80vw]"
+            class={cn(
+              'flex shrink-0 flex-col',
+              rows() ? 'min-w-0' : 'w-60 snap-start pointer-coarse:w-[80vw]',
+            )}
           >
             <Show
               when={column().said}
@@ -107,9 +119,16 @@ export function Board(props: {
                 </h3>
               }
             >
-              {(said) => <SaidHead class="px-1 pb-2" said={said()} />}
+              {(said) => <SaidHead class={cn('px-1 pb-2', rows() && 'max-w-xl')} said={said()} />}
             </Show>
-            <ul class="flex min-h-0 flex-col gap-1.5 overflow-y-auto">
+            <ul
+              class={cn(
+                'flex min-h-0 gap-1.5',
+                rows()
+                  ? 'items-start overflow-x-auto pb-1 pointer-coarse:snap-x pointer-coarse:snap-mandatory [&>li]:w-60 [&>li]:shrink-0 [&>li]:snap-start pointer-coarse:[&>li]:w-[80vw]'
+                  : 'flex-col overflow-y-auto',
+              )}
+            >
               <For each={column().items} keyed={(item) => item.id}>
                 {(item) => (
                   <Card

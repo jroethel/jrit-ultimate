@@ -33,7 +33,7 @@ export function DoneSurface() {
   const now = useNow(60_000)
   const item = createMemo(() => shown(rows(), selected()))
   const reading = () => !!item() && !!selected()?.open
-  const { view, grouping, listGrouping } = useView()
+  const { view, grouping, layout, listGrouping } = useView()
   const board = () => view() === 'board'
   const visible = usePageVisible()
   const listWidth = createWidth(LIST, () => 'right')
@@ -90,7 +90,7 @@ export function DoneSurface() {
           Click a card to open it with its lineage.
         </p>
       </Show>
-      <Board grouping={grouping()} items={rows()} phone={phone()} repo={repo()} />
+      <Board grouping={grouping()} items={rows()} layout={layout()} phone={phone()} repo={repo()} />
     </div>
   )
   return (

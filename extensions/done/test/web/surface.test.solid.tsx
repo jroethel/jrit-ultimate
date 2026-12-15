@@ -6,6 +6,9 @@ import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import { fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import type { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { Board } from '../../board.solid.tsx'
+import { ViewToggle, useView } from '../../chrome.solid.tsx'
+import { GROUP, LAYOUT, VIEW } from '../../items.web.ts'
 import { List } from '../../list.solid.tsx'
 import { DoneDoc } from '../../refs.ts'
 import type { Item } from '../../refs.ts'
@@ -39,7 +42,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   return { store, api: createApi(store, { fetch }), uiState: createUiState(undefined) }
 })
 
-import { store } from '../../../../web/src/sdk/client.ts'
+import { store, uiState } from '../../../../web/src/sdk/client.ts'
 
 harness.server = fakeSubscriptions(harness.sources)
 
@@ -78,4 +81,42 @@ it('marks the opened row read as the person, and the badge counts the unread row
   container.querySelector<HTMLElement>('[data-done-row="2"] > button')!.click()
   await settle()
   expect(harness.reads).toEqual([{ args: { id: 3 }, source: 'person' }])
+})
+
+it('stores the board layout and shows the same groups in the same order as rows and as columns', async () => {
+  const day = (id: number, date: number) => ({
+    ...item(id, true),
+    at: new Date(2026, 11, date, 12).getTime(),
+  })
+  const items = [day(5, 14), day(4, 14), day(3, 12), day(2, 11), day(1, 11)]
+  uiState.set(VIEW, 'board')
+  uiState.set(GROUP, 'time')
+  const container = renderSolid(() => {
+    const { layout } = useView()
+    return (
+      <ExtensionName value="done">
+        <ViewToggle phone={false} />
+        <Board grouping="time" items={items} layout={layout()} phone={false} repo={null} />
+      </ExtensionName>
+    )
+  })
+  await settle()
+  const board = () => container.querySelector<HTMLElement>('[data-done-board]')!
+  const shape = () =>
+    [...board().querySelectorAll(':scope > section')].map((section) => [
+      section.getAttribute('aria-label'),
+      [...section.querySelectorAll<HTMLElement>('[data-done-card]')].map(
+        (card) => card.dataset.doneCard,
+      ),
+    ])
+  expect(board().dataset.doneLayout).toBe('columns')
+  const columns = shape()
+  expect(columns.map(([, cards]) => cards)).toEqual([['5', '4'], ['3'], ['2', '1']])
+
+  container.querySelector<HTMLElement>('[aria-label="Rows"]')!.click()
+  flush()
+  await settle()
+  expect(uiState.get(LAYOUT)).toBe('rows')
+  expect(board().dataset.doneLayout).toBe('rows')
+  expect(shape()).toEqual(columns)
 })
