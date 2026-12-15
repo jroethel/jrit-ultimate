@@ -21,7 +21,7 @@ export const READING: Pane = {
 export const RAIL: Pane = {
   key: 'ext.done.railWidth',
   initial: 256,
-  min: 200,
+  min: 240,
   room: 320,
 }
 
