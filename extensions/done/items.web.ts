@@ -238,7 +238,7 @@ export function columnsOf(items: readonly Item[], grouping: Grouping, now: numbe
         ? [
             {
               key: 'one-row',
-              label: 'One row each',
+              label: 'One-offs',
               quoted: true,
               items: single.flatMap((group) => group.items),
             },
@@ -261,13 +261,13 @@ export function columnsOf(items: readonly Item[], grouping: Grouping, now: numbe
   const shared = [...groups].filter(([, rows]) => rows.length > 1)
   const oneOffs = [...groups].filter(([, rows]) => rows.length === 1).flatMap(([, rows]) => rows)
   return [
+    ...(oneOffs.length ? [{ key: 'one-offs', label: 'One-offs', items: oneOffs }] : []),
     ...shared.map(([feature, rows]) => ({
       key: `feature:${feature}`,
       label: feature,
       feature,
       items: rows,
     })),
-    ...(oneOffs.length ? [{ key: 'one-offs', label: 'One-offs', items: oneOffs }] : []),
     ...(none.length ? [{ key: 'no-feature', label: 'No feature', items: none }] : []),
   ]
 }
