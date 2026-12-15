@@ -61,10 +61,11 @@ export async function readManifest(path: string): Promise<Tool[]> {
         !/^[0-9a-f]{64}$/.test(asset.sha256) ||
         !/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(asset.url) ||
         isAbsolute(asset.path) ||
-        normalize(asset.path).startsWith('..')
+        normalize(asset.path).startsWith('..') ||
+        normalize(asset.path) === '.'
       )
         throw new Error(
-          `${path}: ${tool.name}'s ${key} asset needs an https url, a 64-character sha256 and a path inside the checkout`,
+          `${path}: ${tool.name}'s ${key} asset needs an https url (or http://127.0.0.1), a 64-character sha256 and a path inside the checkout`,
         )
   return tools
 }
