@@ -238,3 +238,40 @@ it('lists the remotes entries of a machine without the projects list, with each 
     older.close()
   }
 })
+
+it('lists a remote project without a tailnet port through its own remotes entry', async () => {
+  const tunnel = createServer((_request, response) => {
+    response.setHeader('Content-Type', 'application/json')
+    response.end(
+      JSON.stringify({
+        result: [
+          { name: 'tunneled', url: 'http://127.0.0.1:4747', current: true, busy: 1 },
+          { name: 'served', url: 'http://127.0.0.1:4748', current: false, tailnetPort: 4800 },
+          { name: 'hidden', url: 'http://127.0.0.1:4749', current: false },
+        ],
+      }),
+    )
+  })
+  await new Promise<void>((done) => tunnel.listen(0, '127.0.0.1', done))
+  const url = `http://127.0.0.1:${(tunnel.address() as AddressInfo).port}`
+  const userHome = await temp('ultimate-projects-')
+  await mkdir(join(userHome, '.ultimate'))
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({ remotes: { vm: { tunneled: `${url}/` } } }),
+  )
+  const host = createTestExtensionHost({
+    userHome,
+    projects: async () => [],
+    system: () => ({ process: { url: 'http://127.0.0.1:4747' } }),
+    invoke: async () => ({ busy: 0, waiting: 0 }),
+  })
+  try {
+    expect(await list(host, new AbortController().signal)).toEqual([
+      { name: 'tunneled', url, current: false, machine: 'vm', busy: 1 },
+      { name: 'served', url: 'https://127.0.0.1:4800', current: false, machine: 'vm' },
+    ])
+  } finally {
+    tunnel.close()
+  }
+})

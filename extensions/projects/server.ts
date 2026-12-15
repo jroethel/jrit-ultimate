@@ -196,7 +196,7 @@ async function readMachine({ machine, entries }: Machine) {
         AbortSignal.timeout(MACHINE_READ_TIMEOUT_MS),
       )
       if (!Array.isArray(answer)) throw new Error(`${machine} answered no project list`)
-      return answer.flatMap(onMachine(machine, new URL(entry.url)))
+      return answer.flatMap(onMachine(machine, new URL(entry.url), entries))
     }),
   ).catch(meansNone)
   if (listed) return listed
@@ -222,21 +222,19 @@ function passedStats(project: Partial<RunningProject>): Stats {
 }
 
 const onMachine =
-  (machine: string, reached: URL) =>
+  (machine: string, reached: URL, entries: Machine['entries']) =>
   (project: unknown): RunningProject[] => {
     const { name, tailnetPort, repo, ...rest } = (project ?? {}) as Partial<RunningProject>
-    if (
-      typeof name !== 'string' ||
-      !Number.isInteger(tailnetPort) ||
-      tailnetPort! < 1 ||
-      tailnetPort! > 65_535 ||
-      'machine' in rest
-    )
-      return []
+    if (typeof name !== 'string' || 'machine' in rest) return []
+    const url =
+      Number.isInteger(tailnetPort) && tailnetPort! >= 1 && tailnetPort! <= 65_535
+        ? `https://${reached.hostname}:${tailnetPort}`
+        : entries.find((entry) => entry.name === name)?.url
+    if (!url) return []
     return [
       {
         name,
-        url: `https://${reached.hostname}:${tailnetPort}`,
+        url,
         current: false,
         machine,
         ...(repo && { repo }),
