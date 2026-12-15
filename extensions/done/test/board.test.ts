@@ -1,7 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import { chainFrom } from '../chain.shared.ts'
-import { columnsOf } from '../items.web.ts'
+import { columnsOf, dayWord } from '../items.web.ts'
 import type { Item } from '../refs.ts'
 
 const row = (id: number, kind: Item['kind'], feature?: string, read = false): Item => ({
@@ -23,7 +23,10 @@ it('groups the board by type, by feature with one-offs and no feature last, or b
     row(4, 'settings'),
   ]
   const shape = (grouping: 'kind' | 'feature' | 'read') =>
-    columnsOf(items, grouping).map((column) => [column.label, column.items.map((item) => item.id)])
+    columnsOf(items, grouping, 0).map((column) => [
+      column.label,
+      column.items.map((item) => item.id),
+    ])
   expect(shape('kind')).toEqual([
     ['Landed', [1, 3]],
     ['Decisions', [2]],
@@ -55,7 +58,7 @@ it('puts the one-row-each column first and rows without an origin last on the me
     said(5, 30, 300),
   ]
   expect(
-    columnsOf(items, 'message').map((column) => [
+    columnsOf(items, 'message', 0).map((column) => [
       column.label,
       column.items.map((item) => item.id),
     ]),
@@ -64,6 +67,29 @@ it('puts the one-row-each column first and rows without an origin last on the me
     ['You said: message 20', [2, 3]],
     ['Origin not recorded', [4]],
   ])
+})
+
+it('groups the board by day, newest first, labelled like the list', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime()
+  const items = [
+    { ...row(1, 'landed'), at: at(14, 9) },
+    { ...row(2, 'landed'), at: at(14, 8) },
+    { ...row(3, 'decision'), at: at(13, 23) },
+    { ...row(4, 'landed'), at: at(10, 12) },
+    { ...row(5, 'landed'), at: at(10, 1) },
+  ]
+  const columns = columnsOf(items, 'time', at(14, 12))
+  expect(columns.map((column) => column.items.map((item) => item.id))).toEqual([
+    [1, 2],
+    [3],
+    [4, 5],
+  ])
+  expect(columns.map((column) => column.label)).toEqual([
+    'Today',
+    'Yesterday',
+    dayWord(at(10, 12), at(14, 12)),
+  ])
+  expect(columns[2].label).toMatch(/\b10\b/)
 })
 
 it('derives a branch chain with its helpers, but lists no helpers under a root', () => {

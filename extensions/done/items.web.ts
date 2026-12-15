@@ -176,14 +176,18 @@ export const LIST_GROUP = 'ext.done.listGroup'
 export type ListGrouping = 'date' | 'message'
 export const asListGrouping = (stored: unknown): ListGrouping =>
   stored === 'message' ? 'message' : 'date'
-export type Grouping = 'kind' | 'feature' | 'read' | 'message'
-export const groupings: readonly Grouping[] = ['kind', 'feature', 'read', 'message']
+export type Grouping = 'kind' | 'feature' | 'read' | 'message' | 'time'
+export const groupings: readonly Grouping[] = ['kind', 'feature', 'read', 'message', 'time']
 export const groupingWord: Record<Grouping, string> = {
   kind: 'Type',
   feature: 'Feature',
   read: 'Read',
   message: 'Message',
+  time: 'Time',
 }
+export const LAYOUT = 'ext.done.boardLayout'
+export type Layout = 'columns' | 'rows'
+export const asLayout = (stored: unknown): Layout => (stored === 'rows' ? 'rows' : 'columns')
 export const asView = (stored: unknown): View => (stored === 'board' ? 'board' : 'list')
 export const asGrouping = (stored: unknown): Grouping =>
   groupings.find((grouping) => grouping === stored) ?? 'kind'
@@ -197,7 +201,7 @@ export type Column = {
   items: Item[]
 }
 
-export function columnsOf(items: readonly Item[], grouping: Grouping): Column[] {
+export function columnsOf(items: readonly Item[], grouping: Grouping, now: number): Column[] {
   const by = (key: (item: Item) => string | undefined) => {
     const groups = new Map<string, Item[]>()
     for (const item of items) {
@@ -214,6 +218,12 @@ export function columnsOf(items: readonly Item[], grouping: Grouping): Column[] 
       items: groups.get(kind)!,
     }))
   }
+  if (grouping === 'time')
+    return groupByDay(items, now).map((group) => ({
+      key: `day:${group.day}`,
+      label: group.label,
+      items: group.items,
+    }))
   if (grouping === 'read') {
     const groups = by((item) => (item.read ? 'read' : 'unread'))
     return (['unread', 'read'] as const)
