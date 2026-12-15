@@ -10,6 +10,7 @@ import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store, uiState } from '../../../../web/src/sdk/client.ts'
 import type { FamiliesView } from '../../../models/refs.ts'
+import { refreshFamilies } from '../../../models/ui.solid.tsx'
 import { DefinitionDialog } from '../../definitions.solid.tsx'
 import { Agents } from '../../overview.solid.tsx'
 import type { Discovery, Shown } from '../../refs.ts'
@@ -46,8 +47,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 const families: FamiliesView = {
   families: [
-    { name: 'default', color: 'sky', builtin: true, follows: 'faux/atlas' },
-    { name: 'default-local', color: 'violet', builtin: false },
+    { name: 'default', color: 'sky', builtin: true, setIn: [], follows: 'faux/atlas' },
+    { name: 'default-local', color: 'violet', builtin: false, setIn: ['project'] },
   ],
   users: [],
   assign: {},
@@ -271,3 +272,91 @@ it('shows a denied tool as unchecked and preserves the denial until it is rechec
   expect(rechecked.tools).toEqual(['read', 'bash'])
   expect(rechecked).not.toHaveProperty('denyTools')
 })
+
+function serve(answers: Record<string, unknown>) {
+  const originalFetch = harness.fetch.getMockImplementation()!
+  harness.fetch.mockImplementation(async (url, init) => {
+    const action = Object.keys(answers).find((name) => (url as string).endsWith(`/${name}`))
+    return action ? Response.json({ result: answers[action] }) : originalFetch(url, init)
+  })
+}
+const sectionOf = (panel: HTMLElement, label: string) =>
+  panel.querySelector(`[aria-label="${label} families"]`)!.closest('[data-slot="collapsible"]')!
+
+it('groups families by where they are set and tags each agent with its scope', async () => {
+  const worker = {
+    name: 'worker',
+    description: 'Build',
+    source: 'builtin' as const,
+    path: '/ultimate/agents/worker.md',
+    overlays: ['/user/agents/worker.md'],
+    runs: { family: 'review', via: 'family' as const },
+  }
+  serve({
+    families: {
+      ...families,
+      families: [
+        { name: 'default', color: 'sky', builtin: true, setIn: [] },
+        { name: 'review', color: 'violet', builtin: true, setIn: ['user', 'recent'] },
+        { name: 'lab', color: 'rose', builtin: false, setIn: ['user', 'team'] },
+      ],
+    },
+    definitions: {
+      ...discovery,
+      definitions: [
+        worker,
+        { ...worker, name: 'scout', overlays: undefined, runs: { family: 'lab', via: 'family' } },
+      ],
+    },
+  })
+  const panel = await openPanel()
+  await refreshFamilies()
+  flush()
+  const section = (label: string) => sectionOf(panel, label).textContent
+  expect(section('Built-in')).toContain('Ultimate')
+  expect(section('User')).toContain('Review')
+  expect(section('User')).toContain('set in your settings, then recent')
+  expect(section('Project')).toContain('Lab')
+  expect(section('Project')).toContain('T')
+  const row = (name: string) =>
+    panel.querySelector(`[aria-label="Configure ${name} agent definition"]`)!.textContent
+  expect(row('worker')).toContain('built-in')
+  expect(row('worker')).toContain('user override')
+  expect(row('scout')).not.toContain('override')
+  await act('User families', 'setOpen', false)
+  expect(section('User')).not.toContain('Review')
+  expect(uiState.get('ext.subagents.scope.user')).toBe(false)
+})
+
+it.each([
+  ['trusted', false],
+  ['undecided', true],
+] as const)(
+  'says a built-in agent saves in every project only when it goes to the user folder (project %s)',
+  async (projectSetup, everyProject) => {
+    serve({
+      definitions: { ...discovery, projectSetup },
+      definition: {
+        source: 'builtin',
+        path: '/ultimate/agents/worker.md',
+        files: ['builtin'],
+        raw: '# build',
+        definition: {
+          name: 'worker',
+          description: 'Build',
+          path: '/ultimate/agents/worker.md',
+          source: 'builtin',
+          instructions: '# build',
+        },
+      },
+    })
+    const panel = await openPanel()
+    events.emit('subagents:open-definition', { name: 'worker' })
+    await settle()
+    flush()
+    expect(panel.textContent?.includes('it applies in every project')).toBe(everyProject)
+    expect(panel.textContent).toContain(
+      everyProject ? '/user/agents/worker.md' : '/project/agents/worker.md',
+    )
+  },
+)

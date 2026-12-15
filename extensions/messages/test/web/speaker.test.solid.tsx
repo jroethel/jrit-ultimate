@@ -25,8 +25,8 @@ const entry = {
 beforeEach(() => {
   familiesCache.set({
     families: [
-      { name: 'default', color: 'violet', builtin: true },
-      { name: 'lead', color: 'orange', builtin: false },
+      { name: 'default', color: 'violet', builtin: true, setIn: [] },
+      { name: 'lead', color: 'orange', builtin: false, setIn: ['project'] },
     ],
   } as FamiliesView)
 })

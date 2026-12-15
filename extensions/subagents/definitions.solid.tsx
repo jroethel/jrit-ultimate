@@ -137,7 +137,10 @@ const frontmatterOf = (draft: Draft): DefinitionFields => {
 const hasProjectScope = (discovery: Discovery) =>
   discovery.projectSetup === 'trusted' && discovery.scopes.project !== discovery.scopes.user
 
-function overlayScope(overlays: string[] | undefined, discovery: Discovery): Scope | undefined {
+export function overlayScope(
+  overlays: string[] | undefined,
+  discovery: Discovery,
+): Scope | undefined {
   if (!overlays?.length) return undefined
   return hasProjectScope(discovery) && overlays.at(-1)?.startsWith(`${discovery.scopes.project}/`)
     ? 'project'
@@ -692,6 +695,11 @@ function DefinitionForm(props: {
         >
           {pending() === 'save' ? 'Saving…' : 'Save'}
         </Button>
+        <Show when={scope() === 'user' && !shadowedOverlay()}>
+          <p class="basis-full text-[0.7188rem] text-muted-foreground">
+            Saves to your user folder: it applies in every project.
+          </p>
+        </Show>
         <Show when={error()}>
           <p class="basis-full font-mono text-[0.7188rem] leading-snug break-words text-error">
             {error()}
