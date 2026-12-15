@@ -224,7 +224,8 @@ The building blocks that make it possible:
 - **Watching:** the `status` action reports an instance's busy and idle agents, failures and broken extensions in one cheap call
   ([Status](extensions/status/README.md)).
 - **Reaching other machines:** the [Tailscale](extensions/tailscale/README.md) extension serves each instance on
-  your tailnet, to your own login only.
+  your tailnet, to your own login only. To serve one behind a web server you already run with its own login, see
+  [Putting an Ultimate behind a reverse proxy](docs/reverse-proxy.md).
 
 ## Building blocks
 
