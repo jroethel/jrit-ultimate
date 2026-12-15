@@ -221,6 +221,7 @@ it('resizes the rail by its handle within the room the reading pane leaves, and 
 })
 
 it('puts the rail on the side the stored setting names, and the handle follows it', async () => {
+  uiState.set(RAIL.key, RAIL.initial)
   uiState.set(RAIL_SIDE, 'left')
   const container = await rail(row())
   const wrapper = container.querySelector<HTMLElement>('[data-rail-side]')!
