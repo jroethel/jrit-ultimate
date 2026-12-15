@@ -75,7 +75,7 @@ export function ScopeSection(props: {
 }) {
   const open = useExtensionUiState(`scope.${untrack(() => props.scope.id)}`, true)
   return (
-    <Collapsible bind={open} class="pt-2 first-of-type:pt-0">
+    <Collapsible bind={open} class="pt-2">
       <CollapsibleTrigger
         aria-label={`${props.scope.label} families`}
         class="group/scope flex w-full items-center gap-1 px-3 py-1 section-label outline-none hover:text-foreground focus-visible:text-foreground"
@@ -132,9 +132,7 @@ export function AgentScopeTags(props: { definition: Definition; discovery: Disco
       </span>
       <Show when={overlay()}>
         {(scope) => (
-          <span
-            title={`A ${scope()} override file changes it:\n${props.definition.overlays?.join('\n')}`}
-          >
+          <span title={`Override files change it:\n${props.definition.overlays?.join('\n')}`}>
             <Tag>{scope()} override</Tag>
           </span>
         )}
@@ -199,8 +197,9 @@ export function LayersHelp() {
             </li>
             <li>A later scope wins by name. Editing a built-in writes an override file.</li>
             <li>
-              The move menu writes an override with <code>family: X</code>, to the project when its
-              setup is trusted, else to your user folder.
+              The move menu writes <code>family: X</code> into the file that applies: a built-in
+              gets an override in the project when its setup is trusted, else in your user folder; a
+              user definition stays in your user folder.
             </li>
           </ul>
         </HelpPart>

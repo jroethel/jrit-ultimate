@@ -122,7 +122,7 @@ in `agents/coordinator.md`; `subagent start` refuses it outside @ultimate and po
 
 ### Editing definitions
 
-Settings' **Agents & model families** section (`overview.solid.tsx`) lists every definition under the model family it runs on (each family
+Settings' **Agents & model families** section (`overview.solid.tsx`) groups the model families in collapsible Built-in, User and Project sections by the last settings layer that sets them (`scopes.solid.tsx`, `FamilyView.setIn`), and lists every definition, tagged with its scope and overrides, under the model family it runs on (each family
 line edits its model, thinking and caps in place; see "Model families" in the models README), then those that pin a
 model, then invalid files with their errors. A definition's **move** menu puts it on another family. Clicking one, or
 New, opens its config view (`definitions.solid.tsx`): description, model, thinking, tools, isolate, standing agent, automatic
