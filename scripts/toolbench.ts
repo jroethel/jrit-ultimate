@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, normalize } from 'node:path'
 import { git, slowGitTimeoutMs } from '../lib/git.ts'
 import { ignoring, isMissing } from '../lib/errors.shared.ts'
 import { readJson, writeJson } from '../lib/json-file.ts'
@@ -15,7 +16,10 @@ export type Pinned = {
   env: string
   subpath: string
   needs: string[]
+  assets?: Record<string, Asset>
 }
+
+export type Asset = { url: string; sha256: string; path: string }
 
 export type App = {
   name: string
@@ -33,6 +37,7 @@ export type Options = {
   home: string
   manifest: string
   platform: string
+  arch: string
   log: (line: string) => void
 }
 
@@ -44,10 +49,24 @@ export const listPath = (home: string) => join(home, '.ultimate/operations/toolb
 export const checkoutOf = (home: string, name: string) => join(home, 'ai/tools', name)
 
 export async function readManifest(path: string): Promise<Tool[]> {
-  const { tools } = JSON.parse(await readFile(path, 'utf8')) as { tools: Tool[] }
+  const { tools } = JSON.parse(await readFile(path, 'utf8')) as {
+    tools: Tool[]
+  }
   for (const tool of tools)
     if (tool.kind !== 'app' && !/^[0-9a-f]{40}$/.test(tool.commit))
       throw new Error(`${path}: ${tool.name} needs a full 40-character commit sha as its pin`)
+  for (const tool of tools)
+    for (const [key, asset] of Object.entries((tool.kind !== 'app' && tool.assets) || {}))
+      if (
+        !/^[0-9a-f]{64}$/.test(asset.sha256) ||
+        !/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(asset.url) ||
+        isAbsolute(asset.path) ||
+        normalize(asset.path).startsWith('..') ||
+        normalize(asset.path) === '.'
+      )
+        throw new Error(
+          `${path}: ${tool.name}'s ${key} asset needs an https url (or http://127.0.0.1), a 64-character sha256 and a path inside the checkout`,
+        )
   return tools
 }
 
@@ -78,6 +97,47 @@ export async function detectApp(app: App): Promise<string | undefined> {
   const [file = '', ...args] = app.detect.split(/\s+/)
   const result = await exec(file, args, { timeout: 10000 }).catch(ignoring(isMissing))
   return result && (result.stdout.trim().split('\n')[0] ?? '')
+}
+
+const sha256 = async (path: string) =>
+  createHash('sha256')
+    .update(await readFile(path))
+    .digest('hex')
+
+export async function assetState(
+  checkout: string,
+  tool: Pinned,
+  options: Pick<Options, 'platform' | 'arch'>,
+): Promise<{ asset?: Asset; ok: boolean; wording?: string }> {
+  if (!tool.assets) return { ok: true }
+  const asset = tool.assets[`${options.platform}-${options.arch}`]
+  if (!asset)
+    return {
+      ok: false,
+      wording: `no asset for ${options.platform}-${options.arch}`,
+    }
+  const path = join(checkout, asset.path)
+  if (!(await exists(path))) return { asset, ok: false, wording: 'asset missing' }
+  if ((await sha256(path)) !== asset.sha256)
+    return { asset, ok: false, wording: 'asset fails its checksum' }
+  return { asset, ok: true }
+}
+
+async function fetchAsset(checkout: string, asset: Asset) {
+  const response = await fetch(asset.url)
+  if (!response.ok)
+    throw new Error(`downloading ${asset.url} answered HTTP ${response.status}; run it again later`)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  const actual = createHash('sha256').update(bytes).digest('hex')
+  if (actual !== asset.sha256)
+    throw new Error(
+      `${asset.url} has sha256 ${actual}, but toolbench/tools.json pins ${asset.sha256}; nothing was written. Check the release before changing the pin.`,
+    )
+  const path = join(checkout, asset.path)
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(`${path}.partial`, bytes, { mode: 0o755 })
+  await chmod(`${path}.partial`, 0o755)
+  await rename(`${path}.partial`, path)
 }
 
 const hintFor = (app: App, platform: string) =>
@@ -145,13 +205,20 @@ export async function check(options: Options): Promise<boolean> {
     }
     const path = checkoutOf(options.home, tool.name)
     const { state, head } = await stateOf(path, tool.commit)
+    const assets =
+      supported && state === 'at-pin' ? await assetState(path, tool, options) : { ok: true }
     const wanted = listed && supported
-    if (wanted && state !== 'at-pin') ok = false
-    const fix = supported ? fixFor(state, tool, path, listed) : undefined
+    if (wanted && (state !== 'at-pin' || !assets.ok)) ok = false
+    const fix = supported
+      ? (fixFor(state, tool, path, listed) ??
+        (assets.ok ? undefined : listed ? command : `${command} ${tool.name}`))
+      : undefined
     options.log(
       [
         tool.name,
-        wording[state] + (head && state !== 'at-pin' ? ` (${short(head)})` : ''),
+        wording[state] +
+          (head && state !== 'at-pin' ? ` (${short(head)})` : '') +
+          (assets.wording ? `, ${assets.wording}` : ''),
         `pin ${short(tool.commit)}`,
         listing,
         path,
@@ -211,7 +278,17 @@ export async function install(
       options.log(
         `${tool.name}: ${wording[state]}${head ? ` (${short(head)})` : ''}, left untouched. Fix: ${fixFor(state, tool, path, true)}`,
       )
+      continue
     }
+    const assets = await assetState(path, tool, options)
+    if (assets.ok) continue
+    if (!assets.asset) {
+      ok = false
+      options.log(`${tool.name}: ${assets.wording}; toolbench/tools.json lists none for it`)
+      continue
+    }
+    await fetchAsset(path, assets.asset)
+    options.log(`${tool.name}: fetched ${assets.asset.path}, sha256 checked against the pin`)
   }
   return ok
 }
@@ -229,6 +306,7 @@ if (import.meta.main) {
     home: homedir(),
     manifest: join(import.meta.dirname, '../toolbench/tools.json'),
     platform: process.platform,
+    arch: process.arch,
     log: (line) => console.log(line),
   }
   const ok = flags.has('--check')

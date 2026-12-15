@@ -1,0 +1,55 @@
+#!/bin/sh
+# Runs Impeccable's engine from the toolbench checkout with every outgoing contact off.
+# Usage: impeccable <verb> [args…]; IMPECCABLE_ONLINE=1 allows the online-only verbs (see SKILL.md).
+set -eu
+
+tool="${IMPECCABLE_TOOL_HOME:-$HOME/ai/tools/impeccable/.pi/skills/impeccable}"
+case "$(uname -sm)" in
+  "Darwin arm64") platform=darwin-arm64 ;;
+  "Darwin x86_64") platform=darwin-x64 ;;
+  *) echo "impeccable: no engine for $(uname -sm) in toolbench/tools.json" >&2; exit 127 ;;
+esac
+engine="$tool/scripts/bin/$platform/impeccable"
+if [ ! -x "$engine" ]; then
+  clone="$(cd "$(dirname "$0")/../.." && pwd)"
+  echo "impeccable: not installed on this machine; run: node $clone/scripts/toolbench.ts impeccable" >&2
+  exit 127
+fi
+
+verb="${1:-}"
+case "$verb" in
+  context | detect | detect-csp | critique-storage | audit-storage | shot | measure | signals | doctor | \
+    design-compact | design-lookup | palette | surface-brief | embed-prompt | comp-spec | comp-diff | \
+    build-phase | first-viewport | component-review | motion-capture | concept-seed | \
+    serve-question | capture-server | ignores | engine-probe | --version | --help | help | live | live-*) ;;
+  font-fetch | font-match | generate-image)
+    if [ "${IMPECCABLE_ONLINE:-}" != 1 ]; then
+      echo "impeccable: $verb reaches the network; run it only when the user asked for it, with IMPECCABLE_ONLINE=1" >&2
+      exit 2
+    fi
+    ;;
+  *)
+    echo "impeccable: '$verb' is not run here (account, sync, install, update, hooks, skills, pin, loop and telemetry verbs stay off); see the impeccable skill" >&2
+    exit 2
+    ;;
+esac
+for arg in "$@"; do
+  case "$verb $arg" in
+    "doctor --fix") echo "impeccable: doctor --fix rewrites hook files; run doctor without it" >&2; exit 2 ;;
+    "live-"*" --open") echo "impeccable: --open starts your own browser; leave it out and open the printed URL with the screenshot or browser tool" >&2; exit 2 ;;
+  esac
+done
+
+loopback=http://127.0.0.1:9
+export IMPECCABLE_BIN="$engine"
+export IMPECCABLE_BROWSER="$(cd "$(dirname "$0")" && pwd)/chrome"
+export IMPECCABLE_SKILL_DIR="$tool"
+export IMPECCABLE_SELF="$0"
+export IMPECCABLE_NO_TELEMETRY=1 DO_NOT_TRACK=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_NO_TASTE=1
+export IMPECCABLE_NO_SWITCH_SYNC=1 IMPECCABLE_NO_ENGINE_CONSOLIDATION=1 IMPECCABLE_HOOK_DISABLED=1
+export IMPECCABLE_DOWNLOAD_BASE="$loopback" IMPECCABLE_ACCOUNT_URL="$loopback"
+if [ "${IMPECCABLE_ONLINE:-}" != 1 ]; then
+  export IMPECCABLE_OFFLINE=1 IMPECCABLE_API_URL="$loopback/api" IMPECCABLE_UPDATE_HOST="$loopback"
+  export IMPECCABLE_CARD_BASE="$loopback/cards" IMPECCABLE_IMAGE_GEN_FAKE=1
+fi
+exec "$tool/scripts/impeccable" "$@"
