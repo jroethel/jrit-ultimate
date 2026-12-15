@@ -1,0 +1,13 @@
+#!/bin/sh
+# The browser Impeccable's engine starts for shot, detect on URLs and live: the first local Chromium-family
+# browser, with every connection off the machine sent to a dead proxy (loopback dev servers still load).
+for browser in "${IMPECCABLE_REAL_BROWSER:-}" \
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  "/Applications/Chromium.app/Contents/MacOS/Chromium" \
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" \
+  "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"; do
+  [ -n "$browser" ] && [ -x "$browser" ] && exec "$browser" --proxy-server=127.0.0.1:9 \
+    --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1" "$@"
+done
+echo "impeccable: no Chrome, Chromium, Edge or Brave in /Applications; set IMPECCABLE_REAL_BROWSER" >&2
+exit 127
