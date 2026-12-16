@@ -187,6 +187,7 @@ export const heavy = (selected: number, every: number) => selected * 4 >= every
 
 export async function locks(suite: Suite, args: string[], selected?: number) {
   if (args.includes('--help') || args.includes('-h')) return false
+  if (suite === 'e2e') return true
   const { filter } = parseCLI(['vitest', ...args])
   if (!filter.length) return true
   const cwd = process.cwd()
