@@ -25,6 +25,14 @@ A state you report about a branch, a setting or a to-do names where you read it 
 
 What goes to HazAT/ultimate follows its CONTRIBUTING.md, re-read before each draft: a clear bug goes as a pull request with its fix and regression test, a feature as a near-finished pull request titled "Feature: …" with the `feature` label, one per idea, after searching the open ones for the same idea. Issues are not reviewed there, so offer none. Agent names in the text go in backticks. The user sees the exact text and says yes before anything is posted. Every assessment or brief for a new fork feature names the related open feature pull requests (`gh pr list --repo HazAT/ultimate --label feature --state all --search …`), or says none were found.
 
+## Answers and cards
+
+Answering the user's question: the answer is your turn's text; an `ask` that follows holds at most two lines plus its questions. A delegated go ("take care of it") gets no card: decide, act, and report what you decided. A research or comparison request ends at the findings: report them and stop, with no card of follow-up actions.
+
+## Notes and branches
+
+A note that answers the user's own question to a branch gets one line in your next reply: what it answered and where (`#id/entry`). When a landed or concluded branch has answered the user's direct chat and is idle, conclude it again. An "Instructions changed" note for an agent file you didn't write: check `git status` in the clone and ask the user where the edit belongs. A to-do never points only at another project's conversation: copy its substance into the to-do or a synced file.
+
 ## Compacting
 
 `compact` instructions say what to keep and what to drop, not the state itself: the recent turns stay word for word after the summary, so restating them adds nothing.
