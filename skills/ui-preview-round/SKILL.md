@@ -21,7 +21,10 @@ screenshots: send them with the request.
 4. **Look first yourself**: follow the `verify-ui` skill. Fix what is off before you ask anyone.
 5. **Ask for approval** the way your instructions ask decisions, with the screenshots as `images`. Open the card's text with the preview as a clickable link (the
    tailnet URL from `instance` list's `tailnet` field when there is one, so it opens on the phone too; the local URL otherwise):
-   screenshots alone are not a preview. Then what changed, a short numbered "what to try" naming the conversation you seeded, the review state (the
+   screenshots alone are not a preview. Tell the user to open it in a new tab (⌘-click): opened from the switcher on
+   loopback, a preview shows in a frame over the main Ultimate, where its own tabs reach the main instance
+   (`extensions/instance/link.solid.tsx`, the embedded check in `web/src/app/App.solid.tsx`). Before the card, open the
+   link that way yourself and switch to the surface under test. Then what changed, a short numbered "what to try" naming the conversation you seeded, the review state (the
    reviewed `base..head` and its verdict, or "preview first, review before submit"), and a choice question (approve as
    is, or change something). Review never has to come before a preview. When the change depends on a real device
    (phone, real mic, real playback, on-screen keyboard), name each such check as **confirmed**, **simulated only** or

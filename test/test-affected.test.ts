@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { extensionFolders, heavy, wholeSuites } from '../scripts/test.ts'
+import { extensionFolders, heavy, locks, wholeSuites } from '../scripts/test.ts'
 
 // An edit to extensions/models/server.ts selected 199 of 337 fast tests and ran them without the lock.
 it('locks a selection of a quarter of the suite or more', () => {
@@ -7,6 +7,11 @@ it('locks a selection of a quarter of the suite or more', () => {
   expect(heavy(85, 337)).toBe(true)
   expect(heavy(84, 337)).toBe(false)
   expect(heavy(61, 61)).toBe(true)
+})
+
+// Three e2e runs at once (lander, a branch's test:affected and its test:e2e) took the load to 44 and timed out tests that pass alone.
+it('locks every e2e run, however small', async () => {
+  expect(await locks('e2e', ['test/e2e/supervisor-recovery.test.ts'])).toBe(true)
 })
 
 it('runs whole suites for changes tests reach without an import, naming the path that did it', () => {
