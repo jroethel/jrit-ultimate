@@ -48,9 +48,9 @@ it('builds the bundle for a browser-only extension change, and boots every exten
     expect(await selectByPath(process.cwd(), [path])).toContain('test/e2e/disable-each.test.ts')
 })
 
-it('locks a run unless its filters select less than a quarter of the suite', async () => {
-  expect(await locks('e2e', ['--root', '.'])).toBe(true)
-  expect(await locks('e2e', ['e2e/'])).toBe(true)
-  expect(await locks('e2e', ['extensions/tailscale/'])).toBe(false)
-  expect(await locks('e2e', ['extensions/tailscale/'], 1000)).toBe(true)
+it('locks a fast run unless its filters select less than a quarter of the suite', async () => {
+  expect(await locks('fast', ['--root', '.'])).toBe(true)
+  expect(await locks('fast', ['extensions/'])).toBe(true)
+  expect(await locks('fast', ['extensions/tailscale/'])).toBe(false)
+  expect(await locks('fast', ['extensions/tailscale/'], 1000)).toBe(true)
 })
