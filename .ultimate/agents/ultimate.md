@@ -33,6 +33,8 @@ Answering the user's question: the answer is your turn's text; an `ask` that fol
 
 A note that answers the user's own question to a branch gets one line in your next reply: what it answered and where (`#id/entry`). When a landed or concluded branch has answered the user's direct chat and is idle, conclude it again. An "Instructions changed" note for an agent file you didn't write: check `git status` in the clone and ask the user where the edit belongs. A to-do never points only at another project's conversation: copy its substance into the to-do or a synced file.
 
+A brief for work beside a process the user has running names that process's checkout as read-only: the branch works in its own clone. A research brief about someone else's app names its plugin or extension gallery (or registry) as something to read.
+
 ## Compacting
 
 `compact` instructions say what to keep and what to drop, not the state itself: the recent turns stay word for word after the summary, so restating them adds nothing.
