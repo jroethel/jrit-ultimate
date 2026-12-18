@@ -1,14 +1,13 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { acquireLock } from '../../lib/lock.ts'
-import { ignoring, inProcess, isMissing } from '../../lib/errors.shared.ts'
+import { inProcess } from '../../lib/errors.shared.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
-import { published, resolveFile } from './files.ts'
-import type { Meta } from './files.ts'
+import { published, readMeta, resolveFile } from './files.ts'
 
 export type Stored = { port?: number; tailnet?: string; tailnetError?: string }
 export type Tailnet = {
@@ -46,7 +45,11 @@ async function firstFree(listen: (port: number) => Promise<void>) {
     }
 }
 
-export function artifactServer(root: string) {
+export type Roots = (prefix: string) => Promise<string[]>
+
+const PREFIXED = /^\/(_global|_project\/[a-z0-9-]+)(\/.*)?$/
+
+export function artifactServer(root: string, roots: Roots = async () => []) {
   let lock: Awaited<ReturnType<typeof acquireLock>> | undefined
   let server: Server | undefined
   let port: number | undefined
@@ -87,14 +90,23 @@ export function artifactServer(root: string) {
         ),
         html,
       )
-    const [, slug, rest] = /^\/([a-z0-9][a-z0-9-]*)(\/.*)?$/.exec(pathname) ?? []
-    const raw = slug
-      ? await readFile(join(root, slug, '.artifact.json'), 'utf8').catch(ignoring(isMissing))
-      : undefined
-    if (!raw) return send(404, 'Not published.')
-    if (!rest) return send(301, '', { Location: `/${slug}/` })
-    const meta = JSON.parse(raw) as Meta
-    const found = await resolveFile(join(root, slug), rest)
+    const prefixed = PREFIXED.exec(pathname)
+    const base = prefixed ? `/${prefixed[1]}` : ''
+    const [, slug, rest] =
+      /^\/([a-z0-9][a-z0-9-]*)(\/.*)?$/.exec(prefixed ? (prefixed[2] ?? '') : pathname) ?? []
+    let scopeRoot: string | undefined
+    let meta: Awaited<ReturnType<typeof readMeta>>
+    for (const candidate of slug ? (prefixed ? await roots(prefixed[1]) : [root]) : []) {
+      const found = await readMeta(join(candidate, slug))
+      if (found && (!meta || (found.updated ?? 0) > (meta.updated ?? 0))) {
+        meta = found
+        scopeRoot = candidate
+      }
+    }
+    if (!meta || !scopeRoot) return send(404, 'Not published.')
+    if (meta.movedTo) return send(301, '', { Location: `${meta.movedTo}${rest?.slice(1) ?? ''}` })
+    if (!rest) return send(301, '', { Location: `${base}/${slug}/` })
+    const found = await resolveFile(join(scopeRoot, slug), rest)
     if ('file' in found) {
       response.writeHead(200, { ...HEADERS, 'Content-Type': found.type })
       if (request.method === 'HEAD') return response.end()
@@ -105,12 +117,14 @@ export function artifactServer(root: string) {
     }
     if (found.status === 404 && rest === '/') {
       if (meta.pages.length === 1)
-        return send(302, '', { Location: `/${slug}/${encodeURIComponent(meta.pages[0])}` })
+        return send(302, '', {
+          Location: `${base}/${slug}/${encodeURIComponent(meta.pages[0])}`,
+        })
       return send(
         200,
         list(
           meta.title,
-          meta.pages.map((page) => [`/${slug}/${encodeURIComponent(page)}`, page]),
+          meta.pages.map((page) => [`${base}/${slug}/${encodeURIComponent(page)}`, page]),
         ),
         html,
       )
