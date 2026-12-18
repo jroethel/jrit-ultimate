@@ -51,11 +51,12 @@ export async function reconfigure(
     ...(own.thinkingLevel ? { thinkingLevel: own.thinkingLevel } : {}),
   }
   const change = definitionAgent(definition, currentModelSettings, modelRuntime)
+  const ranBefore = own.model && { ...own.model }
   await configure(tx, id, change)
   const same = (a: { provider: string; modelId: string } | null | undefined, b: typeof a) =>
     a?.provider === b?.provider && a?.modelId === b?.modelId
   const family = await tx.doc(Family, id)
-  const pickedFamilyStillRuns = family.name !== null && same(own.model, change.model)
+  const pickedFamilyStillRuns = family.name !== null && same(ranBefore, change.model)
   const named = definitionFamily(definition, change)
   const defaultFamilyOffItsModel = named === DEFAULT_FAMILY && !same(change.model, parent.model)
   if (!pickedFamilyStillRuns) family.name = defaultFamilyOffItsModel ? null : named

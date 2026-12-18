@@ -247,6 +247,7 @@ it('keeps one ownerless standing conversation, refreshes its definition and recr
     instructions: 'Edited',
     model: { provider: 'faux', modelId: 'faux-pinned' },
   })
+  expect(await host.harness.snapshot(Family, id, ctx)).toEqual({ name: null })
   await expect(service.standing('missing', ctx)).rejects.toThrow('Standing agents: @x')
   await writeFile(
     join(path, 'agents/ordinary.md'),
