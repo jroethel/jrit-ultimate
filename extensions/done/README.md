@@ -105,6 +105,17 @@ group.
 
 The unread count is the Done tab's badge only: never the app icon, the Inbox count or the sidebar.
 
+## Artifacts tab
+
+**Artifacts** (`order: 12`, between Done and System) lists every published page this machine serves, in all three
+scopes (see the artifacts README), from the artifacts `list` action, polled every 30 s while the page is visible.
+It shares Done's search box (`/`) and Unread chip, has scope chips (All, Global, Local, Project) with counts, and
+List or Board (Columns or Rows) grouped by Date, Conversation, Project or Scope; phones show the list by date. A card
+shows the scope badge, project, time, title, page count and source conversation. The reading pane has **Open page**
+(the tailnet link over the tailnet), the source conversation, **Move to Global/Local**, the desktop and tailnet links
+and the folder to copy, and the other pages of a folder. A page is unread while Done's row for its slug is unread;
+opening it marks that row read. Its view is durable UI state under `ext.done.artifacts.*`.
+
 ## Actions
 
 - `read { id }` marks one row read; `read { all: true }` marks every row read. Both return `{ read }`, how many changed.

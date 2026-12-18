@@ -1,0 +1,736 @@
+import {
+  ArrowLeft,
+  ArrowRightLeft,
+  Columns3,
+  ExternalLink,
+  FolderGit2,
+  Globe,
+  Kanban,
+  Library,
+  List as ListIcon,
+  Monitor,
+  Rows3,
+  X,
+} from '@lucide/solid'
+import type { ConversationId } from '@earendil-works/pi-durable'
+import { Dynamic } from '@solidjs/web'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
+import { Button } from '@/components/ui/button.solid.tsx'
+import { CopyValue } from '@/components/ui/copy-value.solid.tsx'
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
+import { Toggle } from '@/components/ui/toggle.solid.tsx'
+import {
+  Header,
+  ROOT,
+  Sidebar,
+  api,
+  cn,
+  column,
+  elidePath,
+  formatTime,
+  plural,
+  showSurface,
+  switchConversation,
+  useAction,
+  useNow,
+  usePageVisible,
+  useUiState,
+  useViewport,
+  writingAs,
+} from '@/sdk/solid'
+import type { Scope } from '../artifacts/refs.ts'
+import { ListAction, MoveAction } from '../artifacts/refs.ts'
+import { ConversationRef } from '../conversations/ui.solid.tsx'
+import {
+  ART_GROUP,
+  ART_LAYOUT,
+  ART_SCOPE,
+  ART_SELECTED,
+  ART_UNREAD,
+  ART_VIEW,
+  artGroupingWord,
+  artGroupings,
+  artifactsOf,
+  asArtGrouping,
+  asScope,
+  groupArtifacts,
+  inScope,
+  keyOf,
+  scopeFilters,
+  scopeHint,
+  scopeWord,
+  searchedArtifacts,
+} from './artifacts.web.ts'
+import type { ArtGrouping, Artifact, ScopeFilter } from './artifacts.web.ts'
+import { SearchBox, chip, useDone } from './chrome.solid.tsx'
+import { asLayout, asView, dayWord, overTailnet } from './items.web.ts'
+import type { Layout, View } from './items.web.ts'
+import { ReadAction } from './refs.ts'
+import { LIST, READING, ResizeHandle, createWidth } from './resize.solid.tsx'
+
+const scopeIcons = { global: Globe, local: Monitor, project: FolderGit2 } satisfies Record<
+  Scope,
+  unknown
+>
+const segment = 'gap-1 rounded-[5px] px-2 font-mono text-[0.6875rem] whitespace-nowrap'
+const meta = 'font-mono text-[0.6563rem] text-muted-foreground'
+
+function ScopeBadge(props: { scope: Scope }) {
+  return (
+    <span
+      class="inline-flex shrink-0 items-center gap-1 rounded border border-border/70 px-1 text-[0.625rem] leading-4"
+      title={scopeHint[props.scope]}
+    >
+      <Dynamic aria-hidden="true" class="size-2.5" component={scopeIcons[props.scope]} />
+      {scopeWord[props.scope]}
+    </span>
+  )
+}
+
+const linkOf = (page: Artifact) => (overTailnet() && page.tailnet) || page.desktop
+
+function useArtifactView() {
+  const [view, setView] = useUiState<View>(ART_VIEW, 'list')
+  const [grouping, setGrouping] = useUiState<ArtGrouping>(ART_GROUP, 'time')
+  const [layout, setLayout] = useUiState<Layout>(ART_LAYOUT, 'columns')
+  return {
+    view: () => asView(view()),
+    setView,
+    grouping: () => asArtGrouping(grouping()),
+    setGrouping,
+    layout: () => asLayout(layout()),
+    setLayout,
+  }
+}
+
+function ViewControls(props: { phone: boolean }) {
+  const { view, setView, grouping, setGrouping, layout, setLayout } = useArtifactView()
+  return (
+    <div class="flex min-w-0 items-center gap-2">
+      <SegmentedControl aria-label="Artifacts view" bind={[view, setView]}>
+        <SegmentedControlItem aria-label="List" class={segment} value="list">
+          <ListIcon class="size-3" />
+          {props.phone ? '' : 'List'}
+        </SegmentedControlItem>
+        <SegmentedControlItem aria-label="Board" class={segment} value="board">
+          <Kanban class="size-3" />
+          {props.phone ? '' : 'Board'}
+        </SegmentedControlItem>
+      </SegmentedControl>
+      <Show when={view() === 'board'}>
+        <SegmentedControl aria-label="Artifacts board layout" bind={[layout, setLayout]}>
+          <SegmentedControlItem
+            aria-label="Columns"
+            class={segment}
+            title="Show each group as a column"
+            value="columns"
+          >
+            <Columns3 class="size-3" />
+          </SegmentedControlItem>
+          <SegmentedControlItem
+            aria-label="Rows"
+            class={segment}
+            title="Show each group as a row"
+            value="rows"
+          >
+            <Rows3 class="size-3" />
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </Show>
+      <Show when={!props.phone}>
+        <SegmentedControl aria-label="Group artifacts by" bind={[grouping, setGrouping]}>
+          <For each={artGroupings}>
+            {(value) => (
+              <SegmentedControlItem class={segment} value={value}>
+                {artGroupingWord[value]}
+              </SegmentedControlItem>
+            )}
+          </For>
+        </SegmentedControl>
+      </Show>
+    </div>
+  )
+}
+
+function ScopeFilters(props: { pages: readonly Artifact[] }) {
+  const [stored, setScope] = useUiState<ScopeFilter>(ART_SCOPE, 'all')
+  const [unreadOn, setUnreadOn] = useUiState<boolean>(ART_UNREAD, false)
+  const active = () => asScope(stored())
+  const counts = createMemo(() =>
+    scopeFilters.map((value) => ({
+      value,
+      count: inScope(unreadOn() ? props.pages.filter((page) => !page.read) : props.pages, value)
+        .length,
+    })),
+  )
+  const unread = createMemo(
+    () => inScope(props.pages, active()).filter((page) => !page.read).length,
+  )
+  return (
+    <div class="flex flex-wrap items-center gap-1">
+      <Toggle
+        aria-label="Unread only"
+        bind={[unreadOn, setUnreadOn]}
+        class={cn(chip, 'h-6 text-xs font-normal data-pressed:border-transparent')}
+        size={null}
+        title="Show only pages published since you last opened them"
+      >
+        <span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-brand" />
+        Unread
+        <span class="text-[0.6563rem] text-muted-foreground/80">{unread() || ''}</span>
+      </Toggle>
+      <SegmentedControl
+        aria-label="Show artifacts in scope"
+        bind={[active, (value) => value && setScope(asScope(value))]}
+        class="flex-wrap gap-1 border-0 p-0"
+      >
+        <For each={counts()} keyed={(entry) => entry.value}>
+          {(entry) => (
+            <SegmentedControlItem
+              class={cn(chip, 'data-checked:border-transparent')}
+              title={entry().value === 'all' ? 'Every scope' : scopeHint[entry().value as Scope]}
+              value={entry().value}
+            >
+              {scopeWord[entry().value]}
+              <span class="text-[0.6563rem] text-muted-foreground/80">{entry().count || ''}</span>
+            </SegmentedControlItem>
+          )}
+        </For>
+      </SegmentedControl>
+    </div>
+  )
+}
+
+function Card(props: {
+  page: Artifact
+  current: boolean
+  board: boolean
+  now: number
+  select: (page: Artifact) => void
+}) {
+  return (
+    <li data-artifact={keyOf(props.page)} data-unread={props.page.read ? undefined : ''}>
+      <Button
+        aria-current={props.current ? 'true' : undefined}
+        aria-label={`Open ${props.page.title} (${scopeWord[props.page.scope]}${props.page.read ? '' : ', unread'})`}
+        class={cn(
+          'flex h-auto w-full flex-col items-stretch gap-1 rounded-md px-3 py-2.5 text-left font-normal whitespace-normal hover:bg-accent/40',
+          props.board && 'border border-border/70 bg-card px-2.5 py-2',
+          props.current && 'bg-accent/60 hover:bg-accent/60',
+          props.current && props.board && 'border-ring',
+        )}
+        onClick={() => props.select(props.page)}
+        size={null}
+        variant={null}
+      >
+        <span class={cn(meta, 'flex min-w-0 items-center gap-1.5')}>
+          <ScopeBadge scope={props.page.scope} />
+          <Show when={props.page.project}>
+            {(project) => <span class="min-w-0 truncate">{project()}</span>}
+          </Show>
+          <time class="ml-auto shrink-0 pl-2 tabular-nums">
+            {props.page.at ? formatTime(props.page.at) : ''}
+          </time>
+          <span
+            aria-hidden="true"
+            class={cn('size-1.5 shrink-0 rounded-full', !props.page.read && 'bg-brand')}
+          />
+        </span>
+        <span
+          class={cn(
+            'line-clamp-2 text-[0.8125rem] leading-5 break-words',
+            props.page.read ? 'text-foreground/75' : 'font-medium text-foreground',
+          )}
+        >
+          {props.page.title}
+        </span>
+        <span class={meta}>
+          {plural(props.page.pages.length, 'page')}
+          <Show when={props.page.conversation}>{(id) => <> · #{id()}</>}</Show>
+        </span>
+      </Button>
+    </li>
+  )
+}
+
+function Reading(props: {
+  page: Artifact
+  now: number
+  phone: boolean
+  onMoved: () => void
+  onBack: () => void
+  onClose?: () => void
+}) {
+  const [moving, setMoving] = createSignal(false)
+  const other = () => (props.page.scope === 'local' ? 'global' : 'local')
+  return (
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-artifact-open={keyOf(props.page)}>
+      <Show when={props.phone || props.onClose}>
+        <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-2">
+          <Show when={props.phone}>
+            <Button
+              aria-label="Back to Artifacts"
+              onClick={() => props.onBack()}
+              size="icon"
+              variant="ghost"
+            >
+              <ArrowLeft class="size-4" />
+            </Button>
+            <span class="section-label">Artifacts</span>
+          </Show>
+          <Show when={props.onClose}>
+            {(onClose) => (
+              <Button
+                aria-label={`Close ${props.page.title}`}
+                class="ml-auto"
+                onClick={() => onClose()()}
+                size="icon"
+                variant="ghost"
+              >
+                <X class="size-4" />
+              </Button>
+            )}
+          </Show>
+        </div>
+      </Show>
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <article class={props.phone ? 'px-4 pt-4 pb-6' : cn(column(), 'pt-8 pb-12')}>
+          <header class={cn(meta, 'flex min-w-0 flex-wrap items-center gap-2 text-[0.6875rem]')}>
+            <ScopeBadge scope={props.page.scope} />
+            <Show when={props.page.project}>{(project) => <span>{project()}</span>}</Show>
+            <Show when={props.page.machine}>
+              {(machine) => <span class="text-muted-foreground/70">on {machine()}</span>}
+            </Show>
+            <Show when={props.page.at}>
+              {(at) => (
+                <time class="ml-auto shrink-0 tabular-nums" title={new Date(at()).toLocaleString()}>
+                  {dayWord(at(), props.now)} {formatTime(at())}
+                </time>
+              )}
+            </Show>
+          </header>
+          <h2 class="mt-3 text-[1.0625rem] leading-7 font-semibold tracking-[-0.01em] break-words">
+            {props.page.title}
+          </h2>
+          <p class="mt-1 text-[0.875rem] text-muted-foreground">
+            {scopeHint[props.page.scope]}.
+            <Show when={props.page.published && props.page.published !== props.page.updated}>
+              {' '}
+              First published {dayWord(props.page.published!, props.now)}.
+            </Show>
+          </p>
+          <div class="mt-4 flex flex-wrap items-center gap-2">
+            <Show
+              when={linkOf(props.page)}
+              fallback={<span class={meta}>No link yet: the pages server is starting.</span>}
+            >
+              {(href) => (
+                <Button
+                  aria-label={`Open page: ${props.page.title}`}
+                  render={(attrs) => (
+                    <a {...attrs} href={href()} rel="noreferrer" target="_blank">
+                      <ExternalLink class="size-3.5" />
+                      Open page
+                    </a>
+                  )}
+                  size="sm"
+                />
+              )}
+            </Show>
+            <Show when={props.page.conversation}>
+              {(id) => (
+                <Button
+                  aria-label={`Open conversation #${id()}`}
+                  class="text-muted-foreground"
+                  onClick={() => {
+                    showSurface('agent')
+                    switchConversation(id() as ConversationId)
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <ConversationRef id={id() as ConversationId} />
+                </Button>
+              )}
+            </Show>
+            <Show when={props.page.scope !== 'project'}>
+              <Button
+                aria-label={`Move ${props.page.title} to ${scopeWord[other()]}`}
+                class="text-muted-foreground"
+                disabled={moving()}
+                onClick={() => {
+                  setMoving(true)
+                  return api
+                    .action(MoveAction, {
+                      slug: props.page.slug,
+                      from: props.page.scope as 'local' | 'global',
+                      to: other(),
+                    })
+                    .then(() => props.onMoved())
+                    .finally(() => setMoving(false))
+                }}
+                size="sm"
+                title={`${scopeHint[other()]}; the old link redirects`}
+                variant="ghost"
+              >
+                <ArrowRightLeft class="size-3.5" />
+                Move to {scopeWord[other()]}
+              </Button>
+            </Show>
+          </div>
+          <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-border/60 pt-5 font-mono text-[0.75rem]">
+            <Show when={props.page.desktop}>
+              {(desktop) => (
+                <>
+                  <dt class="text-muted-foreground">Desktop</dt>
+                  <dd class="min-w-0">
+                    <CopyValue field="desktop link" value={desktop()} />
+                  </dd>
+                </>
+              )}
+            </Show>
+            <Show when={props.page.tailnet}>
+              {(tailnet) => (
+                <>
+                  <dt class="text-muted-foreground">Tailnet</dt>
+                  <dd class="min-w-0">
+                    <CopyValue field="tailnet link" value={tailnet()} />
+                  </dd>
+                </>
+              )}
+            </Show>
+            <dt class="text-muted-foreground">Files</dt>
+            <dd class="min-w-0">
+              <CopyValue field="folder" value={props.page.folder}>
+                {elidePath(props.page.folder, 64)}
+              </CopyValue>
+            </dd>
+          </dl>
+          <Show when={props.page.pages.length > 1}>
+            <section class="mt-6">
+              <h3 class="section-label">{plural(props.page.pages.length, 'page')}</h3>
+              <ul class="mt-2 flex flex-col gap-1">
+                <For each={props.page.pages} keyed={false}>
+                  {(name) => (
+                    <li>
+                      <Show when={linkOf(props.page)} fallback={name()}>
+                        {(href) => (
+                          <a
+                            class="font-mono text-[0.75rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            href={
+                              new URL(
+                                encodeURIComponent(name()),
+                                href().endsWith('/') ? href() : href().replace(/[^/]*$/, ''),
+                              ).href
+                            }
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            {name()}
+                          </a>
+                        )}
+                      </Show>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </section>
+          </Show>
+        </article>
+      </div>
+    </div>
+  )
+}
+
+function Empty(props: {
+  title: string
+  text: string
+  action?: { label: string; run: () => void }
+}) {
+  return (
+    <div class="flex min-h-0 flex-1 overflow-y-auto" data-artifacts-empty>
+      <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
+        <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
+          <Library class="size-5 text-muted-foreground" />
+        </span>
+        <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em] break-words">
+          {props.title}
+        </h2>
+        <p class="mt-1 text-[0.875rem] text-muted-foreground">{props.text}</p>
+        <Show when={props.action}>
+          {(action) => (
+            <Button class="mt-4" onClick={() => action().run()} size="xs" variant="outline">
+              {action().label}
+            </Button>
+          )}
+        </Show>
+      </div>
+    </div>
+  )
+}
+
+export function ArtifactsSurface() {
+  const visible = usePageVisible()
+  const list = useAction(ListAction, null, {
+    conversation: ROOT,
+    every: () => (visible() ? 30_000 : undefined),
+  })
+  const { items } = useDone()
+  const pages = createMemo(() => artifactsOf(list.data()?.pages ?? [], items()))
+  const [query, setQuery] = createSignal('')
+  const [stored] = useUiState<ScopeFilter>(ART_SCOPE, 'all')
+  const [unreadOn, setUnreadOn] = useUiState<boolean>(ART_UNREAD, false)
+  const matching = createMemo(() => searchedArtifacts(pages(), query()))
+  const rows = createMemo(() =>
+    inScope(unreadOn() ? matching().filter((page) => !page.read) : matching(), asScope(stored())),
+  )
+  const [selected, setSelected] = useUiState<{ key: string; open: boolean } | null>(
+    ART_SELECTED,
+    null,
+  )
+  const viewport = useViewport()
+  const phone = () => viewport() !== 'desktop'
+  const now = useNow(60_000)
+  const { view, grouping, layout } = useArtifactView()
+  const board = () => view() === 'board'
+  const current = createMemo(() => rows().find((page) => keyOf(page) === selected()?.key))
+  const reading = () => !!current() && !!selected()?.open
+  const groups = createMemo(() => groupArtifacts(rows(), phone() ? 'time' : grouping(), now()))
+  const listWidth = createWidth({ ...LIST, key: 'ext.done.artifacts.listWidth' }, () => 'right')
+  const readingWidth = createWidth(
+    { ...READING, key: 'ext.done.artifacts.paneWidth' },
+    () => 'left',
+  )
+  createEffect(
+    () => {
+      const page = current()
+      return page && !page.read && page.row !== undefined && visible() && reading()
+        ? page.row
+        : undefined
+    },
+    (id) => {
+      if (id !== undefined) writingAs('app', () => void api.action(ReadAction, { id }))
+    },
+  )
+  const select = (page: Artifact) => setSelected({ key: keyOf(page), open: true })
+  const close = () => setSelected((value) => value && { ...value, open: false })
+  const head = () => (
+    <div class="flex flex-col gap-2 px-3 pt-3 pb-1">
+      <SearchBox
+        label="Artifacts"
+        phone={phone()}
+        placeholder="search titles, projects, file names"
+        query={query()}
+        setQuery={setQuery}
+      />
+      <ScopeFilters pages={matching()} />
+    </div>
+  )
+  const empty = () => (
+    <Show
+      when={query().trim()}
+      fallback={
+        <Show
+          when={unreadOn()}
+          fallback={
+            <Empty
+              text="Change the scope chip, or publish a page in this scope."
+              title={`No ${scopeWord[asScope(stored())].toLowerCase()} pages`}
+            />
+          }
+        >
+          <Empty
+            action={{ label: 'Show read pages too', run: () => setUnreadOn(false) }}
+            text="Every page here has been opened since it was last published."
+            title="Nothing unread here"
+          />
+        </Show>
+      }
+    >
+      <Empty
+        action={{ label: 'Clear the search', run: () => setQuery('') }}
+        text="Every word has to appear in a page's title, project, scope or file names."
+        title={`No pages match “${query().trim()}”`}
+      />
+    </Show>
+  )
+  const groupsView = () => (
+    <Show when={rows().length > 0} fallback={empty()}>
+      <div
+        class={cn(
+          'min-h-0 flex-1',
+          board()
+            ? cn(
+                'flex gap-3 px-3 pt-2 pb-4',
+                layout() === 'rows' ? 'flex-col overflow-y-auto' : 'overflow-x-auto',
+              )
+            : 'overflow-y-auto px-2 pb-4',
+        )}
+        data-artifacts-board={board() ? layout() : undefined}
+        data-artifacts-list={board() ? undefined : ''}
+      >
+        <For each={groups()} keyed={(group) => group.key}>
+          {(group) => (
+            <section
+              aria-label={group().label}
+              class={cn(board() && layout() === 'columns' && 'flex w-60 shrink-0 flex-col')}
+            >
+              <h3
+                class={cn(
+                  'flex items-baseline gap-1.5 section-label',
+                  board() ? 'px-1 pb-2' : 'sticky top-0 z-20 bg-background px-3 pt-3 pb-1.5',
+                )}
+              >
+                <Show
+                  when={grouping() === 'conversation' && group().items[0].conversation}
+                  fallback={group().label}
+                >
+                  {(id) => <ConversationRef id={id() as ConversationId} />}
+                </Show>
+                <span class="text-muted-foreground/60">{group().items.length}</span>
+              </h3>
+              <ul
+                class={cn(
+                  'flex',
+                  board() && layout() === 'rows'
+                    ? 'gap-1.5 overflow-x-auto pb-1 [&>li]:w-60 [&>li]:shrink-0'
+                    : 'flex-col',
+                  board() && 'gap-1.5',
+                )}
+              >
+                <For each={group().items} keyed={(page) => keyOf(page)}>
+                  {(page) => (
+                    <Card
+                      board={board()}
+                      current={!phone() && !!selected()?.open && keyOf(page()) === selected()?.key}
+                      now={now()}
+                      page={page()}
+                      select={select}
+                    />
+                  )}
+                </For>
+              </ul>
+            </section>
+          )}
+        </For>
+      </div>
+    </Show>
+  )
+  const pane = () => (
+    <Show
+      when={reading() && current()}
+      fallback={
+        <div class="flex min-h-0 min-w-0 flex-1">
+          <p class="m-auto px-6 text-center font-mono text-[0.75rem] text-muted-foreground">
+            Pick a page to see its scope, links and source.
+          </p>
+        </div>
+      }
+    >
+      {(page) => (
+        <Reading
+          now={now()}
+          onMoved={() => void list.refetch().then(() => setSelected(null))}
+          onBack={close}
+          onClose={!phone() && board() ? close : undefined}
+          page={page()}
+          phone={phone()}
+        />
+      )}
+    </Show>
+  )
+  const body = () => (
+    <Show
+      when={list.data()}
+      fallback={
+        <Show when={list.error()} fallback={<Empty text="Reading the pages…" title="Artifacts" />}>
+          {(error) => (
+            <Empty
+              text={`${error().message} Published pages come from the artifacts extension; turn it on in Settings if it is off.`}
+              title="Could not list the pages"
+            />
+          )}
+        </Show>
+      }
+    >
+      <Show
+        when={pages().length > 0}
+        fallback={
+          <Empty
+            text="Pages agents publish land here: local to this machine, global for all your machines, or in a project."
+            title="Nothing published yet"
+          />
+        }
+      >
+        <Show
+          when={!phone()}
+          fallback={
+            <Show
+              when={reading()}
+              fallback={
+                <div class="flex min-h-0 flex-1 flex-col">
+                  {head()}
+                  {groupsView()}
+                </div>
+              }
+            >
+              {pane()}
+            </Show>
+          }
+        >
+          <Show
+            when={!board()}
+            fallback={
+              <div class="flex min-h-0 flex-1">
+                <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+                  {head()}
+                  {groupsView()}
+                </div>
+                <Show when={reading()}>
+                  <div
+                    class="relative flex shrink-0 border-l border-border/70"
+                    style={readingWidth.style()}
+                  >
+                    <ResizeHandle label="Resize the reading pane" width={readingWidth} />
+                    {pane()}
+                  </div>
+                </Show>
+              </div>
+            }
+          >
+            <div class="flex min-h-0 flex-1">
+              <div
+                class="relative flex shrink-0 flex-col border-r border-border/70"
+                style={listWidth.style()}
+              >
+                <ResizeHandle label="Resize the list" width={listWidth} />
+                <div class="flex min-h-0 flex-1 flex-col">
+                  {head()}
+                  {groupsView()}
+                </div>
+              </div>
+              {pane()}
+            </div>
+          </Show>
+        </Show>
+      </Show>
+    </Show>
+  )
+  return (
+    <div class="flex min-h-0 flex-1">
+      <Sidebar />
+      <main class="flex min-w-0 flex-1 flex-col">
+        <Show when={!phone() || !reading()}>
+          <Header>
+            <span class="flex shrink-0 items-center gap-2 text-[0.8125rem] font-medium">
+              <Library class="size-4 text-muted-foreground" />
+              Artifacts
+            </span>
+            <ViewControls phone={phone()} />
+          </Header>
+        </Show>
+        {body()}
+      </main>
+    </div>
+  )
+}

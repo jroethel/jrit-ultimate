@@ -160,7 +160,7 @@ export function Filters(props: { items: readonly Item[] }) {
   )
 }
 
-const chip = 'gap-1 rounded-md border border-border/70 px-2 whitespace-nowrap'
+export const chip = 'gap-1 rounded-md border border-border/70 px-2 whitespace-nowrap'
 
 export function AllRead(props: { onShowAll: () => void }) {
   return (
@@ -182,14 +182,22 @@ export function SearchBox(props: {
   query: string
   setQuery: (query: string) => void
   phone: boolean
+  label?: string
+  placeholder?: string
 }) {
   let field: HTMLInputElement | undefined
-  useShortcut('/', () => field?.focus(), { description: 'Done: search' })
+  useShortcut(
+    '/',
+    () => field?.focus(),
+    () => ({
+      description: `${props.label ?? 'Done'}: search`,
+    }),
+  )
   return (
     <label class="flex h-7 w-full max-w-72 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 focus-within:border-ring">
       <Search class="size-3 shrink-0 text-muted-foreground" />
       <Input
-        aria-label="Search Done"
+        aria-label={`Search ${props.label ?? 'Done'}`}
         class="h-auto w-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[0.6875rem] outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
         onKeyDown={(event) => {
           if (event.key === 'Escape' && props.query) {
@@ -198,7 +206,7 @@ export function SearchBox(props: {
           }
         }}
         onValueChange={props.setQuery}
-        placeholder="search titles, text, tags, what you said"
+        placeholder={props.placeholder ?? 'search titles, text, tags, what you said'}
         ref={(element: HTMLInputElement) => (field = element)}
         value={props.query}
       />
