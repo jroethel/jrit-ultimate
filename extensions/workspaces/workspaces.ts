@@ -964,7 +964,8 @@ export function workspaces(host: Host) {
     async info(id: ConversationId, context: Context): Promise<WorkspaceInfo | null> {
       const workspace = await get(id, context)
       if (!workspace) return null
-      const hasCheckout = await onDisk(join(workspace.path, '.git'))
+      const hasCheckout =
+        workspace.state !== 'preparing' && (await onDisk(join(workspace.path, '.git')))
       return {
         ...workspace,
         ahead: await git(workspace.source, 'rev-list', '--count', `HEAD..${workspace.branch}`).then(
