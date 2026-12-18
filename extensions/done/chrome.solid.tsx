@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Check,
+  CheckCheck,
   CircleSlash,
   Columns3,
   Kanban,
@@ -20,6 +21,7 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
+import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { cn, ROOT, useDocOf, useShortcut, useUiState } from '@/sdk/solid'
 import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
 import { useRailSide } from './resize.solid.tsx'
@@ -28,6 +30,7 @@ import {
   GROUP,
   LAYOUT,
   LIST_GROUP,
+  UNREAD,
   VIEW,
   asFilter,
   asGrouping,
@@ -42,6 +45,7 @@ import {
   filters,
   newestFirst,
   unreadOf,
+  unreadOnly,
 } from './items.web.ts'
 import type { Filter, Grouping, Layout, ListGrouping, View } from './items.web.ts'
 import { DoneDoc } from './refs.ts'
@@ -105,33 +109,72 @@ export function Badge(props: { count: number }) {
   )
 }
 
+export function useUnreadOnly() {
+  const [stored, set] = useUiState<boolean>(UNREAD, false)
+  return [() => stored(), set] as const
+}
+
 export function Filters(props: { items: readonly Item[] }) {
   const [stored, setFilter] = useUiState<Filter>(FILTER, 'all')
+  const [unreadOn, setUnreadOn] = useUnreadOnly()
   const active = () => asFilter(stored())
+  const scoped = createMemo(() => unreadOnly(props.items, unreadOn()))
   const counts = createMemo(() =>
-    filters.map((value) => ({ value, count: filtered(props.items, value).length })),
+    filters.map((value) => ({ value, count: filtered(scoped(), value).length })),
   )
   const visible = createMemo(() =>
     counts().filter(({ value, count }) => value === 'all' || count > 0 || value === active()),
   )
+  const unread = createMemo(() => unreadOf(filtered(props.items, active())))
   return (
-    <SegmentedControl
-      aria-label="Show in Done"
-      bind={[active, (value) => value && setFilter(asFilter(value))]}
-      class="flex-wrap gap-1 border-0 p-0"
-    >
-      <For each={visible()} keyed={(entry) => entry.value}>
-        {(entry) => (
-          <SegmentedControlItem
-            class="gap-1 rounded-md border border-border/70 px-2 whitespace-nowrap data-checked:border-transparent"
-            value={entry().value}
-          >
-            {filterWord[entry().value]}
-            <span class="text-[0.6563rem] text-muted-foreground/80">{entry().count || ''}</span>
-          </SegmentedControlItem>
-        )}
-      </For>
-    </SegmentedControl>
+    <div class="flex flex-wrap items-center gap-1">
+      <Toggle
+        aria-label="Unread only"
+        bind={[unreadOn, setUnreadOn]}
+        class={cn(chip, 'h-6 text-xs font-normal data-pressed:border-transparent')}
+        size={null}
+        title="Show only unread rows"
+      >
+        <span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-brand" />
+        Unread
+        <span class="text-[0.6563rem] text-muted-foreground/80">{unread() || ''}</span>
+      </Toggle>
+      <SegmentedControl
+        aria-label="Show in Done"
+        bind={[active, (value) => value && setFilter(asFilter(value))]}
+        class="flex-wrap gap-1 border-0 p-0"
+      >
+        <For each={visible()} keyed={(entry) => entry.value}>
+          {(entry) => (
+            <SegmentedControlItem
+              class={cn(chip, 'data-checked:border-transparent')}
+              value={entry().value}
+            >
+              {filterWord[entry().value]}
+              <span class="text-[0.6563rem] text-muted-foreground/80">{entry().count || ''}</span>
+            </SegmentedControlItem>
+          )}
+        </For>
+      </SegmentedControl>
+    </div>
+  )
+}
+
+const chip = 'gap-1 rounded-md border border-border/70 px-2 whitespace-nowrap'
+
+export function AllRead(props: { onShowAll: () => void }) {
+  return (
+    <div class="flex min-h-0 flex-1 overflow-y-auto" data-done-all-read>
+      <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
+        <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
+          <CheckCheck class="size-5 text-muted-foreground" />
+        </span>
+        <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em]">Nothing unread here</h2>
+        <Button class="mt-4" onClick={props.onShowAll} size="xs" variant="outline">
+          Show read rows too
+        </Button>
+      </div>
+    </div>
   )
 }
 

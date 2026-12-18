@@ -53,6 +53,10 @@ by date, newest first; each row shows the feature tag, title, gist, link chips, 
 pane shows the full text, the links, **Open page** for an artefact (the tailnet link when the page itself is open over
 the tailnet, else the desktop link) and the branch notes, collapsed. Opening a row marks it read. One column on phones.
 
+**Unread** (the chip before the kind chips) shows only unread rows, on top of the kind filter and the search; its
+count is the unread rows of the chosen kind, and the kind chips count only unread rows while it is on. It is stored
+with the filter (`ext.done.unread`). With nothing unread it says so and offers to show read rows too.
+
 **Search** (the box above the kind chips, focused with `/`) narrows List and Board as you type, on top of the kind
 filter: every word has to appear, in any order and ignoring case, in a row's title, gist, text, feature tag or the
 "you said" excerpts. The chip counts count only the matching rows. × or Escape clears it; with no match it says so
