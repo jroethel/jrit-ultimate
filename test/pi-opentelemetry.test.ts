@@ -42,9 +42,11 @@ export async function startHostTelemetry(service) {
 `
 
 const settingsFile = join(process.env.PI_CODING_AGENT_DIR!, 'settings.json')
+const configFile = join(process.env.PI_CODING_AGENT_DIR!, 'pi-opentelemetry.json')
 const piUserScopeNpmInstall = join(getAgentDir(), 'npm/node_modules/pi-opentelemetry')
 afterAll(async () => {
   await writeFile(settingsFile, '{}\n')
+  await rm(configFile, { force: true })
   await rm(piUserScopeNpmInstall, { recursive: true, force: true })
 })
 
@@ -95,6 +97,10 @@ it('reports a pi-opentelemetry without a ./host export', async () => {
 it("exports Pi Durable and Pi AI spans through an npm-installed pi-opentelemetry's host entry", async () => {
   await fakePackage(piUserScopeNpmInstall, { './host': './host.js' })
   await writeFile(settingsFile, JSON.stringify({ packages: ['npm:pi-opentelemetry'] }))
+  await writeFile(configFile, JSON.stringify({ endpoint: 'http://127.0.0.1:4318/otlp' }))
+  const started = await startPiOpenTelemetry(await temp())
+  expect(started?.receiver).toBe('127.0.0.1:4318')
+  await started?.close()
 
   const root = await temp('ultimate-otel-root-')
   await linkDependencies(root)
