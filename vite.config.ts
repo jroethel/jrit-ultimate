@@ -29,6 +29,7 @@ export default defineConfig({
   plugins: [solidPlugin(), tailwindcss()],
   resolve: { alias },
   lint: {
+    ignorePatterns: ['.ultimate/artifacts/**'],
     plugins: ['typescript', 'unicorn', 'import', 'promise', 'vitest'],
     jsPlugins: ['./lint/ultimate.ts', 'eslint-plugin-solid'],
     settings: solidV2Strict.settings,
@@ -400,7 +401,7 @@ export default defineConfig({
     ],
     options: { denyWarnings: true, typeAware: true, typeCheck: true },
   },
-  fmt: { semi: false, singleQuote: true },
+  fmt: { semi: false, singleQuote: true, ignorePatterns: ['.ultimate/artifacts/**'] },
   test: {
     root: '.',
     environment: 'node',

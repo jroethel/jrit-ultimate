@@ -2,5 +2,5 @@
 export { DoneDoc, MessageAction, ReadAction } from './refs.ts'
 export type { Item, Kind, Link, Note, Origin, Quote, Reply, Step } from './refs.ts'
 
-/** The lineage rail links a step in another project through Projects' list; without it those steps read as offline. */
-export const wants = ['projects']
+/** The lineage rail links a step in another project through Projects' list (without it those steps read as offline); the Artifacts tab lists pages through artifacts' actions (without it the tab shows the action's error). */
+export const wants = ['projects', 'artifacts']

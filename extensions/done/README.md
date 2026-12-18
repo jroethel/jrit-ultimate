@@ -53,6 +53,10 @@ by date, newest first; each row shows the feature tag, title, gist, link chips, 
 pane shows the full text, the links, **Open page** for an artefact (the tailnet link when the page itself is open over
 the tailnet, else the desktop link) and the branch notes, collapsed. Opening a row marks it read. One column on phones.
 
+**Unread** (the chip before the kind chips) shows only unread rows, on top of the kind filter and the search; its
+count is the unread rows of the chosen kind, and the kind chips count only unread rows while it is on. It is stored
+with the filter (`ext.done.unread`). With nothing unread it says so and offers to show read rows too.
+
 **Search** (the box above the kind chips, focused with `/`) narrows List and Board as you type, on top of the kind
 filter: every word has to appear, in any order and ignoring case, in a row's title, gist, text, feature tag or the
 "you said" excerpts. The chip counts count only the matching rows. × or Escape clears it; with no match it says so
@@ -100,6 +104,17 @@ from, the rows without an origin last. On the board, messages that led to one ro
 group.
 
 The unread count is the Done tab's badge only: never the app icon, the Inbox count or the sidebar.
+
+## Artifacts tab
+
+**Artifacts** (`order: 12`, between Done and System) lists every published page this machine serves, in all three
+scopes (see the artifacts README), from the artifacts `list` action, polled every 30 s while the page is visible.
+It shares Done's search box (`/`) and Unread chip, has scope chips (All, Global, Local, Project) with counts, and
+List or Board (Columns or Rows) grouped by Date, Conversation, Project or Scope; phones show the list by date. A card
+shows the scope badge, project, time, title, page count and source conversation. The reading pane has **Open page**
+(the tailnet link over the tailnet), the source conversation, **Move to Global/Local**, the desktop and tailnet links
+and the folder to copy, and the other pages of a folder. A page is unread while Done's row for its slug is unread;
+opening it marks that row read. Its view is durable UI state under `ext.done.artifacts.*`.
 
 ## Actions
 
