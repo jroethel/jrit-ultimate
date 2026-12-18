@@ -48,11 +48,31 @@ export function decisionRoot(projectRoot: string) {
 export function readDecision(projectRoot: string, userHome = homedir()) {
   try {
     const root = decisionRoot(projectRoot)
+    const decision = readWithoutLock(userHome, root)
+    if (decision !== undefined) return { decision }
     const entry = new ProjectTrustStore(join(userHome, '.ultimate')).getEntry(root)
     return { decision: entry?.path === root ? entry.decision : null }
   } catch (error) {
     return { decision: null, error: String(error) }
   }
+}
+
+// Pi upstream: @earendil-works/pi-coding-agent@1.10.0 dist/core/trust-manager.js — reads trust.json as ProjectTrustStore.getEntry does, without its lock: a core killed while holding that lock left it for 10 s, and the next core read every project as untrusted. A file this cannot read (being written, invalid) goes to Pi's locked read.
+function readWithoutLock(userHome: string, root: string) {
+  let data: unknown
+  try {
+    data = JSON.parse(readFileSync(join(userHome, '.ultimate/trust.json'), 'utf8'))
+  } catch (error) {
+    if (isMissing(error)) return null
+    if (error instanceof SyntaxError) return undefined
+    throw error
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
+  const values = Object.entries(data)
+  if (values.some(([, value]) => value !== true && value !== false && value !== null))
+    return undefined
+  const value = values.find(([key]) => resolve(key) === root)?.[1]
+  return value === true || value === false ? value : null
 }
 
 export function projectDecision(projectRoot: string, userHome = homedir()) {

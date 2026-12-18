@@ -12,6 +12,7 @@ import {
 } from 'node:fs/promises'
 import { basename, extname, join, sep } from 'node:path'
 import { ignoring, isMissing, settled } from '../../lib/errors.shared.ts'
+import type { Scope } from './refs.ts'
 
 export const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -38,7 +39,23 @@ const MAX_FILES = 500
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 const isPage = (name: string) => /\.html?$/i.test(name)
 
-export type Meta = { title: string; pages: string[] }
+export type Meta = {
+  title: string
+  pages: string[]
+  scope?: Scope
+  published?: number
+  updated?: number
+  project?: string
+  conversation?: number
+  machine?: string
+  movedTo?: string
+}
+export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo'>
+
+export const readMeta = async (folder: string) => {
+  const raw = await readFile(join(folder, '.artifact.json'), 'utf8').catch(ignoring(isMissing))
+  return raw === undefined ? undefined : (JSON.parse(raw) as Meta)
+}
 
 export async function resolveFile(
   root: string,
@@ -109,10 +126,10 @@ async function collect(source: string, into: string, files: [string, string][], 
 
 const publishing = new Map<string, Promise<unknown>>()
 
-export function copyInto(root: string, source: string, slug: string, title: string) {
+export function copyInto(root: string, source: string, slug: string, fields: Fields) {
   const target = join(root, slug)
   const turn = settled(publishing.get(target) ?? Promise.resolve()).then(() =>
-    copyOnce(root, source, slug, title),
+    copyOnce(root, source, slug, fields),
   )
   publishing.set(target, turn)
   return turn.finally(() => {
@@ -120,7 +137,7 @@ export function copyInto(root: string, source: string, slug: string, title: stri
   })
 }
 
-async function copyOnce(root: string, source: string, slug: string, title: string) {
+async function copyOnce(root: string, source: string, slug: string, fields: Fields) {
   const stat = await lstat(source).catch((error: unknown) => {
     ignoring(isMissing)(error)
     throw new Error(`Nothing to publish at ${source}; pass the path of an HTML page or its folder.`)
@@ -149,13 +166,17 @@ async function copyOnce(root: string, source: string, slug: string, title: strin
       await mkdir(join(staging, to, '..'), { recursive: true })
       await copyFile(from, join(staging, to))
     }
-    const meta: Meta = { title, pages: pages.toSorted() }
-    await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
     const target = join(root, slug)
-    if (
-      (await lstat(target).catch(ignoring(isMissing))) &&
-      !(await lstat(join(target, '.artifact.json')).catch(ignoring(isMissing)))
-    )
+    const before = await readMeta(target)
+    const now = Date.now()
+    const meta: Meta = {
+      ...fields,
+      pages: pages.toSorted(),
+      published: fields.published ?? (before?.movedTo ? now : (before?.published ?? now)),
+      updated: now,
+    }
+    await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
+    if (!before && (await lstat(target).catch(ignoring(isMissing))))
       throw new Error(
         `${target} exists and was not published; choose another slug, or move that folder out of the pages root.`,
       )
@@ -179,10 +200,25 @@ export async function published(root: string) {
   const list: (Meta & { slug: string })[] = []
   for (const entry of entries ?? []) {
     if (!entry.isDirectory() || !SLUG.test(entry.name)) continue
-    const raw = await readFile(join(root, entry.name, '.artifact.json'), 'utf8').catch(
-      ignoring(isMissing),
-    )
-    if (raw) list.push({ slug: entry.name, ...(JSON.parse(raw) as Meta) })
+    const meta = await readMeta(join(root, entry.name))
+    if (meta && !meta.movedTo) list.push({ slug: entry.name, ...meta })
   }
   return list.toSorted((a, b) => a.title.localeCompare(b.title))
+}
+
+export async function leaveRedirect(root: string, slug: string, to: string) {
+  const target = join(root, slug)
+  const meta = await readMeta(target)
+  if (!meta || meta.movedTo)
+    throw new Error(`${slug} is not published in ${root}; list the pages to see where it is.`)
+  const stub = join(root, `.staging-${slug}-${randomUUID()}`)
+  const retired = join(root, `.retired-${slug}-${randomUUID()}`)
+  await mkdir(stub)
+  await writeFile(
+    join(stub, '.artifact.json'),
+    JSON.stringify({ title: meta.title, pages: [], movedTo: to } satisfies Meta),
+  )
+  await rename(target, retired)
+  await rename(stub, target)
+  await rm(retired, { recursive: true, force: true })
 }

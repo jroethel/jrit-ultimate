@@ -1,4 +1,5 @@
 import { readdir, readFile, realpath, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
@@ -212,6 +213,7 @@ export interface AgentDiscovery {
   definitions: (AgentDefinition & { source: Source })[]
   errors: { name: string; path: string; source: Source; error: string }[]
   replaced: { name: string; path: string; source: Source }[]
+  inactive: { name: string; path: string; source: Source; extension: string }[]
   projectSetup: 'trusted' | 'declined' | 'undecided'
 }
 const exhaustivePiThinkingLevels = {
@@ -399,8 +401,10 @@ function readDefinition(text: string, path: string, modelRuntime: ModelRuntime):
 }
 
 export async function agentRoots(ultimateRoot: string, projectRoot: string, userHome: string) {
-  const extensions = (await discoverExtensions(ultimateRoot, projectRoot, userHome)).filter(
-    (extension) => extension.enabled,
+  const discovered = await discoverExtensions(ultimateRoot, projectRoot, userHome)
+  const extensions = discovered.filter((extension) => extension.enabled)
+  const disabled = discovered.filter(
+    (extension) => !extension.enabled && extension.files.includes('agents'),
   )
   const trust = readDecision(projectRoot, userHome)
   const projectAgents = join(projectRoot, '.ultimate/agents')
@@ -438,7 +442,7 @@ export async function agentRoots(ultimateRoot: string, projectRoot: string, user
       ? [{ source: 'project' as const, path: projectAgents }]
       : []),
   ]
-  return Object.assign(roots, { errors })
+  return Object.assign(roots, { errors, disabled })
 }
 
 export async function discoveryPaths(ultimateRoot: string, projectRoot: string, userHome: string) {
@@ -516,6 +520,7 @@ export async function discoverAgents(
   const errors: AgentDiscovery['errors'] = [...roots.errors]
   const builtins = new Set<string>()
   const replaced: AgentDiscovery['replaced'] = []
+  const inactive: AgentDiscovery['inactive'] = []
   for (const { source, path: directory } of roots) {
     let files: string[]
     try {
@@ -533,7 +538,15 @@ export async function discoverAgents(
         if (isOverlay(text)) {
           const overlay = parseOverlay(text, path, modelRuntime)
           const base = definitions.get(overlay.name)
-          if (!base) throw new Error(`addTools needs an earlier definition named ${overlay.name}`)
+          if (!base) {
+            const owner = roots.disabled.find((extension) =>
+              existsSync(join(extension.path, 'agents', `${overlay.name}.md`)),
+            )
+            if (!owner)
+              throw new Error(`addTools needs an earlier definition named ${overlay.name}`)
+            inactive.push({ name: overlay.name, path, source, extension: owner.name })
+            continue
+          }
           const heading = source === 'user' ? 'User additions' : 'Project additions'
           const { model: _pin, ...unpinned } = base
           const familyReplacesEarlierPin = overlay.settings.family && !overlay.settings.model
@@ -579,6 +592,7 @@ export async function discoverAgents(
     })),
     errors,
     replaced,
+    inactive,
     projectSetup: decision === true ? 'trusted' : decision === false ? 'declined' : 'undecided',
   }
 }

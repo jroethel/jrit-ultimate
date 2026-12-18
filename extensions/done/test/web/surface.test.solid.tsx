@@ -7,8 +7,8 @@ import { fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import type { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { Board } from '../../board.solid.tsx'
-import { ViewToggle, useView } from '../../chrome.solid.tsx'
-import { GROUP, LAYOUT, VIEW } from '../../items.web.ts'
+import { Filters, ViewToggle, useView } from '../../chrome.solid.tsx'
+import { GROUP, LAYOUT, UNREAD, VIEW } from '../../items.web.ts'
 import { List } from '../../list.solid.tsx'
 import { DoneDoc } from '../../refs.ts'
 import type { Item } from '../../refs.ts'
@@ -133,4 +133,32 @@ it('switches and stores the board layout, lists groupings alphabetically, opens 
   flush()
   await settle()
   expect(uiState.get(LAYOUT)).toBe('columns')
+})
+
+it('the Unread chip counts unread rows, narrows the kind chips to them and stays in the saved view', async () => {
+  const items: Item[] = [
+    item(4, false),
+    { ...item(3, false), kind: 'decision' },
+    { ...item(2, true), kind: 'decision' },
+    item(1, true),
+  ]
+  const container = renderSolid(() => (
+    <ExtensionName value="done">
+      <Filters items={items} />
+    </ExtensionName>
+  ))
+  await settle()
+  const chips = () =>
+    [...container.querySelectorAll('[aria-label="Show in Done"] [role="radio"]')].map(
+      (chip) => chip.textContent,
+    )
+  const unread = container.querySelector<HTMLElement>('[aria-label="Unread only"]')!
+  expect(unread.textContent).toBe('Unread2')
+  expect(chips()).toEqual(['All4', 'Landed2', 'Decisions2'])
+
+  unread.click()
+  flush()
+  await settle()
+  expect(uiState.get(UNREAD)).toBe(true)
+  expect(chips()).toEqual(['All2', 'Landed1', 'Decisions1'])
 })
