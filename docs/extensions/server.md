@@ -29,6 +29,7 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `modelGate`: the core's per-provider gate on model requests (`server/model-gate.ts`): `capOnly`, `hold`, `release`, `load`; see `extensions/model-gate/README.md`.
 - `images`: the host's one Photon `ImageProcessor` (Pi Durable's `createNodePhotonImages()`), shared by every extension that fits images for the model and kept across reloads.
 - `models()`: model descriptors, including availability.
+- `telemetry()`: what the host exports over OpenTelemetry: `{ on: false, error? }` or `{ on: true, receiver, service }` (receiver is host and port only).
 - `skills(cwd)`: merged clone, user and project skills for a working directory, each with its `scope` and `overrides`.
 - `restart(approved)`: request a verified core swap; the async callback records the approved generation before activation.
 - `scanSubmissions(query, limit, cursor, caller)`: a page of committed submission records; it exists until Pi Durable exposes submission scans publicly.
