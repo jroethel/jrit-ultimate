@@ -21,6 +21,16 @@
       "needs": ["Node 18 or later", "git"]
     },
     {
+      "name": "i-have-adhd",
+      "repo": "https://github.com/ayghri/i-have-adhd",
+      "commit": "658a9d0ff51e087300d864d8fa3569426337f997",
+      "kind": "pinned",
+      "platforms": ["darwin", "linux"],
+      "env": "I_HAVE_ADHD_HOME",
+      "subpath": "skills/i-have-adhd",
+      "needs": ["git"]
+    },
+    {
       "name": "impeccable",
       "repo": "https://github.com/pbakaus/impeccable",
       "commit": "84135a5b29be4f4fe939fe72f95debf03b286ded",
