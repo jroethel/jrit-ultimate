@@ -14,6 +14,7 @@ import {
 import { useGithubRepo } from '../workspaces/ui.solid.tsx'
 import { Board } from './board.solid.tsx'
 import {
+  AllRead,
   Badge,
   Filters,
   NoMatch,
@@ -22,9 +23,10 @@ import {
   ViewToggle,
   Zero,
   useDone,
+  useUnreadOnly,
   useView,
 } from './chrome.solid.tsx'
-import { FILTER, SELECTED, asFilter, filtered, searched, shown } from './items.web.ts'
+import { FILTER, SELECTED, asFilter, filtered, searched, shown, unreadOnly } from './items.web.ts'
 import type { Filter, Selection } from './items.web.ts'
 import { List } from './list.solid.tsx'
 import { Reading } from './reading.solid.tsx'
@@ -38,7 +40,8 @@ export function DoneSurface() {
   const filter = () => asFilter(stored())
   const [query, setQuery] = createSignal('')
   const matching = createMemo(() => searched(items(), query()))
-  const rows = createMemo(() => filtered(matching(), filter()))
+  const [unreadOn, setUnreadOn] = useUnreadOnly()
+  const rows = createMemo(() => filtered(unreadOnly(matching(), unreadOn()), filter()))
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
   const viewport = useViewport()
   const phone = () => viewport() !== 'desktop'
@@ -87,7 +90,14 @@ export function DoneSurface() {
     </For>
   )
   const empty = () => (
-    <Show when={query().trim()} fallback={<Zero filter={filter()} />}>
+    <Show
+      when={query().trim()}
+      fallback={
+        <Show when={unreadOn()} fallback={<Zero filter={filter()} />}>
+          <AllRead onShowAll={() => setUnreadOn(false)} />
+        </Show>
+      }
+    >
       <NoMatch onClear={() => setQuery('')} query={query()} />
     </Show>
   )

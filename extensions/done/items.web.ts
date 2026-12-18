@@ -7,6 +7,7 @@ import type { Item, Kind } from './refs.ts'
 export const SURFACE = 'done'
 export const SELECTED = 'ext.done.selected'
 export const FILTER = 'ext.done.filter'
+export const UNREAD = 'ext.done.unread'
 
 export type Filter = 'all' | Kind
 export type Selection = { id: number; open: boolean } | null
@@ -69,6 +70,9 @@ export function searched(items: readonly Item[], query: string) {
 }
 
 export const unreadOf = (items: readonly Item[]) => items.filter((item) => !item.read).length
+
+export const unreadOnly = (items: readonly Item[], on: boolean) =>
+  on ? items.filter((item) => !item.read) : items
 
 export function shown(items: readonly Item[], selected: Selection): Item | undefined {
   const id = selected?.id
