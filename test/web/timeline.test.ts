@@ -61,8 +61,8 @@ describe('switchAt', () => {
       response({ model: 'sonnet' }),
       response({ provider: 'claude-code', model: 'sonnet' }),
     ]
-    expect(switchAt(entries, entries[1])).toEqual({ model: { from: 'opus', to: 'sonnet' } })
-    expect(switchAt(entries, entries[2])).toEqual({
+    expect(switchAt(entries, entries[1])).toMatchObject({ model: { from: 'opus', to: 'sonnet' } })
+    expect(switchAt(entries, entries[2])).toMatchObject({
       model: { from: 'anthropic/sonnet', to: 'claude-code/sonnet' },
     })
   })
@@ -95,13 +95,36 @@ describe('switchAt', () => {
 
   it('reports a model and thinking change together', () => {
     const entries = [response({ provider: 'openai', model: 'gpt', level: null }), response()]
-    expect(switchAt(entries, entries[1])).toEqual({
+    expect(switchAt(entries, entries[1])).toMatchObject({
       model: { from: 'openai/gpt', to: 'anthropic/opus' },
     })
     const both = [response(), input(1), response({ model: 'sonnet', level: 'low' })]
-    expect(switchAt(both, both[2])).toEqual({
+    expect(switchAt(both, both[2])).toMatchObject({
       model: { from: 'opus', to: 'sonnet' },
       thinking: { from: 'high', to: 'low' },
+    })
+  })
+})
+
+describe('switchAt cause', () => {
+  it('tells a login fallback from a model change, and a change a retry picked up', () => {
+    // A held Claude run continued on GLM after the user picked another family while it waited, and read as a fallback.
+    const fallback = {
+      id: nextId++,
+      conversationId: 1,
+      kind: 'models.fallback',
+      data: { from: 'anthropic/opus', to: 'zai/glm', reason: 'default' },
+    } as unknown as EntryRecord
+    const fellBack = [response(), input(1), fallback, response({ provider: 'zai', model: 'glm' })]
+    expect(switchAt(fellBack, fellBack[3])?.model).toMatchObject({ by: 'fallback', onRetry: false })
+    const retried = [response({ stopReason: 'error' }), response({ provider: 'zai', model: 'glm' })]
+    expect(switchAt(retried, retried[1])?.model).toEqual({
+      from: 'anthropic/opus',
+      to: 'zai/glm',
+      fromRef: 'anthropic/opus',
+      toRef: 'zai/glm',
+      by: 'pick',
+      onRetry: true,
     })
   })
 })

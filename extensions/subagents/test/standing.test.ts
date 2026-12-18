@@ -24,6 +24,7 @@ import { Profile, Standing, Started } from '../api.ts'
 import type { SubagentsService } from '../api.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { Marks } from '../../conversations/api.ts'
+import { Family } from '../../models/api.ts'
 import { discoverAgents, parseDefinition, saveDefinition } from '../../../lib/agents.ts'
 
 it('keeps an edit a turn applied while a standing call was waiting to commit', async () => {
@@ -471,4 +472,25 @@ it('keeps a standing agent’s tools while agent discovery has errors', async ()
   await writeFile(join(path, 'agents/x.md'), definition('Original').replace('[read, t]', '[read]'))
   expect(await service.standing('x', ctx)).toBe(id)
   expect(await tools()).toEqual(before)
+})
+
+it('keeps the family the person picked when a standing call reconfigures the agent', async () => {
+  const { service, host } = await fixture()
+  const id = await service.standing('x', ctx)
+  await host.harness.commit(async (tx) => {
+    await configure(tx, id, { model: { provider: 'faux', modelId: 'faux-pinned' } })
+    ;(await tx.doc(Family, id)).name = 'fast-other'
+  }, ctx)
+  await service.standing('x', ctx)
+  expect((await (await host.harness.conversation(id, ctx))!.agent(ctx)).model).toEqual({
+    provider: 'faux',
+    modelId: 'faux-pinned',
+  })
+  expect(await host.harness.snapshot(Family, id, ctx)).toEqual({ name: 'fast-other' })
+  // Picked by model id, no family: it never reads as the default family while off the default model.
+  await host.harness.commit(async (tx) => {
+    ;(await tx.doc(Family, id)).name = null
+  }, ctx)
+  await service.standing('x', ctx)
+  expect(await host.harness.snapshot(Family, id, ctx)).toEqual({ name: null })
 })

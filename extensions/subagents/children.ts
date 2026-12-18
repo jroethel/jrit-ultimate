@@ -11,6 +11,7 @@ import type {
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { definitionAgent, definitionFamily } from '../../lib/agents.ts'
+import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
 import { Family } from '../models/api.ts'
 import type { AgentDefinition } from '../../lib/agents.ts'
 import { ConversationsApi } from '../conversations/api.ts'
@@ -51,7 +52,13 @@ export async function reconfigure(
   }
   const change = definitionAgent(definition, currentModelSettings, modelRuntime)
   await configure(tx, id, change)
-  ;(await tx.doc(Family, id)).name = definitionFamily(definition, change)
+  const same = (a: { provider: string; modelId: string } | null | undefined, b: typeof a) =>
+    a?.provider === b?.provider && a?.modelId === b?.modelId
+  const family = await tx.doc(Family, id)
+  const pickedFamilyStillRuns = family.name !== null && same(own.model, change.model)
+  const named = definitionFamily(definition, change)
+  const defaultFamilyOffItsModel = named === DEFAULT_FAMILY && !same(change.model, parent.model)
+  if (!pickedFamilyStillRuns) family.name = defaultFamilyOffItsModel ? null : named
   ;(await tx.doc(Profile, id)).definition = definition.name
 }
 

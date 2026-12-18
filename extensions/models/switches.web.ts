@@ -1,8 +1,16 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import type { EntryRecord } from '@earendil-works/pi-durable'
+import { FallbackEntry } from './entries.shared.ts'
 
 export interface Switch {
-  model?: { from: string; to: string }
+  model?: {
+    from: string
+    to: string
+    fromRef: string
+    toRef: string
+    by: 'fallback' | 'pick'
+    onRetry: boolean
+  }
   thinking?: { from: string; to: string }
 }
 
@@ -25,8 +33,11 @@ export function switchAt(entries: readonly EntryRecord[], entry: EntryRecord): S
   const leveled = !!(response.thinkingLevel || response.providerThinkingLevel)
   let previous: AssistantMessage | undefined
   let thinking: Switch['thinking']
+  let fellBack = false
   for (let index = entries.indexOf(entry) - 1; index >= 0; index--) {
-    const message = responseOf(entries[index])
+    const each = entries[index]
+    const message = responseOf(each)
+    if (!previous && FallbackEntry.is(each) && each.data.to) fellBack = true
     if (!message) continue
     previous ??= message
     thinking = levels(message, response)
@@ -39,7 +50,14 @@ export function switchAt(entries: readonly EntryRecord[], entry: EntryRecord): S
       previous?.provider === response.provider
         ? message.model
         : `${message.provider}/${message.model}`
-    change.model = { from: named(previous), to: named(response) }
+    change.model = {
+      from: named(previous),
+      to: named(response),
+      fromRef: `${previous.provider}/${previous.model}`,
+      toRef: `${response.provider}/${response.model}`,
+      by: fellBack ? 'fallback' : 'pick',
+      onRetry: previous.stopReason === 'error',
+    }
   }
   if (thinking && thinking.from !== thinking.to) change.thinking = thinking
   return change.model || change.thinking ? change : undefined
