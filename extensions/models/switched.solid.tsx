@@ -64,24 +64,26 @@ export function Switched(props: SolidEntryProps) {
                 : 'The model and thinking level from this response on'
             }
           >
-            <span class="flex max-w-[80%] min-w-0 items-center gap-1.5">
+            <span class="flex max-w-[90%] min-w-0 items-center gap-1.5">
               <Show when={change().model} fallback={<Brain class="size-3 shrink-0" />}>
                 <Cpu class="size-3 shrink-0" />
               </Show>
               <span class="truncate">
                 {[
-                  change().model &&
-                    `${change().model?.from} → ${change().model?.to} · ${why(change().model!)}`,
+                  change().model && `${change().model?.from} → ${change().model?.to}`,
                   change().thinking &&
                     `thinking ${change().thinking?.from} → ${change().thinking?.to}`,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
+              <Show when={change().model}>
+                {(model) => <span class="shrink-0">· {why(model())}</span>}
+              </Show>
               <Show when={back()}>
                 <Button
                   aria-label={`Back to ${change().model?.fromRef}`}
-                  class="shrink-0 text-foreground hover:underline"
+                  class="shrink-0 text-[0.6875rem] text-foreground/80 hover:text-foreground hover:underline"
                   disabled={pending()}
                   onClick={(_event, details) => void goBack(details.source)}
                   size={null}
