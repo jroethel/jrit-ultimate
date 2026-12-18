@@ -375,6 +375,42 @@ it.concurrent('retries lander checkout creation after a failure', async () => {
     await landerPath(home, projectRoot, {}),
   )
 })
+// A preview's info polled while git worktree add ran found .git written before its repository: `git rev-parse HEAD`
+// failed with "gitfile does not point to a valid repository" (extensions/instance/test/e2e/instance.test.ts).
+it.concurrent('reports no tip while the checkout is still being added', async () => {
+  const f = await fixture()
+  const started = join(f.projectRoot, '.git/add-started')
+  const gate = join(f.projectRoot, '.git/add-gate')
+  await writeFile(
+    join(f.projectRoot, '.git/hooks/reference-transaction'),
+    `#!/bin/sh
+cat >/dev/null
+[ "$1" = prepared ] && [ ! -f '${started}' ] || exit 0
+half=
+for tree in .git/worktrees/*; do [ -f "$tree/gitdir" ] && [ ! -f "$tree/HEAD" ] && half=1; done
+[ -n "$half" ] || exit 0
+mkfifo '${gate}'
+touch '${started}'
+read release < '${gate}'
+`,
+    { mode: 0o755 },
+  )
+  const id = await f.create()
+  await until(() =>
+    access(started).then(
+      () => true,
+      () => false,
+    ),
+  )
+  const workspace = (await f.service.get(id, context))!
+  await expect(git(workspace.path, 'rev-parse', 'HEAD')).rejects.toThrow('gitfile does not point')
+  expect(await f.service.info(id, context)).toMatchObject({ state: 'preparing', tip: null })
+  await writeFile(gate, 'ready\n')
+  await f.service.ready(id, context)
+  expect((await f.service.info(id, context))?.tip).toBe(
+    await git(workspace.path, 'rev-parse', 'HEAD'),
+  )
+})
 it.concurrent('creates through the action; setup receives ULTIMATE_SOURCE and the first model request waits for ready', async () => {
   const f = await fixture()
   const sourceFile = join(f.directory, 'source-env')

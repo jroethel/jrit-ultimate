@@ -12,11 +12,38 @@ kept. It returns the desktop link and, once mapped, the tailnet link, and emits 
 
 **Nothing is ever deleted automatically.** Remove a page by deleting its folder in the root.
 
-## Where pages live
+## Scopes: where pages live
 
-One folder per machine: `~/.ultimate/artifacts/`, or the absolute path in `artifacts.root` in
-`~/.ultimate/settings.json`. The home repo's `.gitignore` keeps it out of `home push`. `<root>/.server.json` stores
-the port and the tailnet address, `<root>/.server.lock` says which Ultimate serves them.
+`publish` takes `scope`, `local` by default:
+
+| Scope     | Folder                                                    | Address                   |
+| --------- | --------------------------------------------------------- | ------------------------- |
+| `local`   | `~/.ultimate/artifacts/` (or `artifacts.root`)            | `/<slug>/`                |
+| `global`  | `~/.ultimate/artifacts-global/`                           | `/_global/<slug>/`        |
+| `project` | `<checkout>/.ultimate/artifacts/` of the publishing agent | `/_project/<key>/<slug>/` |
+
+- **local** stays on this machine. The home repo's `.gitignore` keeps it out of `home push`.
+- **global** is meant to be its own private repo that every machine syncs on a timer (as portmgr's lease is). This
+  extension only reads and writes the folder; the sync is set up outside Ultimate.
+- **project** pages are copied into the publishing agent's own checkout for its branch to commit, so they land and
+  travel with the repo. Until the branch lands, the page is served from that checkout; discarding the branch loses
+  it. Format and lint skip `.ultimate/artifacts/`. Never publish private content to a public repo's project scope.
+  `<key>` is the project folder's name and a hash of its path. `<root>/.projects.json` registers each project root
+  and the checkouts that published there, so their pages are served while their Ultimate is stopped; a project's
+  pages are served only while it is trusted.
+
+Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms), `project`,
+`conversation` and `machine`. `<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock`
+says which Ultimate serves them.
+
+**Moving** a page between local and global (the `move` action, the Artifacts tab's Move button) copies it and leaves
+a stub at its old address that redirects (301) to the new one, so old links keep working. A project page moves only
+by publishing it again from a branch.
+
+## Actions
+
+- `list` returns `{ pages }`: every page in every scope, newest first, with its scope, address, links and folder.
+- `move { slug, from, to }` (`local` or `global`) returns `{ path }`, the page's new address.
 
 ## The server
 
@@ -43,7 +70,7 @@ its own that stays the same across restarts and takeovers (registered under the 
 `Tailscale-User-Login` in `tailscale.allow`, the check that guards Ultimate. Funnel is never used. When the mapping
 fails, a notice says why, the desktop links keep working and the next check (every 10 seconds) tries again.
 
-All published pages share one origin, so a page's script can read the others, and every allowed login sees all of
+All published pages, in every scope, share one origin, so a page's script can read the others, and every allowed login sees all of
 them. While no Ultimate runs, the Serve mapping stays and points at the stored loopback port, as Ultimate's own does
 after a crash; the next Ultimate to start removes it (its owner is dead), then maps it again once it holds the
 lock.

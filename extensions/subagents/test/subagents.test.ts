@@ -2366,6 +2366,31 @@ describe('subagents', () => {
     expect(found.replaced).toEqual([])
   })
 
+  it('skips an overlay whose agent comes from an extension that is off', async () => {
+    const repo = await directory(),
+      home = await directory(),
+      cwd = await directory()
+    await mkdir(join(repo, 'agents'))
+    await mkdir(join(repo, 'extensions/video/agents'), { recursive: true })
+    await mkdir(join(cwd, '.ultimate/agents'), { recursive: true })
+    await mkdir(join(home, '.ultimate'), { recursive: true })
+    await writeFile(join(repo, 'agents/scout.md'), definition())
+    await writeFile(join(repo, 'extensions/video/agents/tester.md'), definition())
+    await writeFile(
+      join(home, '.ultimate/settings.json'),
+      JSON.stringify({ extensions: { disable: ['video'] } }),
+    )
+    const overlay = join(cwd, '.ultimate/agents/tester.md')
+    await writeFile(overlay, '---\nname: tester\naddTools: [mcp]\n---\nOn this machine.\n')
+    new ProjectTrustStore(join(home, '.ultimate')).set(cwd, true)
+    const found = await discoverAgents(repo, cwd, home, await ModelRuntime.create())
+    expect(found.errors).toEqual([])
+    expect(found.definitions.map((agent) => agent.name)).toEqual(['scout'])
+    expect(found.inactive).toEqual([
+      { name: 'tester', path: overlay, source: 'project', extension: 'video' },
+    ])
+  })
+
   it('discovers model and thinking settings and reports unknown models', async () => {
     const repo = await directory(),
       home = await directory(),
