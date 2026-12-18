@@ -4,8 +4,10 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { removeTemp, temp } from '../../../test/helpers.ts'
-import { copyInto } from '../files.ts'
+import { copyInto, leaveRedirect } from '../files.ts'
+import { allPages, pagesIn, register, rootsOf } from '../scopes.ts'
 import { artifactServer, readStored } from '../serve.ts'
+import type { Roots } from '../serve.ts'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -19,7 +21,11 @@ async function home() {
 }
 
 async function serving(root: string) {
-  const server = artifactServer(root)
+  return serving2(root)
+}
+
+async function serving2(root: string, roots?: Roots) {
+  const server = artifactServer(root, roots)
   cleanups.push(() => server.close())
   expect(await server.hold()).toBe(true)
   return server
@@ -54,7 +60,7 @@ async function publishedSet() {
   await writeFile(join(paths.source, '.env'), 'TOKEN=1')
   await writeFile(join(paths.dir, 'outside.html'), 'outside')
   await symlink(join(paths.dir, 'outside.html'), join(paths.source, 'link.html'))
-  const copied = await copyInto(paths.root, paths.source, 'packs', 'Knowledge packs')
+  const copied = await copyInto(paths.root, paths.source, 'packs', { title: 'Knowledge packs' })
   return { ...paths, copied }
 }
 
@@ -77,14 +83,16 @@ it('copies pages and assets, skipping receipts, dotfiles and symlinks, and a re-
   await import('node:fs/promises').then((fs) => fs.rm(join(source, 'assets'), { recursive: true }))
   // An agent ran two publishes of one slug at once: the second rename met the first's new folder (ENOTEMPTY).
   await Promise.all([
-    copyInto(root, source, 'packs', 'Knowledge packs'),
-    copyInto(root, source, 'packs', 'Knowledge packs'),
+    copyInto(root, source, 'packs', { title: 'Knowledge packs' }),
+    copyInto(root, source, 'packs', { title: 'Knowledge packs' }),
   ])
   expect(await readFile(join(root, 'packs/b.html'), 'utf8')).toBe('page b, regenerated')
   expect(existsSync(join(root, 'packs/assets'))).toBe(false)
 
   await mkdir(join(root, 'mine'))
-  await expect(copyInto(root, source, 'mine', 'Mine')).rejects.toThrow('was not published')
+  await expect(copyInto(root, source, 'mine', { title: 'Mine' })).rejects.toThrow(
+    'was not published',
+  )
   expect(existsSync(join(root, 'mine'))).toBe(true)
 })
 
@@ -170,4 +178,41 @@ it('lets one holder serve the shared root and another take over on the same port
   expect(await second.hold()).toBe(true)
   expect(second.port()).toBe(port)
   expect((await get(port!, '/packs/b.html')).status).toBe(200)
+})
+
+it('serves global and trusted project pages under their prefixes, and a moved page redirects from its old address', async () => {
+  const { dir, root, source } = await home()
+  await mkdir(source, { recursive: true })
+  await writeFile(join(source, 'index.html'), 'page')
+  const global = join(dir, 'global')
+  const project = join(dir, 'my-app')
+  const checkout = join(dir, 'worktree')
+  await mkdir(join(dir, '.ultimate'), { recursive: true })
+  await writeFile(join(dir, '.ultimate/trust.json'), JSON.stringify({ [project]: true }))
+  await mkdir(project)
+  await copyInto(root, source, 'plan', { title: 'Plan', scope: 'local' })
+  await copyInto(pagesIn(checkout), source, 'mock', { title: 'Mock', scope: 'project' })
+  const key = await register(root, project, checkout)
+  const untrusted = await register(root, join(dir, 'cloned'), join(dir, 'cloned'))
+  const server = await serving2(root, rootsOf(root, global, dir))
+  const port = server.port()!
+
+  expect((await get(port, `/_project/${key}/mock/index.html`)).body).toBe('page')
+  expect((await get(port, `/_project/${untrusted}/mock/index.html`)).status).toBe(404)
+  expect((await allPages(root, global, dir)).map((page) => [page.scope, page.path])).toEqual(
+    expect.arrayContaining([
+      ['local', '/plan/'],
+      ['project', `/_project/${key}/mock/`],
+    ]),
+  )
+
+  await copyInto(global, join(root, 'plan'), 'plan', { title: 'Plan', scope: 'global' })
+  await leaveRedirect(root, 'plan', '/_global/plan/')
+  const moved = await get(port, '/plan/index.html')
+  expect([moved.status, moved.headers.location]).toEqual([301, '/_global/plan/index.html'])
+  expect((await get(port, '/_global/plan/index.html')).body).toBe('page')
+  expect((await allPages(root, global, dir)).map((page) => page.scope)).toEqual(
+    expect.arrayContaining(['global', 'project']),
+  )
+  expect((await allPages(root, global, dir)).some((page) => page.scope === 'local')).toBe(false)
 })
