@@ -103,7 +103,7 @@ async function summaryArea(host: AreaHost): Promise<SetupIssue | undefined> {
 }
 
 async function agentsArea(host: AreaHost): Promise<SetupIssue[]> {
-  const { definitions, errors, replaced } = await agentDefinitions(host)
+  const { definitions, errors, replaced, inactive } = await agentDefinitions(host)
   const issues: SetupIssue[] = []
   const missing = new Map<string, string[]>()
   for (const definition of definitions)
@@ -134,6 +134,13 @@ async function agentsArea(host: AreaHost): Promise<SetupIssue[]> {
       summary: `${shortPath(host, file.path)} replaces the built-in ${file.name}`,
       impact:
         'It no longer follows updates to the built-in instructions. Make it an overlay: name, addTools, the settings you change and your additions (docs/subagents.md).',
+    })
+  for (const file of inactive)
+    issues.push({
+      area: 'Agent definitions',
+      status: 'warn',
+      summary: `${shortPath(host, file.path)} adds to ${file.name}, which the ${file.extension} extension defines, and it is off`,
+      impact: `The overlay is skipped. Enable ${file.extension} or remove the overlay.`,
     })
   if (!issues.length && loggedIn(host))
     issues.push({ area: 'Agent models', status: 'ok', summary: 'every pinned model has a login' })
