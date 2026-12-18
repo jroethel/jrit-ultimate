@@ -1,5 +1,9 @@
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
-import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxToolCall,
+} from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import type { Message } from '@earendil-works/pi-ai'
 import { afterEach, beforeAll, expect, it } from 'vitest'
@@ -22,9 +26,10 @@ afterEach(async () => {
 async function fixture(options?: {
   onThreadSummary?: (input: string) => string
   onBranchSummary?: (input: string) => string
+  faux?: ReturnType<typeof fauxProvider>
 }) {
   const home = await temp('ultimate-threads-')
-  const server = await fauxServer({ ultimateRoot, home, userHome: home })
+  const server = await fauxServer({ ultimateRoot, home, userHome: home, faux: options?.faux })
   servers.push(server)
   const requests: { systemPrompt?: string; messages: Message[] }[] = []
   const echo: FauxResponseFactory = (transcript) => {
@@ -168,6 +173,25 @@ it("routes a thread's branch report to the thread, then to the source once the t
     (e) => e.kind === 'board.message' && (e.data as { text?: string }).text === 'update',
   )
   expect((placed?.data as { delivery?: string } | undefined)?.delivery).toBe('note')
+})
+
+it('runs on the model picked for the source after its last answer, not the one at the fork point', async () => {
+  const { server, ultimate, start } = await fixture({
+    faux: fauxProvider({ models: [{ id: 'faux-1' }, { id: 'faux-2', reasoning: true }] }),
+  })
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: 'plan the thing' })
+  await server.harness.waitForIdle(context)
+  const picked = { provider: 'faux', modelId: 'faux-2' }
+  await post(server, `/api/conversations/${ultimate}/configure`, {
+    model: picked,
+    thinkingLevel: 'high',
+  })
+
+  const thread = await start('why?')
+
+  const agent = await (await server.harness.conversation(thread, context))!.agent(context)
+  expect(agent.model).toEqual(picked)
+  expect(agent.thinkingLevel).toBe('high')
 })
 
 it('records replyTo (and omits note message) when forked from a specific entry', async () => {

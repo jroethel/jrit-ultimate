@@ -1,6 +1,8 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { ConversationId, EntryId, Tx } from '@earendil-works/pi-durable'
 import {
+  AgentDoc,
+  configure,
   defineExtension,
   defineTask,
   GenerationTask,
@@ -67,6 +69,8 @@ export const actions = {
       requireStandingAgent(input.source, (await tx.doc(host.metadata, input.source)).label)
       const at = await answerIncludingClosingToolResults(tx, input.source, answer)
       const fork = await host.need(LineageApi).fork(tx, input.source, at)
+      const { model, thinkingLevel } = await tx.doc(AgentDoc, input.source)
+      await configure(tx, fork.id, { model: model ?? null, thinkingLevel: thinkingLevel ?? null })
       const root = (await tx.doc(Thread, input.source)).root ?? input.source
       Object.assign(await tx.doc(Thread, fork.id), { source: input.source, at, root })
       Object.assign(await tx.doc(Profile, fork.id), await tx.doc(Profile, input.source))

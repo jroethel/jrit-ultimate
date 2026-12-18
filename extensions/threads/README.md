@@ -7,8 +7,10 @@ selected across sends and posts each message as the first message of a new threa
 conversation's last finished answer (`start {source, text, images?}`); an entry's **Thread** action forks after that
 entry instead (`at`). `start` rejects sources whose metadata `label` is not `'agent'`. The source does not react. The
 thread keeps the source's agent document
-as of the fork (definition, model, thinking level, tools), so its first request starts with the source's last
-request byte for byte and the provider's prompt cache hits. Its `conversations.thread` document (`Thread` in
+as of the fork (definition, tools), so its first request starts with the source's last request byte for byte and the
+provider's prompt cache hits. Model and thinking level are the source's current ones, as its model chip shows them and as
+its family (`models.family`, forked current) names them: a model picked after the fork point runs the thread too, at
+the cost of that cache. Its `conversations.thread` document (`Thread` in
 conversations' `api.ts`) names its `source`, fork point `at`, the `root` it acts for, and a `summary` of the source before the fork that the summary model writes in the background (`threads.summary`) for
 the thread's start card, alongside a short `feature` tag persisted into `OverviewDoc` and seeded onto branches started
 from the thread so thread cards, sidebar rows and branches share the same tag and hue.
