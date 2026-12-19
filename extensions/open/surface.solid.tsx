@@ -39,9 +39,9 @@ function useGroups() {
   const parked = useProvided(ParkedRuns, () => null)
   const timers = useProvided(WaitTimers, () => null)
   const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
-  const { all, messages } = Waiting()
+  const { all, messages, failures } = Waiting()
   const now = useNow(60_000)
-  return createMemo(() =>
+  const groups = createMemo(() =>
     groupsOf(
       {
         conversations: conversations(),
@@ -62,6 +62,7 @@ function useGroups() {
       now(),
     ),
   )
+  return { groups, failures }
 }
 
 function go(target: Target) {
@@ -190,7 +191,7 @@ function Column(props: { group: Group; now: number }) {
 }
 
 export function OpenSurface() {
-  const groups = useGroups()
+  const { groups, failures } = useGroups()
   const now = useNow(60_000)
   const total = createMemo(() => groups().reduce((sum, group) => sum + group.rows.length, 0))
   return (
@@ -206,6 +207,7 @@ export function OpenSurface() {
             </span>
           </span>
         </Header>
+        <div class="flex flex-col gap-1 px-3 has-[[data-extension-error]]:py-1.5">{failures}</div>
         <p class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-1 font-mono text-[0.6563rem] text-muted-foreground/80">
           <span class="rounded border border-border/70 px-1.5 text-foreground/80">working</span>
           recorded by the app
@@ -225,7 +227,7 @@ export function OpenSurface() {
 }
 
 export function OpenBadge() {
-  const groups = useGroups()
+  const { groups } = useGroups()
   const count = () => groups().find((group) => group.id === 'working')?.rows.length ?? 0
   return (
     <Show when={count() > 0}>

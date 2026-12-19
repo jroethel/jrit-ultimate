@@ -26,10 +26,7 @@ export const groupHint: Record<GroupId, string> = {
 
 export type State = { text: string; guess?: string }
 
-export type Target =
-  | { conversation: ConversationId }
-  | { inbox: string; todos?: true }
-  | { remote: string }
+export type Target = { conversation: ConversationId } | { inbox: string; todos?: true }
 
 export type Row = {
   key: string
@@ -248,15 +245,15 @@ export function groupsOf(facts: Facts, now: number): Group[] {
   }
   for (const [project, out] of lastOut) {
     if ((lastIn.get(project) ?? 0) > out.at) continue
-    const from = typeof out.from === 'number' ? out.from : undefined
-    if (from !== undefined && facts.hidden.has(from)) continue
+    const from = out.from
+    if (typeof from !== 'number' || facts.hidden.has(from)) continue
     groups.elsewhere.push({
       key: `remote:${project}`,
       title: firstLine(out.text),
       at: out.at,
       tag: project,
-      target: from === undefined ? { remote: project } : { conversation: from },
-      ...(from !== undefined && { conversation: from }),
+      target: { conversation: from },
+      conversation: from,
       state: {
         text: `${project}’s answer`,
         guess: `messages to other projects are one-way; nothing came back from ${project} since ${ago(out.at, now)}`,
