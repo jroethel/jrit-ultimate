@@ -1,24 +1,24 @@
 import { ChevronRight, CircleHelp } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
-import { Show, untrack } from 'solid-js'
+import { For, Show, untrack } from 'solid-js'
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
-import { useExtensionUiState } from '@/sdk/solid'
+import { cn, useExtensionUiState } from '@/sdk/solid'
 import type { FamilyView } from '../models/refs.ts'
-import { overlayScope, Tag } from './definitions.solid.tsx'
+import { Tag } from './definitions.solid.tsx'
 import type { Definition, Discovery } from './refs.ts'
 
 export const SCOPES = [
   { id: 'builtin', label: 'Built-in', where: 'ships with Ultimate' },
-  { id: 'user', label: 'User', where: 'every project · your settings, recent' },
+  { id: 'user', label: 'User', where: 'every project · your Macs via home push' },
   {
     id: 'project',
-    label: 'Project',
-    where: 'this project · its saves, team settings',
+    label: 'This project',
+    where: 'this project only · yours, or the team settings',
   },
 ] as const
 type ScopeId = (typeof SCOPES)[number]['id']
@@ -32,7 +32,7 @@ const LAYER_LABEL: Record<Layer, string> = {
 }
 
 export function familyScope(family: FamilyView): ScopeId {
-  const top = family.setIn.at(-1)
+  const top = family.modelIn ?? (family.builtin ? undefined : family.setIn.at(-1))
   return top === undefined ? 'builtin' : top === 'user' || top === 'recent' ? 'user' : 'project'
 }
 
@@ -104,42 +104,55 @@ export function ScopeSection(props: {
 }
 
 const AGENT_SCOPE = {
-  builtin: {
-    label: 'built-in',
-    title: "Built-in: the Ultimate clone's agents/",
-  },
-  user: { label: 'user', title: 'User: ~/.ultimate/agents/, in every project' },
-  project: {
-    label: 'project',
-    title: "Project: this project's .ultimate/agents/",
-  },
+  builtin: "the Ultimate clone's agents/",
+  user: '~/.ultimate/agents/, in every project, your Macs via home push',
+  project: "this project's .ultimate/agents/, the team via git",
 } as const
 
 export function AgentScopeTags(props: { definition: Definition; discovery: Discovery }) {
-  const overlay = () => overlayScope(props.definition.overlays, props.discovery)
+  const layers = () =>
+    props.definition.layers ?? [
+      { source: props.definition.source, path: props.definition.path, role: 'applies' as const },
+    ]
   return (
-    <>
-      <span title={AGENT_SCOPE[props.definition.source].title}>
-        <Tag
-          class={
-            props.definition.source === 'builtin'
-              ? 'border-dashed text-muted-foreground/60'
-              : undefined
-          }
-        >
-          {AGENT_SCOPE[props.definition.source].label}
-        </Tag>
-      </span>
-      <Show when={overlay()}>
-        {(scope) => (
-          <span title={`Override files change it:\n${props.definition.overlays?.join('\n')}`}>
-            <Tag>{scope()} override</Tag>
-          </span>
+    <span
+      class="flex shrink-0 items-center gap-0.5"
+      title={layers()
+        .map((layer) => `${layer.source} ${ROLE[layer.role]}: ${layer.path}`)
+        .join('\n')}
+    >
+      <For each={layers()} keyed={(layer) => layer.path}>
+        {(layer, index) => (
+          <>
+            <Show when={index() > 0}>
+              <span class="text-[0.5938rem] text-muted-foreground/40">›</span>
+            </Show>
+            <span title={`${layer().source}: ${AGENT_SCOPE[layer().source]}`}>
+              <Tag
+                class={cn(
+                  layer().role === 'hidden' &&
+                    'border-dashed text-muted-foreground/50 line-through',
+                  layer().role === 'override' && 'border-dashed',
+                  layer().role === 'applies' && 'border-foreground/30 text-foreground/80',
+                )}
+              >
+                {sourceLabel(layer().source)}
+                {layer().role === 'override' ? ' override' : ''}
+              </Tag>
+            </span>
+          </>
         )}
-      </Show>
-    </>
+      </For>
+    </span>
   )
 }
+
+const ROLE = {
+  applies: 'applies',
+  override: 'override, merged over it',
+  hidden: 'hidden by a later copy',
+}
+const sourceLabel = (source: Definition['source']) => (source === 'builtin' ? 'built-in' : source)
 
 export function LayersHelp() {
   return (
@@ -179,27 +192,32 @@ export function LayersHelp() {
             Once this project has its own save, it replaces recent and applies over team.
           </p>
         </HelpPart>
-        <HelpPart title="Saving">
+        <HelpPart title="Where a family lives">
           <ul class="grid list-disc gap-0.5 pl-4 text-muted-foreground marker:text-muted-foreground/50">
             <li>
-              Saving here (edit, + Family, moving a feature) writes this project's families. The
-              first save ever is also recent.
+              A family sits under the layer that sets its model; color or thinking alone don't move
+              it.
             </li>
-            <li>User and team families: edit those files. To remove one, delete it there.</li>
+            <li>
+              Saving here writes this project's families, only for you. Move to user in a family's
+              editor puts it in every project.
+            </li>
+            <li>Team families: edit the repo's settings file.</li>
           </ul>
         </HelpPart>
         <HelpPart title="Agent definitions">
           <ul class="grid list-disc gap-0.5 pl-4 text-muted-foreground marker:text-muted-foreground/50">
             <li>
-              Three scopes: built-in (the Ultimate clone's <code>agents/</code>
-              ), user (<code>~/.ultimate/agents/</code>, every project), project (
-              <code>.ultimate/agents/</code>).
+              A row shows every file of its name: the one that applies, overrides merged over it,
+              and struck-through copies it hides.
             </li>
-            <li>A later scope wins by name. Editing a built-in writes an override file.</li>
             <li>
-              The move menu writes <code>family: X</code> into the file that applies: a built-in
-              gets an override in the project when its setup is trusted, else in your user folder; a
-              user definition stays in your user folder.
+              Saving a built-in writes an override with only your changes, so later built-in updates
+              still reach it.
+            </li>
+            <li>
+              scope on a row moves its file to user or project, or removes it, and says first what
+              it writes and removes. family on a row changes the model family.
             </li>
           </ul>
         </HelpPart>

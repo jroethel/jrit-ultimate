@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/dialog.solid.tsx'
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Input, Textarea } from '@/components/ui/input.solid.tsx'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import {
   api,
   cn,
@@ -47,6 +46,8 @@ import {
   SaveDefinitionAction,
 } from './refs.ts'
 import type { DefinitionFields, Discovery, ModelRef, Scope, Shown, Source } from './refs.ts'
+import { EffectLine } from './effect.solid.tsx'
+import type { Effect } from './effect.solid.tsx'
 
 export const definitionDialog = 'subagents.definition'
 const shownKey = 'definition'
@@ -277,16 +278,17 @@ function DefinitionForm(props: {
   )
   const source = () => (creating() ? undefined : props.shown?.source)
   const overlays = () => (creating() ? [] : (props.shown?.definition?.overlays ?? []))
-  const [scope, setScope] = createSignal<Scope>(
-    untrack(
-      () =>
-        (startsAsCopy ? 'user' : undefined) ??
-        overlayScope(overlays(), props.discovery) ??
-        (source() === 'user' || (source() !== 'project' && !hasProjectScope(props.discovery))
-          ? 'user'
-          : 'project'),
+  const [scope, setScope] = createSignal<Scope | undefined>(
+    untrack(() =>
+      startsAsCopy
+        ? undefined
+        : (overlayScope(overlays(), props.discovery) ??
+          (source() === 'user' || (source() !== 'project' && !hasProjectScope(props.discovery))
+            ? 'user'
+            : 'project')),
     ),
   )
+  const [fullCopy, setFullCopy] = createSignal(false)
   const [pending, setPending] = createSignal<'save' | 'delete'>()
   const [confirming, setConfirming] = createSignal(false)
   const [error, setError] = createSignal<string>()
@@ -307,7 +309,7 @@ function DefinitionForm(props: {
   function duplicate() {
     setCreating(true)
     set({ name: `${name()}-copy`, resident: false })
-    if (!hasProjectScope(props.discovery)) setScope('user')
+    setScope(undefined)
   }
   const nameError = () => {
     if (!creating() || !name()) return undefined
@@ -316,21 +318,19 @@ function DefinitionForm(props: {
       return `${name()} exists already: open it to change it`
     return undefined
   }
-  const target = () => `${props.discovery.scopes[scope()]}/${name() || '<name>'}.md`
+  const target = () => `${props.discovery.scopes[scope() ?? 'user']}/${name() || '<name>'}.md`
   const display = (path: string) =>
     shortenPath(path, { cwd: system()?.project.root, home: system()?.machine.home })
   const files = () => (creating() ? [] : (props.shown?.files ?? []))
-  const overrides = () => files().includes('builtin') && scope() !== 'user' && !overlays().length
   const shadowedOverlay = () =>
     scope() === 'user' &&
     (overlayScope(overlays(), props.discovery) === 'project' ||
       (overlays().length > 0 && source() === 'project'))
-  const shadowed = () => scope() === 'user' && files().includes('project')
   const needsSave = createMemo(
     () =>
       creating() ||
       JSON.stringify(draft) !== JSON.stringify(initial) ||
-      !files().includes(scope()) ||
+      !files().includes(scope() ?? 'user') ||
       props.shown?.invalid?.source === scope(),
   )
   const removable = () => {
@@ -345,7 +345,32 @@ function DefinitionForm(props: {
     const next = afterDeletion()
     return next && sourceLabel[next]
   }
-  const canSave = () => needsSave() && !!name() && !nameError() && !pending() && !shadowedOverlay()
+  const canSave = () =>
+    !!scope() && needsSave() && !!name() && !nameError() && !pending() && !shadowedOverlay()
+  const asOverride = () =>
+    !creating() && !fullCopy() && (overlays().length > 0 || source() !== scope())
+  const effect = (): Effect => {
+    const where = scope()
+    if (!where) return {}
+    const other = files().find((file) => file !== 'builtin' && file !== where)
+    return {
+      writes: { path: target(), kind: asOverride() ? 'override' : 'full copy' },
+      ...(other && props.shown?.path ? { keeps: props.shown.path } : {}),
+      applies:
+        where === 'user' && files().includes('project')
+          ? `the project file of ${name()} still wins over this one`
+          : asOverride()
+            ? `${sourceLabel[source() ?? 'builtin']} ${name()} + this override`
+            : 'this file',
+      reaches: where,
+      ...(creating() && startsAsCopy
+        ? { note: `a full copy: later changes to ${initial.name} won't reach it` }
+        : !asOverride() && files().includes('builtin')
+          ? { note: `a full copy: later built-in changes to ${name()} won't reach it` }
+          : {}),
+    }
+  }
+  const overrideError = () => error()?.includes('An overlay cannot')
 
   async function save(writer: string) {
     if (!canSave()) return
@@ -356,8 +381,9 @@ function DefinitionForm(props: {
     try {
       await api.action(SaveDefinitionAction, {
         name: saved,
-        scope: scope(),
+        scope: scope()!,
         ...(creating() ? { create: true } : {}),
+        ...(asOverride() ? { overlay: true } : {}),
         frontmatter: frontmatterOf(draft),
         instructions: draft.instructions,
       })
@@ -604,7 +630,10 @@ function DefinitionForm(props: {
         <div class="w-36">
           <Segmented
             label="Destination scope"
-            onChange={setScope}
+            onChange={(next) => {
+              setScope(next)
+              setFullCopy(false)
+            }}
             options={[
               {
                 value: 'project',
@@ -618,36 +647,17 @@ function DefinitionForm(props: {
               },
               { value: 'user', title: 'Your ~/.ultimate/agents, in every project' },
             ]}
-            value={scope()}
+            value={scope() ?? ('' as Scope)}
           />
         </div>
-        <Tooltip type="description">
-          <TooltipTrigger
-            aria-label="Definition file path"
-            class="min-w-0 flex-1 truncate font-mono text-[0.6875rem] text-muted-foreground"
-            render={(trigger) => <span {...trigger} />}
-          >
-            {display(target())}
-            <Show when={overrides()}>
-              <span class="text-muted-foreground/70"> · overrides the built-in</span>
-            </Show>
-            <Show when={overlays().length > 0}>
-              <span class="text-muted-foreground/70">
-                {' '}
-                · an overlay: only the changes, over {display(props.shown?.path ?? '')}
-              </span>
-            </Show>
-            <Show when={shadowed()}>
-              <span class="text-warning">
-                {' '}
-                {shadowedOverlay()
-                  ? '· this overlay must be saved to project'
-                  : '· the project definition of this name applies'}
-              </span>
-            </Show>
-          </TooltipTrigger>
-          <TooltipContent class="font-mono">{target()}</TooltipContent>
-        </Tooltip>
+        <Show
+          when={scope()}
+          fallback={
+            <span class="min-w-0 flex-1 text-[0.7188rem] text-warning">Choose where it lives</span>
+          }
+        >
+          <span class="min-w-0 flex-1" />
+        </Show>
         <Show when={removable()}>
           {(file) => (
             <Show
@@ -713,14 +723,31 @@ function DefinitionForm(props: {
         >
           {pending() === 'save' ? 'Saving…' : 'Save'}
         </Button>
-        <Show when={scope() === 'user' && !shadowedOverlay()}>
-          <p class="basis-full text-[0.7188rem] text-muted-foreground">
-            Saves to your user folder: it applies in every project.
+        <Show when={scope()}>
+          <div class="basis-full">
+            <EffectLine display={display} effect={effect()} />
+          </div>
+        </Show>
+        <Show when={shadowedOverlay()}>
+          <p class="basis-full text-[0.7188rem] text-warning">
+            This override sits over the project file: save it to project, or use scope on its row to
+            move that file first.
           </p>
         </Show>
         <Show when={error()}>
           <p class="basis-full font-mono text-[0.7188rem] leading-snug break-words text-error">
             {error()}
+            <Show when={overrideError()}>
+              {' '}
+              <TextButton
+                onClick={() => {
+                  setFullCopy(true)
+                  setError(undefined)
+                }}
+              >
+                Save a full copy instead
+              </TextButton>
+            </Show>
           </p>
         </Show>
       </footer>
