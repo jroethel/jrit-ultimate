@@ -2,7 +2,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
 import type { Goal } from '../goal/refs.ts'
 import { GoalsAction } from './refs.ts'
-import type { GoalsOf } from './refs.ts'
+import type { GoalSummary, GoalsOf } from './refs.ts'
 
 export default { name: 'open' }
 
@@ -23,10 +23,12 @@ export const actions = {
       .filter(({ doc }) => doc?.goals.length)
       .map(({ conversation, doc }): GoalsOf => ({
         conversation,
-        goals: doc!.goals.map(({ decisions, ...goal }) => ({
-          ...goal,
-          decisions: decisions.length,
-        })),
+        goals: doc!.goals.map(summaryOf),
       }))
   }),
+}
+
+export function summaryOf(goal: Partial<Goal> & Omit<Goal, 'criteria' | 'tasks' | 'decisions'>) {
+  const { criteria = [], tasks = [], decisions = [], ...rest } = goal
+  return { ...rest, criteria, tasks, decisions: decisions.length } satisfies GoalSummary
 }
