@@ -1,6 +1,6 @@
 import { Show, createMemo } from 'solid-js'
 import { useConversationSummary, useDocOf } from '@/sdk/solid'
-import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
+import { DEFAULT_FAMILY, familyTitle } from '../../lib/families.shared.ts'
 import { useFamilies } from '../models/ui.solid.tsx'
 import type { PickerNoteProps } from '../models/ui.solid.tsx'
 import { ProfileDoc } from './refs.ts'
@@ -19,9 +19,9 @@ export function DefinitionFamilyNote(props: PickerNoteProps) {
     <Show when={own()}>
       {(definition) => (
         <span
-          title={`The ${definition().name} definition runs on ${definition().family}; this conversation was started on another family.`}
+          title={`The ${definition().name} definition runs on ${familyTitle(definition().family)}; this conversation was started on another family.`}
         >
-          definition: {definition().family}
+          definition: {familyTitle(definition().family)}
         </span>
       )}
     </Show>
