@@ -20,6 +20,8 @@ import {
   useAction,
   useDialog,
   useSystem,
+  writerNow,
+  writingAs,
 } from '@/sdk/solid'
 import { DEFAULT_FAMILY, familyColor, familyTitle } from '../../lib/families.shared.ts'
 import {
@@ -107,8 +109,9 @@ export function Agents() {
     }
   }
   async function movedAgent(text: string) {
-    setWrote(text)
+    const writer = writerNow()
     await refetch()
+    writingAs(writer, () => setWrote(text))
   }
   async function moveFeatureTo(id: string, family: string) {
     const view = families()
