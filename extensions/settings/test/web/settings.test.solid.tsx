@@ -50,6 +50,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { ExtensionName, writingAs } from '../../../../web/src/sdk/solid.ts'
+import { openLinkedSection } from '../../points.web.ts'
 import { OPEN_KEY, Settings } from '../../surface.solid.tsx'
 import { openSettings, settingsSection } from '../../ui.solid.tsx'
 
@@ -116,4 +117,34 @@ it('opens the section a command asks for, as the one who ran it, while the rest 
     source: 'agent',
     value: ['secrets', 'agents'],
   })
+})
+
+// A landing that changed Settings could not be screenshotted: `/?settings=agents` did nothing (2026-12-19).
+it('opens the section a loaded address names, and only on a fresh load', async ({
+  onTestFinished,
+}) => {
+  store.start()
+  onTestFinished(() => store.stop())
+  harness.sources.at(-1)!.open()
+  await registry.setLoaders({
+    'extensions/two/web.solid.tsx': async () => ({
+      default: { provides: [section('models', 'Models', 10)] },
+    }),
+  })
+  const link = new URL('http://localhost/?surface=settings&section=models')
+  openLinkedSection(link, 'reload')
+  const page = renderSolid(() => (
+    <ExtensionName value="settings">
+      <Settings />
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+  expect(page.querySelector('[data-body="models"]')).toBeNull()
+
+  openLinkedSection(link, 'navigate')
+  await uiState.flush()
+  await settle()
+  flush()
+  expect(page.querySelector('[data-body="models"]')).not.toBeNull()
 })

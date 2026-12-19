@@ -21,3 +21,9 @@ export function openSettings(id?: string) {
   requested.set({ id, source: writerNow() })
   showSurface(SURFACE)
 }
+
+export function openLinkedSection(url: URL, navigation: string | undefined) {
+  const id = url.searchParams.get('section')
+  if (navigation === 'navigate' && url.searchParams.get('surface') === SURFACE && id)
+    requested.set({ id, source: writerNow() })
+}
