@@ -374,7 +374,7 @@ function AgentRow(props: {
             class={rowAction}
             onClick={() => props.onClone()}
             size={null}
-            title={`Start a new agent from ${definition().name}: name it, change it, then save`}
+            title={`Start a new agent in your user agents from ${definition().name}: name it, change it, then save`}
             variant={null}
           >
             clone
