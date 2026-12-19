@@ -7,10 +7,10 @@ import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmente
 import { cn, errorMessage, Provided, useDialog, useModels, writingAs } from '@/sdk/solid'
 import { DEFAULT_FAMILY, familyTitle } from '../../lib/families.shared.ts'
 import type { FamiliesView, FamilyView } from './refs.ts'
-import { familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
+import { familyOf, keptModel, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
 import { FamilyDot, PickContext, useCurrentModel, useFamilies } from './readers.solid.tsx'
-import { FastMode } from './options.web.ts'
-import { dialogs, modelKey, pickerTarget } from './state.web.ts'
+import { FastMode, PickerNote } from './options.web.ts'
+import { conversationOf, dialogs, modelKey, pickerTarget } from './state.web.ts'
 import type { ModelInfo, ModelPick, ThinkingLevel } from './state.web.ts'
 
 const toolbarButton =
@@ -49,6 +49,7 @@ export function ModelControl() {
       ? { family: named, model: { provider: listed.provider, modelId: listed.id } }
       : undefined
   })
+  const kept = () => keptModel(family(), current.ref())
   const writes = createWrites()
   return (
     <>
@@ -75,18 +76,23 @@ export function ModelControl() {
               <PopoverTrigger
                 aria-label={current.label}
                 class={cn(toolbarButton, 'min-w-0 shrink')}
-                title={[
-                  family() ? familyTitle(family()!.name) : undefined,
-                  current.ref()?.modelId ?? 'no model',
-                  current.model()?.reasoning
-                    ? `thinking ${current.thinking() ?? 'off'}`
-                    : undefined,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                title={
+                  kept()
+                    ? keptTitle(family()!, kept()!)
+                    : [
+                        family() ? familyName(family()!.name) : undefined,
+                        current.ref()?.modelId ?? 'no model',
+                        current.model()?.reasoning
+                          ? `thinking ${current.thinking() ?? 'off'}`
+                          : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                }
               >
                 <Trigger
                   family={family()}
+                  kept={kept() && modelIdOf(kept()!)}
                   modelId={current.ref()?.modelId}
                   thinking={
                     !current.byId && current.model()?.reasoning
@@ -106,6 +112,7 @@ export function ModelControl() {
                   families={families()}
                   writes={writes}
                   family={family()?.name}
+                  kept={kept()}
                   model={current.model()}
                   modelId={current.ref()?.modelId}
                   thinking={current.thinking() ?? 'off'}
@@ -141,18 +148,28 @@ export function ModelControl() {
   )
 }
 
+const familyName = (name: string) =>
+  name === DEFAULT_FAMILY ? `${familyTitle(name)} (the default family)` : familyTitle(name)
+
+const keptTitle = (family: FamilyView, kept: string) =>
+  `${familyName(family.name)} now runs ${runsOn(family)}; this conversation kept ${kept}. Pick ${familyTitle(family.name)} to switch.`
+
 function Trigger(props: {
   family: FamilyView | undefined
+  kept: string | undefined
   modelId: string | undefined
   thinking: ThinkingLevel | undefined
 }) {
   return (
     <>
       <Show when={props.family} fallback={<Cpu class="size-3.5 shrink-0" />}>
-        {(family) => <FamilyDot color={family().color} class="mx-0.5" />}
+        {(family) => (
+          <FamilyDot color={family().color} class={cn('mx-0.5', props.kept && 'opacity-40')} />
+        )}
       </Show>
       <span class={cn('truncate', props.modelId ? 'text-foreground/85' : 'text-warning')}>
         {props.family ? familyTitle(props.family.name) : (props.modelId ?? 'no model')}
+        <Show when={props.kept}>{(model) => <> → {model()}</>}</Show>
       </span>
       <Show when={props.thinking}>
         <span class="shrink-0 opacity-50">·</span>
@@ -190,6 +207,7 @@ function Options(props: {
   families: FamiliesView | undefined
   writes: ReturnType<typeof createWrites>
   family: string | undefined
+  kept: string | undefined
   model: ModelInfo | undefined
   modelId: string | undefined
   thinking: ThinkingLevel
@@ -229,13 +247,34 @@ function Options(props: {
 
   return (
     <>
-      <div class="px-2 pt-1 pb-1.5 section-label">Model</div>
+      <div class="flex items-baseline gap-2 px-2 pt-1 pb-1.5">
+        <span class="section-label">Model</span>
+        <Show when={conversationOf(props.current.target())}>
+          {(conversation) => (
+            <span class="ml-auto truncate text-[0.6875rem] text-muted-foreground">
+              <Provided
+                point={PickerNote}
+                input={{ conversation: conversation(), family: props.family }}
+              />
+            </span>
+          )}
+        </Show>
+      </div>
+      <Show when={props.kept}>
+        {(kept) => (
+          <p class="px-2 pb-1.5 font-sans text-[0.6875rem] text-muted-foreground">
+            This conversation runs {kept()}. Pick {familyTitle(props.family!)} to switch to its
+            current model.
+          </p>
+        )}
+      </Show>
       <div class="max-h-[40vh] overflow-y-auto">
         <For each={shown()} keyed={(family) => family.name}>
           {(family) => (
             <Button
               aria-current={family().name === props.family ? 'true' : undefined}
               aria-label={`${family().name} family`}
+              title={family().name === DEFAULT_FAMILY ? familyName(family().name) : undefined}
               class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[0.75rem] font-normal"
               data-pending={pending() === `family/${family().name}` ? '' : undefined}
               disabled={pending() !== undefined}

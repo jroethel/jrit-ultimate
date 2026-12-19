@@ -437,3 +437,20 @@ it('attributes cancellation to the agent even when login returns its flow id aft
     source: 'agent',
   })
 })
+
+it('shows a recorded family that now runs another model with the model the conversation kept', async () => {
+  // #32342, 2026-12-18: Review moved to another model in Settings; the branch kept its model, yet the chip and the
+  // picker's check said Review with no sign of what actually ran.
+  const page = renderSolid(() => <ModelControl />)
+  await sync()
+  server.of(1)!.send('view', view(1, 'orion', 'high'))
+  server.of(1)!.send('doc', { kind: 'models.family', value: { name: 'Review' } })
+  await sync()
+  const trigger = page.querySelector('[aria-label="Model and thinking"]')!
+  expect(trigger.textContent).toBe('Review → orion')
+  expect(trigger.getAttribute('title')).toContain('this conversation kept faux/orion')
+  expect(await act('Model and thinking', 'setOpen', true)).toMatchObject({ ok: true })
+  expect(page.textContent).toContain('This conversation runs faux/orion')
+  expect(await act('Review family', 'press')).toMatchObject({ ok: true })
+  expect(writes()[0]).toMatchObject({ body: { model: { provider: 'faux', modelId: 'atlas' } } })
+})

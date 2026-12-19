@@ -8,8 +8,11 @@ export { ModelSelect } from './model-select.solid.tsx'
 export { FastMode } from './options.web.ts'
 /** `setFamilyFast` edits a family draft; without it the switch edits the whole model. */
 export type { FastModeProps } from './options.web.ts'
+/** A short note at the top of the composer's model popover, for the conversation it configures and its recorded family. */
+export { PickerNote } from './options.web.ts'
+export type { PickerNoteProps } from './options.web.ts'
 export { FamilyDot, useFamilies } from './readers.solid.tsx'
-/** The family the shown conversation runs on, undefined when its model is no family's (a pick by id). */
+/** The family the shown conversation runs on, undefined when its model is no family's (a pick by id) or its family now runs another model. */
 export { useConversationFamily } from './readers.solid.tsx'
 /** The composer's model and thinking chip over a pick kept outside any conversation (`ModelPick`). */
 export { PickControl } from './toolbar.solid.tsx'

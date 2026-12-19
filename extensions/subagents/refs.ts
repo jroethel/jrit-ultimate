@@ -118,6 +118,9 @@ export type Run = {
 /** `{ [conversationId]: Run }` of the children `subagent start` made, on conversation 1. */
 export const RunsDoc = docRef<Record<string, Run>>('subagents.runs')
 
+/** The definition a conversation was configured from (`Profile` in api.ts), for the browser. */
+export const ProfileDoc = docRef<{ definition?: string; adhoc?: true }>('ultimate.agent-profile')
+
 /** `{ [name]: conversationId }` of the standing agents, on conversation 1. */
 export const StandingDoc = docRef<Record<string, ConversationId>>('ultimate.standing-agents')
 

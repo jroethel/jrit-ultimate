@@ -5,7 +5,7 @@ import { cn, useConversationSummary, useDocOf } from '@/sdk/solid'
 import { familyColor, familyTitle } from '../../lib/families.shared.ts'
 import { AgentMark, AgentTitle } from '../conversations/ui.solid.tsx'
 import { FamilyDoc } from '../models/refs.ts'
-import { useFamilies } from '../models/ui.solid.tsx'
+import { runsOn, useFamilies } from '../models/ui.solid.tsx'
 import { useAccentOf } from './card-parts.solid.tsx'
 import { useStandingLoaded, useStandingName } from './standing-name.solid.tsx'
 
@@ -46,7 +46,17 @@ function FamilySpeaker(props: { entry: EntryRecord; core: JSX.Element }) {
   })
   const speaker = createMemo(() => {
     const item = family()
-    if (item) return { name: item.name, title: familyTitle(item.name), color: item.color }
+    if (item) {
+      const response = props.entry.model?.[0]
+      const ran =
+        response?.role === 'assistant' ? `${response.provider}/${response.model}` : undefined
+      const kept = ran !== undefined && runsOn(item) !== ran
+      return {
+        name: item.name,
+        title: familyTitle(item.name),
+        color: kept ? undefined : item.color,
+      }
+    }
     const label = recorded() === undefined ? undefined : conversation()?.label
     return label ? { name: label, title: familyTitle(label), color: undefined } : undefined
   })

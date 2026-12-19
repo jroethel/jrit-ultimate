@@ -54,3 +54,11 @@ export function familyOf(
 }
 
 export const modelIdOf = (ref: string) => ref.slice(ref.indexOf('/') + 1)
+
+export const keptModel = (
+  family: FamilyView | undefined,
+  ref: { provider: string; modelId: string } | undefined,
+) => {
+  const running = ref && `${ref.provider}/${ref.modelId}`
+  return family && running && runsOn(family) !== running ? running : undefined
+}
