@@ -1,4 +1,5 @@
 import { defineWebExtension, ErrorReport, provide } from '@/sdk/solid'
+import { PickerNote } from '../models/ui.solid.tsx'
 import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
 import { SubagentCall } from './call.solid.tsx'
 import { DefinitionDialog } from './definitions.solid.tsx'
@@ -7,6 +8,7 @@ import { AgentInbox } from './inbox.solid.tsx'
 import { LandOnUltimate } from './land-on-ultimate.solid.tsx'
 import { AgentInput, AgentMessages } from './messages.solid.tsx'
 import { Agents, AgentsSummary } from './overview.solid.tsx'
+import { DefinitionFamilyNote } from './picker-note.solid.tsx'
 import { RunningSubagents } from './running.solid.tsx'
 import { talkToUltimate } from './ui.solid.tsx'
 
@@ -20,6 +22,7 @@ export default defineWebExtension({
   inbox: AgentInbox,
   provides: [
     provide(ErrorReport, () => () => errorReport),
+    provide(PickerNote, DefinitionFamilyNote),
     settingsSection({
       id: 'agents',
       title: 'Agents & model families',
