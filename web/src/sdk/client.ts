@@ -4,7 +4,7 @@ import { ActionError, actionMessage, createApi } from './api.ts'
 import { createReads } from './reads.ts'
 import { errorMessage } from './format.ts'
 import { deadline } from '../../../lib/timers.shared.ts'
-import { linkedConversation } from './link.ts'
+import { linkedConversation, linkedSurface } from './link.ts'
 import { HOME, createRegistry } from './registry.ts'
 import { createStore } from './store.ts'
 import { createTestHook } from './test-hook.ts'
@@ -130,6 +130,8 @@ store.subscribe(() => {
         | PerformanceNavigationTiming
         | undefined
       if (linkedConversation(initialUrl, navigation?.type)) uiState.set('shell.surface', HOME)
+      const surface = linkedSurface(initialUrl, navigation?.type)
+      if (surface) uiState.set('shell.surface', surface)
       initialUrlSelectionResolved = true
       followSelection()
     } else if (followsSharedUiState) uiState.receive(shared)

@@ -19,7 +19,8 @@ read back (memory `verify-cross-project-status`): the sha, the errors, the model
    error, Claude Code is logged in with its models, and your own model in `pi.agent` is the one you expect.
    After every landing, restart or not: the status line's setup issues are unchanged or gone.
 4. **Feature proof:** one read that shows the landed behaviour itself: the file on `main`, a document, an action's
-   result, the served bundle, a screenshot. Never the card's word alone.
+   result, the served bundle, a screenshot. Never the card's word alone. A landing that changes Settings is shown with
+   `screenshot` of `/?surface=settings&section=<id>` (`agents`, `models`, …), which opens Settings on that section.
 
 ## One snippet
 

@@ -1,7 +1,12 @@
 import { SettingsIcon } from '@lucide/solid'
 import { defineWebExtension } from '@/sdk/solid'
-import { openSettings, SURFACE } from './points.web.ts'
+import { openLinkedSection, openSettings, SURFACE } from './points.web.ts'
 import { Settings } from './surface.solid.tsx'
+
+openLinkedSection(
+  new URL(location.href),
+  (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type,
+)
 
 export default defineWebExtension({
   surfaces: [
