@@ -360,3 +360,33 @@ it.each([
     )
   },
 )
+
+it('clones an agent into a new, unsaved definition whose name the user picks', async () => {
+  const originalFetch = harness.fetch.getMockImplementation()!
+  harness.fetch.mockImplementation(async (url, init) => {
+    if ((url as string).endsWith('/definitions'))
+      return Response.json({
+        result: {
+          ...discovery,
+          definitions: [{ ...created.definition, resident: true, runs: undefined }],
+        },
+      })
+    return originalFetch(url, init)
+  })
+  await openPanel()
+  await act('Clone agent reviewer', 'press')
+  expect(writes('saveDefinition')).toEqual([])
+  await act('Definition identifier', 'setValue', 'second-opinion')
+  await act('Save agent definition', 'press')
+  expect(writes('saveDefinition')).toEqual([
+    {
+      args: expect.objectContaining({
+        name: 'second-opinion',
+        create: true,
+        instructions: '# review',
+        frontmatter: expect.objectContaining({ description: 'Review work', resident: false }),
+      }),
+      source: 'agent',
+    },
+  ])
+})

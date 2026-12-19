@@ -33,7 +33,6 @@ import {
 } from '../models/ui.solid.tsx'
 import type { FamiliesView, FamilyUser, FamilyView } from '../models/refs.ts'
 import {
-  cloneDefinition,
   definitionDialog,
   moveDefinition,
   parseError,
@@ -106,16 +105,6 @@ export function Agents() {
       notify({ level: 'error', message: errorMessage(failure) })
     }
   }
-  async function cloneAgent(definition: Definition) {
-    try {
-      const copy = await cloneDefinition(definition.name)
-      setWrote(undefined)
-      await refetch()
-      show(copy)
-    } catch (failure) {
-      notify({ level: 'error', message: errorMessage(failure) })
-    }
-  }
   async function moveFeatureTo(id: string, family: string) {
     const view = families()
     if (!view) return
@@ -178,7 +167,7 @@ export function Agents() {
                       discovery={data()!}
                       family={family()}
                       features={featuresByFamily().get(family().name) ?? []}
-                      onCloneAgent={cloneAgent}
+                      onCloneAgent={(definition) => show(definition.name, true)}
                       onMoveAgent={moveAgent}
                       onMoveFeature={moveFeatureTo}
                       onOpen={show}
@@ -194,7 +183,7 @@ export function Agents() {
               agents={byFamily().get(undefined) ?? []}
               discovery={data()!}
               features={featuresByFamily().get(undefined) ?? []}
-              onCloneAgent={cloneAgent}
+              onCloneAgent={(definition) => show(definition.name, true)}
               onMoveAgent={moveAgent}
               onMoveFeature={moveFeatureTo}
               onOpen={show}
@@ -246,7 +235,7 @@ function FamilyGroup(props: {
   features: FamilyUser[]
   onOpen: (name: string) => void
   onMoveAgent: (definition: Definition, to: string) => Promise<void>
-  onCloneAgent: (definition: Definition) => Promise<void>
+  onCloneAgent: (definition: Definition) => void
   onMoveFeature: (id: string, to: string) => Promise<void>
 }) {
   return (
@@ -360,7 +349,7 @@ function AgentRow(props: {
   view: FamiliesView
   onOpen: () => void
   onMove: (family: string) => Promise<void>
-  onClone: () => Promise<void>
+  onClone: () => void
 }) {
   const definition = () => props.definition
   const thinking = () => definition().runs?.thinking ?? definition().thinking
@@ -385,7 +374,7 @@ function AgentRow(props: {
             class={rowAction}
             onClick={() => props.onClone()}
             size={null}
-            title={`Save a copy as ${definition().name}-copy in your user agents and open it`}
+            title={`Start a new agent from ${definition().name}: name it, change it, then save`}
             variant={null}
           >
             clone
