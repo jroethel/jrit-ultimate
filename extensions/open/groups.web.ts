@@ -153,9 +153,13 @@ export function groupsOf(facts: Facts, now: number): Group[] {
   const timerOf = (id: ConversationId) =>
     facts.timers.find((t) => t.nextAt !== undefined && t.subscribers.includes(id))
 
+  const landed = new Set<number>()
   for (const c of facts.conversations) {
     if (!c.branchOf || c.label === 'thread' || facts.hidden.has(c.id)) continue
-    if (!queued.has(c.id) && landedSince(c) && facts.underway(c.id) === undefined) continue
+    if (!queued.has(c.id) && landedSince(c) && facts.underway(c.id) === undefined) {
+      landed.add(c.id)
+      continue
+    }
     const row: Row = {
       key: `branch:${c.id}`,
       title: c.title ?? `#${c.id}`,
@@ -261,10 +265,14 @@ export function groupsOf(facts: Facts, now: number): Group[] {
     })
   }
 
+  const placed = new Set([
+    ...landed,
+    ...Object.values(groups).flatMap((rows) => rows.map((row) => row.conversation)),
+  ])
   for (const timer of facts.timers) {
     if (timer.nextAt === undefined) continue
     const id = byId.get(timer.subscribers[0] as ConversationId)?.id
-    if (id === undefined || groups.elsewhere.some((r) => r.conversation === id)) continue
+    if (id === undefined || facts.hidden.has(id) || placed.has(id)) continue
     groups.elsewhere.push({
       key: `timer:${timer.name}`,
       title: timer.name,

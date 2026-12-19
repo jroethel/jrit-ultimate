@@ -127,3 +127,19 @@ it('splits to-dos by owner and parks the ones marked parked, and waits on a sile
     parked: [['todo:3', 'parked', 'guess']],
   })
 })
+
+it('shows a timer once: not beside its branch row, and not for a concluded branch', () => {
+  const card = message(9, { from: id(40), reply: true })
+  const timer = (n: number) => ({ name: `timer ${n}`, nextAt: 2_000_000, subscribers: [n] })
+  const result = shape(
+    facts({
+      conversations: [branch(40, 'asks'), branch(41, 'concluded'), branch(42, 'waits')],
+      hidden: new Set([41]),
+      messages: [card],
+      waiting: [{ key: 'message:9', at: 9, message: card }],
+      timers: [timer(40), timer(41), timer(42)],
+    }),
+  )
+  expect(result.you).toEqual([['branch:40', 'card 9 waits on you', 'exact']])
+  expect(result.elsewhere).toEqual([['branch:42', 'timer “timer 42”', 'exact']])
+})
