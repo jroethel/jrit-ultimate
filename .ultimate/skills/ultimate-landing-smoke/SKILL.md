@@ -17,6 +17,7 @@ read back (memory `verify-cross-project-status`): the sha, the errors, the model
    everything else reloads on its own. Check the generation went up; report a missing restart.
 3. **Health, after any restart:** the build generation went up and left no facet out, no extension has a load
    error, Claude Code is logged in with its models, and your own model in `pi.agent` is the one you expect.
+   After every landing, restart or not: the status line's setup issues are unchanged or gone.
 4. **Feature proof:** one read that shows the landed behaviour itself: the file on `main`, a document, an action's
    result, the served bundle, a screenshot. Never the card's word alone.
 
