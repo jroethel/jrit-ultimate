@@ -54,6 +54,7 @@ import { ConversationsApi } from '../conversations/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import type { SummaryModel } from '../conversations/summary-model.ts'
 import { Summarized } from './refs.ts'
+import { startedAt, usageOf } from './usage.ts'
 import type { CallSummary } from './refs.ts'
 import { PendingDoc, SummaryDoc } from './api.ts'
 import {
@@ -92,7 +93,7 @@ export { SummaryDoc }
 export const docs = [CodemodeStoreDoc, SummaryDoc, PendingDoc]
 const terminal = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
 
-type ConversationsOptions = { after?: number; limit?: number }
+type ConversationsOptions = { after?: number; limit?: number; id?: number }
 
 function localReads(host: ExtensionHost, context: Context) {
   const conversations = () =>
@@ -156,8 +157,21 @@ function localReads(host: ExtensionHost, context: Context) {
     }
     return matches
   }
+  const stored = async (conversation: unknown) => {
+    const found = await host.harness().commit((tx) => tx.conversation(id(conversation)), context)
+    if (!found) throw new Error(`Unknown conversation #${id(conversation)}`)
+    return found
+  }
+  const scan: Parameters<typeof usageOf>[0] = (query, size, cursor) =>
+    host.harness().commit((tx) => tx.scanEntries(query, size, cursor), context)
+  const ownerChain = async (conversation: unknown) => {
+    const chain = [await stored(conversation)]
+    for (let owner = chain[0].owner; owner; owner = chain.at(-1)!.owner)
+      chain.push(await stored(owner.conversationId))
+    return chain
+  }
   const listed = async (options?: ConversationsOptions) => {
-    const { after, limit: max } = options ?? {}
+    const { after, limit: max, id: only } = options ?? {}
     if (after !== undefined && (!Number.isInteger(after) || after < 0))
       throw new Error('after must be a nonnegative integer conversation id')
     const count = max === undefined ? undefined : limit(max)
@@ -166,7 +180,7 @@ function localReads(host: ExtensionHost, context: Context) {
     await graph.stop()
     const [ui, records, groups, work] = await Promise.all([
       host.uiState(context),
-      conversations(),
+      only === undefined ? conversations() : ownerChain(only),
       harness.snapshot(BackgroundGroups, ROOT_CONVERSATION_ID, context),
       harness.snapshot(PendingWork, ROOT_CONVERSATION_ID, context),
     ])
@@ -178,30 +192,39 @@ function localReads(host: ExtensionHost, context: Context) {
       live: graph.value.tasks,
     })
     const done = concludedWithOwners(records, ui['ext.conversations.concluded'])
-    const matching = after === undefined ? records : records.filter((record) => record.id > after)
+    const matching =
+      only !== undefined
+        ? records.slice(0, 1)
+        : after === undefined
+          ? records
+          : records.filter((record) => record.id > after)
     const window =
       count === undefined ? matching : matching.toSorted((a, b) => b.id - a.id).slice(0, count)
-    return window.map((record) => {
-      const summary = summaries.get(record.id)
-      return {
-        ...record,
-        ...(summary && {
-          title: summary.title === undefined ? undefined : shortTitle(summary.title),
-          label: summary.label,
-          cwd: summary.cwd,
-          busy: summary.busy,
-          inputAt: summary.inputAt,
-        }),
-        underway: underway(record.id) !== undefined,
-        ...(done.has(record.id) && { concluded: true }),
-      }
-    })
+    return Promise.all(
+      window.map(async (record) => {
+        const summary = summaries.get(record.id)
+        return {
+          ...record,
+          startedAt: await startedAt(scan, record),
+          ...(summary && {
+            title: summary.title === undefined ? undefined : shortTitle(summary.title),
+            label: summary.label,
+            cwd: summary.cwd,
+            busy: summary.busy,
+            inputAt: summary.inputAt,
+          }),
+          underway: underway(record.id) !== undefined,
+          ...(done.has(record.id) && { concluded: true }),
+        }
+      }),
+    )
   }
   return {
     system: () => host.system(),
     conversations: ([options]) => listed(options as ConversationsOptions | undefined),
     entries: ([conversation, options]) => entries(conversation, options as EntriesOptions),
     search: ([text, options]) => search(text, options as SearchOptions),
+    usage: async ([conversation]) => usageOf(scan, await stored(conversation)),
     trace: ([query]) => host.trace.query(query ?? {}),
     traceTree: ([traceId]) => {
       if (typeof traceId !== 'string' || !traceId) throw new Error('traceId must be nonempty')
@@ -311,7 +334,7 @@ function helpers(host: ExtensionHost): Helper[] {
     {
       name: 'conversations',
       summary:
-        '(options?) — stored conversations; after is an exclusive id, limit takes the newest rows; busy tracks own foreground work, underway includes owned subagents and background work',
+        '(options?) — stored conversations; after is an exclusive id, limit takes the newest rows, id returns that one row; startedAt is its first own entry, inputAt its latest input; busy tracks own foreground work, underway includes owned subagents and background work',
       execute: read('conversations', 0),
     },
     {
@@ -324,6 +347,12 @@ function helpers(host: ExtensionHost): Helper[] {
       name: 'search',
       summary: '(text, options?) — case-sensitive history search',
       execute: read('search', 1),
+    },
+    {
+      name: 'usage',
+      summary:
+        "(conversationId, options?) — the conversation's own usage, over all its own entries (a branch's inherited history excluded): cost in list-price dollars as Ultimate computes them, tokens by kind, models with turns, first and last own entry, working seconds",
+      execute: read('usage', 1),
     },
     {
       name: 'taskGraph',

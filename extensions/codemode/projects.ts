@@ -7,6 +7,7 @@ export const READS = [
   'conversations',
   'entries',
   'search',
+  'usage',
   'trace',
   'traceTree',
   'doc',
