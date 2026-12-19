@@ -16,7 +16,10 @@
   "lander": {
     "checks": [
       { "command": "pnpm check", "timeout": 120 },
-      { "command": "pnpm test:affected", "timeout": 900 }
+      {
+        "command": "\"$HOME/.ultimate/bin/ultimate-background\" pnpm test:affected",
+        "timeout": 900
+      }
     ],
     "push": "origin"
   }
