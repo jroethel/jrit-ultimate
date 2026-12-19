@@ -66,7 +66,15 @@ async function fixture() {
       .replace("'../../lib/agents.ts'", JSON.stringify(resolve('lib/agents.ts')))
       .replace("'../../lib/api-files.ts'", JSON.stringify(resolve('lib/api-files.ts'))),
   )
-  for (const file of ['api.ts', 'history.ts', 'models.ts', 'projects.ts', 'refs.ts', 'summary.ts'])
+  for (const file of [
+    'api.ts',
+    'history.ts',
+    'models.ts',
+    'projects.ts',
+    'refs.ts',
+    'summary.ts',
+    'usage.ts',
+  ])
     await cp(resolve('extensions/codemode', file), join(ultimateRoot, 'extensions/codemode', file))
   const options = {
     ultimateRoot,
@@ -1007,4 +1015,64 @@ it('tells the agent that ultimate.* globals return promises', async () => {
   )
   expect(guidance).toContain('Globals over the whole harness (all return promises;')
   expect(guidance).toContain('await ultimate.apis()')
+})
+
+it("sums a branch's own usage over all its entries and starts it at its first own entry", async () => {
+  const { server } = await fixture()
+  const turn = (provider: string, model: string, timestamp: number, cost: number) => ({
+    kind: 'pi.assistant',
+    model: [
+      {
+        role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: 'done' }],
+        api: 'faux',
+        provider,
+        model,
+        stopReason: 'stop' as const,
+        timestamp,
+        durationMs: 1000,
+        usage: {
+          input: 10,
+          output: 2,
+          cacheRead: 100,
+          cacheWrite: 5,
+          totalTokens: 117,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: cost },
+        },
+      },
+    ],
+  })
+  const parentStart = Date.parse('2026-12-19T01:00:00Z')
+  const branchStart = Date.parse('2026-12-19T03:00:00Z')
+  const parent = await server.harness.commit(async (tx) => {
+    const created = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    await tx.appendEntry(created.id, turn('parent', 'fable', parentStart, 1))
+    const at = await tx.appendEntry(created.id, turn('parent', 'fable', parentStart + 2000, 1))
+    return { id: created.id, at: at.id }
+  }, context)
+  const branch = await server.harness.commit(async (tx) => {
+    const forked = await tx.forkConversation(parent.id, parent.at, {
+      ownership: { kind: 'ownerless' },
+    })
+    for (let n = 0; n < 150; n++)
+      await tx.appendEntry(forked.id, turn('zai', 'glm', branchStart + n * 2000, 0.01))
+    return forked.id
+  }, context)
+  const result = await run(
+    server,
+    `return { usage: await ultimate.usage(${branch}), row: await ultimate.conversations({ id: ${branch} }) }`,
+  )
+  expect(result.data.isError).toBe(false)
+  expect(result.value).toEqual({
+    usage: {
+      conversation: branch,
+      cost: 1.5,
+      tokens: { input: 1500, output: 300, cacheRead: 15_000, cacheWrite: 750, total: 17_550 },
+      models: [{ provider: 'zai', model: 'glm', turns: 150 }],
+      firstAt: '2026-12-19T03:00:00.000Z',
+      lastAt: new Date(branchStart + 149 * 2000 + 1000).toISOString(),
+      workingSeconds: 150,
+    },
+    row: [expect.objectContaining({ id: branch, startedAt: '2026-12-19T03:00:00.000Z' })],
+  })
 })

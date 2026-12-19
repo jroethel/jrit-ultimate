@@ -86,13 +86,27 @@ declare const ultimate: {
   >
   /** The calls of one trace nested under their parents (`children`), in start order. */
   traceTree(traceId: string, options?: { project?: string; machine?: string }): Promise<unknown[]>
-  /** All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. Live rows also give `underway`: own work, owned subagents or queued background results at any depth. */
+  /** All stored conversations: id, owner, parent, startedAt (the first own entry, not inherited history), and for listed ones title, label, cwd, busy, inputAt (the latest input, not the start) and concluded. Live rows also give `underway`: own work, owned subagents or queued background results at any depth. id returns only that row, without reading the list. */
   conversations(options?: {
     project?: string
     machine?: string
     after?: number
     limit?: number
+    id?: number
   }): Promise<unknown[]>
+  /** The conversation's own usage, summed over all its own entries: a branch's entries inherited from its parent up to the branch point are left out, however many entries there are. Dollars are list price as Ultimate computes them from each turn's tokens. workingSeconds is the union of model-turn and tool intervals. */
+  usage(
+    conversationId: number,
+    options?: { project?: string; machine?: string },
+  ): Promise<{
+    conversation: number
+    cost: number
+    tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number }
+    models: { provider: string; model: string; turns: number }[]
+    firstAt?: string
+    lastAt?: string
+    workingSeconds: number
+  }>
   /** Newest-first fork-aware stored history, including before resets and compactions. before is an exclusive entry ID. Entries are compact: message text whole, tool results kept at start and end, args and data cut, no thinking; full returns stored entries. */
   entries(
     conversationId: number,
@@ -171,7 +185,10 @@ declare const ultimate: {
   read the one you need. Services in them are not callable from codemode; act through `tools.action`.
 - `ultimate.conversations(options?)` lists all conversations by default. `after` takes a nonnegative conversation ID
   and keeps only higher IDs without changing the order. `limit` takes the newest matching rows by ID, newest first,
-  and is clamped to 1–1000.
+  and is clamped to 1–1000. `id` returns that one row. `startedAt` is the time of the first own entry; `inputAt` is
+  the latest input, not the start.
+- `ultimate.usage(id)` sums a conversation's own cost, tokens, models and working time over every own entry, so no
+  sum is cut at the 100 newest entries or includes a branch's inherited parent history.
 - `ultimate.entries(id, options)` and `search(text, options)`. Entries are compact (1000 raw entries
   of a busy conversation were 7.5 MB, its text 30 KB): message text whole, long tool results kept at start and end
   (where an exit code is), arguments and non-`pi.*` data cut, no thinking, a model turn's `cost` in dollars; `full: true`
@@ -184,7 +201,7 @@ declare const ultimate: {
 
 ### Other projects
 
-`system`, `conversations`, `entries`, `search`, `trace`, `traceTree`, `doc` and `agents` take `{ project, machine? }` and then read that
+`system`, `conversations`, `entries`, `search`, `usage`, `trace`, `traceTree`, `doc` and `agents` take `{ project, machine? }` and then read that
 project, read-only; `doc` there reads conversation 1 unless one is named. `project` is a name (`my-app`) or a key
 (`github.com/acme/my-app`), case-insensitive. Only a running instance answers, found in this order:
 
