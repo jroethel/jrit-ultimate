@@ -129,7 +129,7 @@ function Picker(props: { close: () => void }) {
     (families()?.families ?? []).filter((family) => {
       const target = runsOn(family)
       const haystack = `${family.name} ${target ?? ''} ${thinkingOf(family) ?? ''}`.toLowerCase()
-      return target && terms().every((term) => haystack.includes(term))
+      return target && !family.alias && terms().every((term) => haystack.includes(term))
     }),
   )
   const currentModel = () => ref() && `${ref()!.provider}/${ref()!.modelId}`

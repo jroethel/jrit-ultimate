@@ -139,6 +139,61 @@ it('says where a family from the settings file is removed, instead of keeping it
   }
 })
 
+it("refuses to edit, move or remove an alias upstream's agents and features need", async () => {
+  // The user, 2026-12-19: "for aliases - do not let me edit or delete ones required by upstream. very important."
+  const home = await temp('ultimate-alias-family-')
+  await mkdir(join(home, '.ultimate'))
+  const families = {
+    'faux.old': { model: 'faux/old' },
+    tiny: { alias: 'faux.old' },
+  }
+  await writeFile(
+    join(home, '.ultimate/settings.json'),
+    JSON.stringify({ modelFamilies: { families } }),
+  )
+  const server = await fauxServer({
+    ultimateRoot: resolve('.'),
+    projectRoot: home,
+    userHome: home,
+    home: join(home, 'state'),
+    faux: fauxProvider({ models: [{ id: 'old' }, { id: 'new' }] }),
+  })
+  const action = (name: string, args: unknown) =>
+    post(server, `/api/extensions/models/actions/${name}`, { args })
+  try {
+    const view = (await action('families', null)).data.result as {
+      families: { name: string; model?: string; thinking?: string; color: string; fast?: boolean }[]
+    }
+    const specs = Object.fromEntries(
+      view.families.map(({ name, model, thinking, color, fast }) => [
+        name,
+        { model, thinking, color, fast },
+      ]),
+    )
+    const save = (next: Record<string, unknown>) =>
+      action('saveFamilies', { families: next, assign: {}, unpin: [] })
+    expect((await save(specs)).status).toBe(200)
+    const edited = await save({ ...specs, tiny: { ...specs.tiny, model: 'faux/new' } })
+    expect(JSON.stringify(edited.data)).toContain('tiny is an alias of faux.old')
+    const { tiny: _removed, ...withoutTiny } = specs
+    expect(JSON.stringify((await save(withoutTiny)).data)).toContain("can't be removed")
+    const { 'faux.old': _target, ...withoutTarget } = specs
+    expect(JSON.stringify((await save(withoutTarget)).data)).toContain('the tiny alias runs on')
+    const otherProvider = await save({
+      ...specs,
+      'faux.old': { ...specs['faux.old'], model: 'acme/big' },
+    })
+    expect(JSON.stringify(otherProvider.data)).toContain('so its model is a faux model')
+    const moved = await action('moveFamily', { name: 'tiny', to: 'project' })
+    expect(JSON.stringify(moved.data)).toContain('it stays where it is')
+    const settings = JSON.parse(await readFile(join(home, '.ultimate/settings.json'), 'utf8'))
+    expect(settings.modelFamilies.families).toEqual(families)
+  } finally {
+    await server.close()
+    await removeTemp(home)
+  }
+})
+
 it("moves a family between this project's save and the user's settings, and groups it by its model's layer", async () => {
   const home = await temp('ultimate-move-family-')
   const project = join(home, 'project')

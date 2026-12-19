@@ -222,7 +222,7 @@ function Options(props: {
   const [, setPicker] = useDialog(dialogs.picker)
   const pending = () => props.writes.pending()
   const shown = createMemo(() =>
-    (props.families?.families ?? []).filter((family) => runsOn(family)),
+    (props.families?.families ?? []).filter((family) => runsOn(family) && !family.alias),
   )
 
   function openPicker(source: string) {

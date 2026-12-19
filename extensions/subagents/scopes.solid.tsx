@@ -20,6 +20,11 @@ export const SCOPES = [
     label: 'This project',
     where: 'this project only · yours, or the team settings',
   },
+  {
+    id: 'alias',
+    label: 'Upstream aliases',
+    where: "names upstream's agents and features use · read-only",
+  },
 ] as const
 type ScopeId = (typeof SCOPES)[number]['id']
 type Layer = FamilyView['setIn'][number]
@@ -32,6 +37,7 @@ const LAYER_LABEL: Record<Layer, string> = {
 }
 
 export function familyScope(family: FamilyView): ScopeId {
+  if (family.alias) return 'alias'
   const top = family.modelIn ?? (family.builtin ? undefined : family.setIn.at(-1))
   return top === undefined ? 'builtin' : top === 'user' || top === 'recent' ? 'user' : 'project'
 }
@@ -73,7 +79,10 @@ export function ScopeSection(props: {
   count: number
   children: JSX.Element
 }) {
-  const open = useExtensionUiState(`scope.${untrack(() => props.scope.id)}`, true)
+  const open = useExtensionUiState(
+    `scope.${untrack(() => props.scope.id)}`,
+    untrack(() => props.scope.id !== 'alias'),
+  )
   return (
     <Collapsible bind={open} class="pt-2">
       <CollapsibleTrigger

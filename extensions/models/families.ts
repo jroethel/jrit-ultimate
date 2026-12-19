@@ -6,6 +6,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
 import {
   agentUser,
+  aliasProblem,
   BUILTIN_FAMILIES,
   DEFAULT_FAMILY,
   definitionRuns,
@@ -151,7 +152,10 @@ export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
     users: [...agents, ...features],
     assign: layers.base.assign,
     from: layers.from,
-    errors: layers.errors,
+    errors: [
+      ...layers.errors,
+      ...Object.keys(config.families).flatMap((name) => aliasProblem(config.families, name) ?? []),
+    ],
   }
 }
 
@@ -199,6 +203,11 @@ export async function setDefault(host: ExtensionHost, name: string) {
     host.projectRoot,
     await host.projectSettings(),
   )
+  const alias = mergeLayers(layers).families[DEFAULT_FAMILY].alias
+  if (alias)
+    throw new Error(
+      `The default family is an alias of ${alias}: set ${alias}'s model in Settings › Agents & model families`,
+    )
   const effective = mergeLayers(layers).families
   const families = familyOverridesOnly(
     {
@@ -225,10 +234,50 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
     host.projectRoot,
     await host.projectSettings(),
   )
-  const families = familyOverridesOnly(
-    args.families,
-    mergeFamilies(layers.user, layers.project).families,
+  const current = mergeLayers(layers).families
+  const { aliases, own } = Object.groupBy(Object.entries(args.families), ([name]) =>
+    current[name]?.alias ? 'aliases' : 'own',
   )
+  for (const name of Object.keys(current))
+    if (current[name].alias && !Object.hasOwn(args.families, name))
+      throw new Error(
+        `${name} is an alias of ${current[name].alias} that upstream's agents and features need: it can't be removed`,
+      )
+  for (const [name, spec] of Object.entries(args.families)) {
+    const provider = name.includes('.') ? name.slice(0, name.indexOf('.')) : undefined
+    if (provider && spec.model && !spec.model.startsWith(`${provider}/`))
+      throw new Error(
+        `${name} is a ${provider} family, so its model is a ${provider} model: for ${spec.model}, add a ${spec.model.slice(0, spec.model.indexOf('/'))} family with + Family`,
+      )
+  }
+  for (const spec of Object.values(current))
+    if (spec.alias && !Object.hasOwn(args.families, spec.alias))
+      throw new Error(
+        `${spec.alias} is what the ${Object.keys(current)
+          .filter((name) => current[name].alias === spec.alias)
+          .join(
+            ', ',
+          )} alias runs on: point the alias elsewhere in your settings before removing it`,
+      )
+  for (const [name, spec] of aliases ?? [])
+    if (
+      (['model', 'thinking', 'fast', 'color'] as const).some(
+        (key) => spec[key] !== current[name][key],
+      )
+    )
+      throw new Error(
+        `${name} is an alias of ${current[name].alias} that upstream's agents and features need: change ${current[name].alias} instead`,
+      )
+  const saved = layers.from === 'project' ? layers.base.families : {}
+  const families = {
+    ...familyOverridesOnly(
+      Object.fromEntries(own ?? []),
+      mergeFamilies(layers.user, layers.project).families,
+    ),
+    ...Object.fromEntries(
+      (aliases ?? []).flatMap(([name]) => (saved[name] ? [[name, saved[name]]] : [])),
+    ),
+  }
   const value = { families, assign: args.assign }
   parseFamilies(value)
   for (const [where, layer] of [
@@ -277,6 +326,11 @@ export async function moveFamily(host: ExtensionHost, name: string, to: 'user' |
     host.projectRoot,
     await host.projectSettings(),
   )
+  const alias = mergeLayers(layers).families[name]?.alias
+  if (alias)
+    throw new Error(
+      `${name} is an alias of ${alias} that upstream's agents and features need: it stays where it is`,
+    )
   const own = layers.from === 'project' ? layers.base : undefined
   const spec = (to === 'user' ? own : layers.user)?.families[name]
   if (!spec)

@@ -16,6 +16,7 @@ import {
   cn,
   errorMessage,
   notify,
+  Provided,
   shortenPath,
   useAction,
   useDialog,
@@ -42,6 +43,7 @@ import {
   useOpenDefinition,
 } from './definitions.solid.tsx'
 import { DefinitionsAction } from './refs.ts'
+import { AgentRowNote } from './row-note.web.ts'
 import type { Definition, Discovery } from './refs.ts'
 import { ScopeMove } from './scope-move.solid.tsx'
 import {
@@ -278,13 +280,16 @@ function FamilyGroup(props: {
                 </span>
                 <LayerMarks family={family()} />
                 <span class="min-w-0 truncate text-muted-foreground">
+                  <Show when={family().alias}>
+                    {(alias) => <span>→ {familyTitle(alias())} · </span>}
+                  </Show>
                   {model() ? modelIdOf(model()!) : 'no model'}
                   <Show when={thinking()}>
                     <span class="text-muted-foreground/70"> · {thinking()}</span>
                   </Show>
                 </span>
                 <span class="ml-auto shrink-0 pl-2 text-[0.6563rem] text-muted-foreground/60 opacity-0 transition-opacity group-hover/family:opacity-100">
-                  edit
+                  {family().alias ? 'read-only' : 'edit'}
                 </span>
               </FamilyPopover>
               <Show when={note()}>
@@ -372,6 +377,12 @@ function AgentRow(props: {
       description={definition().description}
       icon={Bot}
       label={definition().name}
+      note={
+        <Provided
+          point={AgentRowNote}
+          input={{ agent: definition().name, family: props.family?.name }}
+        />
+      }
       meta={
         <>
           {!props.family && definition().model && modelIdOf(`/${definition().model?.modelId}`)}
@@ -430,6 +441,7 @@ function Row(props: {
   icon: typeof Bot
   label: string
   description: string
+  note?: JSX.Element
   tags?: JSX.Element
   meta?: JSX.Element
   move: JSX.Element
@@ -451,6 +463,7 @@ function Row(props: {
       <p class="line-clamp-1 pl-4.5 font-sans text-[0.7188rem] leading-snug text-muted-foreground/80">
         {props.description}
       </p>
+      {props.note}
     </>
   )
   return (
@@ -504,7 +517,10 @@ function MoveMenu(props: {
       <DropdownMenuContent align="end" class="w-64 font-mono">
         <DropdownMenuGroup>
           <DropdownMenuLabel class="section-label">Run {props.label} on</DropdownMenuLabel>
-          <For each={props.view.families} keyed={(item) => item.name}>
+          <For
+            each={props.view.families.filter((item) => !item.alias || item.name === props.current)}
+            keyed={(item) => item.name}
+          >
             {(item) => (
               <DropdownMenuItem
                 aria-label={`Assign ${props.row} ${props.label} to the ${familyTitle(item().name)} family`}

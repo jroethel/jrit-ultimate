@@ -16,6 +16,7 @@ import {
   errorMessage,
   events,
   keepLast,
+  Provided,
   shortenPath,
   ROOT,
   useAction,
@@ -27,6 +28,7 @@ import {
   writerNow,
   writingAs,
 } from '@/sdk/solid'
+import { AgentFamilies } from './row-note.web.ts'
 import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
 import { FamilyLabel, ModelSelect, refreshFamilies, useFamilies } from '../models/ui.solid.tsx'
 import { openSettings } from '../settings/ui.solid.tsx'
@@ -525,8 +527,15 @@ function DefinitionForm(props: {
                 fallback={
                   <>
                     Families and who runs on each are set in{' '}
-                    <TextButton onClick={() => openSettings('agents')}>Settings</TextButton>.{' '}
-                    <TextButton onClick={() => setPinning(true)}>Pin a model</TextButton> instead.
+                    <TextButton
+                      onClick={() => {
+                        props.close()
+                        openSettings('agents')
+                      }}
+                    >
+                      Settings
+                    </TextButton>
+                    . <TextButton onClick={() => setPinning(true)}>Pin a model</TextButton> instead.
                   </>
                 }
               >
@@ -568,6 +577,12 @@ function DefinitionForm(props: {
               />
             </Show>
           </Field>
+          <Show when={!pinning() && !creating()}>
+            <Provided
+              point={AgentFamilies}
+              input={{ agent: name(), family: draft.family ?? undefined }}
+            />
+          </Show>
           <Field
             label="Thinking"
             hint={

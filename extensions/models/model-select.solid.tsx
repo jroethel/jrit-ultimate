@@ -25,6 +25,7 @@ export function ModelSelect(props: {
   inherit?: string
   onChange: (value: string | undefined) => void
   compact?: boolean
+  provider?: string
 }) {
   const models = useModels()
   const [open, setOpen] = createSignal(false)
@@ -33,6 +34,7 @@ export function ModelSelect(props: {
   const terms = createMemo(() => termsOf(query()))
   const found = createMemo(() =>
     (models()?.models ?? [])
+      .filter((model) => !props.provider || model.provider === props.provider)
       .filter((model) =>
         terms().length
           ? matchesEveryQueryTerm(model, terms())
@@ -130,7 +132,11 @@ export function ModelSelect(props: {
             </For>
           </CommandList>
           <div class="border-t border-border/70 px-3 py-1.5 text-[0.6875rem] text-muted-foreground">
-            {query() ? 'all providers' : 'logged-in providers · type to search all'}
+            {props.provider
+              ? `${props.provider} only`
+              : query()
+                ? 'all providers'
+                : 'logged-in providers · type to search all'}
           </div>
         </Command>
       </PopoverContent>

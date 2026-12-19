@@ -286,7 +286,9 @@ function parseSettings(frontmatter: Record<string, unknown>): Partial<
     tint,
   } = frontmatter
   if (family !== undefined && (typeof family !== 'string' || !isFamilyName(family)))
-    throw new Error('family must be a family name: lowercase letters, digits and -')
+    throw new Error(
+      'family must be a family name: lowercase letters, digits and -, then . and the model family',
+    )
   if (denyTools !== undefined && !isTools(denyTools))
     throw new Error('denyTools must be a list of tool names')
   if (skills !== undefined && !isTools(skills))
