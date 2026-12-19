@@ -20,6 +20,7 @@ import type { Families, Feature, FamilySpec, ModelRef } from '../../lib/families
 import {
   familySetIn,
   mergeLayers,
+  type FamilyLayers,
   readFamilyLayers,
   writeFamilies,
 } from '../../lib/families-settings.ts'
@@ -68,6 +69,19 @@ async function read(host: ExtensionHost) {
   return { project, layers, config, definitions }
 }
 
+function modelLayer(layers: FamilyLayers, name: string) {
+  const layer = {
+    user: layers.user,
+    recent: layers.base,
+    project: layers.base,
+    team: layers.project,
+  }
+  const modelIn = familySetIn(layers, name).findLast(
+    (where) => layer[where].families[name]?.model !== undefined,
+  )
+  return modelIn ? { modelIn } : {}
+}
+
 export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
   const { project, layers, config, definitions } = await read(host)
   const user: JsonObject = await readSettings(userSettingsPath(host.userHome))
@@ -86,6 +100,7 @@ export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
       ...(follows ? { follows: refName(pi.model!), followsThinking: pi.thinking } : {}),
       builtin: Object.hasOwn(BUILTIN_FAMILIES, name),
       setIn: familySetIn(layers, name),
+      ...modelLayer(layers, name),
       ...(teamFieldNotOverridden(name) ? { project: true as const } : {}),
     }
   })
@@ -253,6 +268,49 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
         }
       }
     })
+  return null
+}
+
+export async function moveFamily(host: ExtensionHost, name: string, to: 'user' | 'project') {
+  const layers = await readFamilyLayers(
+    host.userHome,
+    host.projectRoot,
+    await host.projectSettings(),
+  )
+  const own = layers.from === 'project' ? layers.base : undefined
+  const spec = (to === 'user' ? own : layers.user)?.families[name]
+  if (!spec)
+    throw new Error(
+      to === 'user'
+        ? `This project's save doesn't set ${name}: there is nothing to move`
+        : `Your user settings don't set ${name}: there is nothing to move`,
+    )
+  const before = mergeLayers(layers).families
+  const base = own ?? layers.base
+  const { [name]: _moved, ...rest } = base.families
+  await writeFamilies(
+    host.userHome,
+    host.projectRoot,
+    omitEmptySettings({
+      families: to === 'user' ? rest : { ...rest, [name]: { ...spec, ...base.families[name] } },
+      assign: base.assign,
+    }),
+  )
+  await updateSettings(userSettingsPath(host.userHome), (settings) => {
+    const { families, ...other } = layers.user
+    const { [name]: current, ...others } = families
+    const next = to === 'user' ? { ...others, [name]: { ...current, ...spec } } : others
+    const value = omitEmptySettings({ families: next, assign: other.assign })
+    if (Object.keys(value).length) settings.modelFamilies = value
+    else delete settings.modelFamilies
+  })
+  await followFamilies(
+    host,
+    before,
+    mergeLayers(
+      await readFamilyLayers(host.userHome, host.projectRoot, await host.projectSettings()),
+    ).families,
+  )
   return null
 }
 

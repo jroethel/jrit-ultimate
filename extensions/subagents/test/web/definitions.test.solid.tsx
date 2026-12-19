@@ -290,6 +290,10 @@ it('groups families by where they are set and tags each agent with its scope', a
     source: 'builtin' as const,
     path: '/ultimate/agents/worker.md',
     overlays: ['/user/agents/worker.md'],
+    layers: [
+      { source: 'builtin' as const, path: '/ultimate/agents/worker.md', role: 'applies' as const },
+      { source: 'user' as const, path: '/user/agents/worker.md', role: 'override' as const },
+    ],
     runs: { family: 'review', via: 'family' as const },
   }
   serve({
@@ -297,15 +301,28 @@ it('groups families by where they are set and tags each agent with its scope', a
       ...families,
       families: [
         { name: 'default', color: 'sky', builtin: true, setIn: [] },
-        { name: 'review', color: 'violet', builtin: true, setIn: ['user', 'recent'] },
-        { name: 'lab', color: 'rose', builtin: false, setIn: ['user', 'team'] },
+        {
+          name: 'review',
+          color: 'violet',
+          builtin: true,
+          setIn: ['user', 'recent'],
+          modelIn: 'user',
+        },
+        { name: 'lab', color: 'rose', builtin: false, setIn: ['user', 'team'], modelIn: 'team' },
+        { name: 'tiny', color: 'emerald', builtin: true, setIn: ['project'] },
       ],
     },
     definitions: {
       ...discovery,
       definitions: [
         worker,
-        { ...worker, name: 'scout', overlays: undefined, runs: { family: 'lab', via: 'family' } },
+        {
+          ...worker,
+          name: 'scout',
+          overlays: undefined,
+          layers: undefined,
+          runs: { family: 'lab', via: 'family' },
+        },
       ],
     },
   })
@@ -314,10 +331,11 @@ it('groups families by where they are set and tags each agent with its scope', a
   flush()
   const section = (label: string) => sectionOf(panel, label).textContent
   expect(section('Built-in')).toContain('Ultimate')
+  expect(section('Built-in')).toContain('Tiny')
   expect(section('User')).toContain('Review')
   expect(section('User')).toContain('set in your settings, then recent')
-  expect(section('Project')).toContain('Lab')
-  expect(section('Project')).toContain('T')
+  expect(section('This project')).toContain('Lab')
+  expect(section('This project')).toContain('T')
   const row = (name: string) =>
     panel.querySelector(`[aria-label="Configure ${name} agent definition"]`)!.textContent
   expect(row('worker')).toContain('built-in')
@@ -354,7 +372,7 @@ it.each([
     events.emit('subagents:open-definition', { name: 'worker' })
     await settle()
     flush()
-    expect(panel.textContent?.includes('it applies in every project')).toBe(everyProject)
+    expect(panel.textContent?.includes('reaches every project')).toBe(everyProject)
     expect(panel.textContent).toContain(
       everyProject ? '/user/agents/worker.md' : '/project/agents/worker.md',
     )
@@ -374,9 +392,16 @@ it('clones an agent into a new, unsaved definition whose name the user picks', a
     return originalFetch(url, init)
   })
   await openPanel()
+  const panel = document.body
   await act('Clone agent reviewer', 'press')
   expect(writes('saveDefinition')).toEqual([])
   await act('Definition identifier', 'setValue', 'second-opinion')
+  expect(panel.textContent).toContain('Choose where it lives')
+  expect(
+    agent.snapshot().find((item) => !item.offPage && item.label === 'Save agent definition'),
+  ).toMatchObject({ disabled: true })
+  await act('Destination scope', 'setValue', 'user')
+  expect(panel.textContent).toContain("a full copy: later changes to reviewer won't reach it")
   await act('Save agent definition', 'press')
   expect(writes('saveDefinition')).toEqual([
     {

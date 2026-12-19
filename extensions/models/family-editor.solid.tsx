@@ -13,7 +13,7 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { api, errorMessage, Provided, useModels } from '@/sdk/solid'
+import { api, errorMessage, Provided, useModels, writingAs } from '@/sdk/solid'
 import {
   BUILTIN_FAMILIES,
   DEFAULT_FAMILY,
@@ -27,7 +27,7 @@ import { refreshFamilies } from './families.solid.tsx'
 import { modelIdOf } from './family-state.web.ts'
 import { ModelSelect } from './model-select.solid.tsx'
 import { FastMode } from './options.web.ts'
-import { SaveFamiliesAction } from './refs.ts'
+import { MoveFamilyAction, SaveFamiliesAction } from './refs.ts'
 import type { FamiliesView, FamilyView, SaveFamilies } from './refs.ts'
 
 const colors = Object.keys(FAMILY_COLORS)
@@ -223,6 +223,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
           />
         )}
       </Show>
+      <FamilyScope close={props.close} family={props.family} view={props.view} />
       <Show when={error()}>
         <p class="font-mono text-[0.6875rem] break-words text-error">{error()}</p>
       </Show>
@@ -255,7 +256,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
           class="h-7 px-3 text-[0.75rem]"
           disabled={JSON.stringify(draft()) === JSON.stringify(initial) || pending()}
           onClick={() => apply(draft())}
-          title="New conversations take it; open ones keep their model"
+          title="Writes this project's families in ~/.ultimate/model-families.json, only for you. New conversations take it; open ones keep their model"
           size="sm"
           type="submit"
         >
@@ -263,6 +264,93 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
         </Button>
       </div>
     </Form>
+  )
+}
+
+const scopeName = { user: 'user', recent: 'user', team: 'team', project: 'this project' } as const
+
+function FamilyScope(props: { family: FamilyView; view: FamiliesView; close: () => void }) {
+  const [pending, setPending] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+  const own = () => props.view.from === 'project' && props.family.setIn.includes('project')
+  const inUser = () => props.family.setIn.includes('user')
+  const target = () => (own() ? 'user' : inUser() ? 'project' : undefined)
+  const where = () => props.family.modelIn ?? props.family.setIn.at(-1)
+  async function move(writer: string) {
+    const to = target()
+    if (!to || pending()) return
+    const close = props.close
+    setPending(true)
+    setError(undefined)
+    try {
+      await api.action(MoveFamilyAction, { name: props.family.name, to })
+      await refreshFamilies()
+      writingAs(writer, close)
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <div class="grid gap-1 border-t border-border/70 pt-2.5 font-mono text-[0.6563rem] leading-snug text-muted-foreground">
+      <div class="flex items-center gap-2">
+        <span class="section-label">Lives in</span>
+        <span class="text-foreground/80">
+          {where() ? scopeName[where()!] : 'built-in'}
+          <Show when={props.family.setIn.length > 1}>
+            <span class="text-muted-foreground">
+              {' '}
+              · set in {props.family.setIn.map((layer) => scopeName[layer]).join(' › ')}
+            </span>
+          </Show>
+        </span>
+        <Show when={target()}>
+          {(to) => (
+            <Button
+              aria-label={`Move ${props.family.name} family to ${to() === 'user' ? 'user' : 'this project'}`}
+              class="ml-auto h-6 px-2 text-[0.6875rem]"
+              data-agent-confirm={`Move the ${props.family.name} family to ${to()}?`}
+              disabled={pending()}
+              onClick={(_, details) => move(details.source)}
+              size="sm"
+              variant="outline"
+            >
+              Move to {to() === 'user' ? 'user' : 'this project'}
+            </Button>
+          )}
+        </Show>
+      </div>
+      <Show when={target()}>
+        {(to) => (
+          <ul class="grid gap-0.5">
+            <li>
+              <span class="text-foreground/80">writes</span>{' '}
+              {to() === 'user'
+                ? '~/.ultimate/settings.json modelFamilies (every project)'
+                : "this project's entry in ~/.ultimate/model-families.json"}
+            </li>
+            <li>
+              <span class="text-warning">removes</span> it from{' '}
+              {to() === 'user'
+                ? "this project's entry"
+                : '~/.ultimate/settings.json, so other projects go back to theirs or the built-in'}
+            </li>
+            <li>
+              <span class="text-foreground/80">reaches</span>{' '}
+              {to() === 'user' ? 'every project' : 'only this project'} · only you, your Macs after
+              home push
+            </li>
+          </ul>
+        )}
+      </Show>
+      <Show when={props.family.setIn.includes('team')}>
+        <p>The team's value is in the repo's .ultimate/settings.json: change it there.</p>
+      </Show>
+      <Show when={error()}>
+        <p class="break-words text-error">{error()}</p>
+      </Show>
+    </div>
   )
 }
 

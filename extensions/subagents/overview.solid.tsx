@@ -41,6 +41,7 @@ import {
 } from './definitions.solid.tsx'
 import { DefinitionsAction } from './refs.ts'
 import type { Definition, Discovery } from './refs.ts'
+import { ScopeMove } from './scope-move.solid.tsx'
 import {
   AgentScopeTags,
   familyScope,
@@ -104,6 +105,10 @@ export function Agents() {
     } catch (failure) {
       notify({ level: 'error', message: errorMessage(failure) })
     }
+  }
+  async function movedAgent(text: string) {
+    setWrote(text)
+    await refetch()
   }
   async function moveFeatureTo(id: string, family: string) {
     const view = families()
@@ -169,6 +174,7 @@ export function Agents() {
                       features={featuresByFamily().get(family().name) ?? []}
                       onCloneAgent={(definition) => show(definition.name, true)}
                       onMoveAgent={moveAgent}
+                      onMovedAgent={movedAgent}
                       onMoveFeature={moveFeatureTo}
                       onOpen={show}
                       view={view()}
@@ -185,6 +191,7 @@ export function Agents() {
               features={featuresByFamily().get(undefined) ?? []}
               onCloneAgent={(definition) => show(definition.name, true)}
               onMoveAgent={moveAgent}
+              onMovedAgent={movedAgent}
               onMoveFeature={moveFeatureTo}
               onOpen={show}
               view={view()}
@@ -236,6 +243,7 @@ function FamilyGroup(props: {
   onOpen: (name: string) => void
   onMoveAgent: (definition: Definition, to: string) => Promise<void>
   onCloneAgent: (definition: Definition) => void
+  onMovedAgent: (text: string) => void
   onMoveFeature: (id: string, to: string) => Promise<void>
 }) {
   return (
@@ -304,6 +312,7 @@ function FamilyGroup(props: {
               family={props.family}
               onClone={() => props.onCloneAgent(definition())}
               onMove={(to) => props.onMoveAgent(definition(), to)}
+              onMovedScope={props.onMovedAgent}
               onOpen={() => props.onOpen(definition().name)}
               view={props.view}
             />
@@ -350,6 +359,7 @@ function AgentRow(props: {
   onOpen: () => void
   onMove: (family: string) => Promise<void>
   onClone: () => void
+  onMovedScope: (text: string) => void
 }) {
   const definition = () => props.definition
   const thinking = () => definition().runs?.thinking ?? definition().thinking
@@ -374,11 +384,16 @@ function AgentRow(props: {
             class={rowAction}
             onClick={() => props.onClone()}
             size={null}
-            title={`Start a new agent in your user agents from ${definition().name}: name it, change it, then save`}
+            title={`Start a new agent from ${definition().name}: name it, choose where it lives, then save`}
             variant={null}
           >
             clone
           </Button>
+          <ScopeMove
+            definition={definition()}
+            discovery={props.discovery}
+            onMoved={props.onMovedScope}
+          />
           <MoveMenu
             current={props.family?.name}
             label={definition().name}
@@ -478,7 +493,7 @@ function MoveMenu(props: {
         disabled={props.disabled}
         title={props.disabled ? "The project's settings decide it" : 'Run it on another family'}
       >
-        move
+        family
         <Show when={family()} fallback={<Pin class="size-2.5" />}>
           {(item) => <FamilyDot class="size-1.5" color={item().color} />}
         </Show>

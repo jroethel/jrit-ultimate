@@ -802,6 +802,27 @@ export async function saveOverlay(
   return { path }
 }
 
+export async function moveDefinitionFile(
+  roots: { projectRoot: string; userHome: string },
+  name: string,
+  from: 'user' | 'project',
+  to: 'user' | 'project',
+) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error('name must be a nonempty identifier')
+  if (from === to) throw new Error(`${name} is in ${to} already`)
+  const source = join(await scopeRoot(from, roots.projectRoot, roots.userHome), `${name}.md`)
+  const target = join(await scopeRoot(to, roots.projectRoot, roots.userHome), `${name}.md`)
+  if (existsSync(target))
+    throw new Error(`${target} exists: delete it there first, or edit it instead of moving`)
+  const text = await readFile(source, 'utf8').catch((error: unknown) => {
+    if (isMissing(error)) throw new Error(`No ${from} definition named ${name}`, { cause: error })
+    throw error
+  })
+  await writeTextAtomically(target, text)
+  await rm(source)
+  return { path: target }
+}
+
 export async function deleteDefinition(
   roots: { projectRoot: string; userHome: string },
   scope: 'user' | 'project',

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
@@ -133,6 +133,89 @@ it('says where a family from the settings file is removed, instead of keeping it
     expect(JSON.stringify(removed.data)).toContain(
       '.ultimate/settings.json (modelFamilies.families)',
     )
+  } finally {
+    await server.close()
+    await removeTemp(home)
+  }
+})
+
+it("moves a family between this project's save and the user's settings, and groups it by its model's layer", async () => {
+  const home = await temp('ultimate-move-family-')
+  const project = join(home, 'project')
+  await mkdir(join(home, '.ultimate'))
+  await mkdir(project)
+  await writeFile(
+    join(home, '.ultimate/settings.json'),
+    JSON.stringify({ modelFamilies: { families: { lab: { model: 'faux/old' } } } }),
+  )
+  const server = await fauxServer({
+    ultimateRoot: resolve('.'),
+    projectRoot: project,
+    userHome: home,
+    home: join(home, 'state'),
+    faux: fauxProvider({ models: [{ id: 'old' }, { id: 'new' }] }),
+  })
+  const action = async (name: string, args: unknown) => {
+    const response = await post(server, `/api/extensions/models/actions/${name}`, { args })
+    expect({ status: response.status, data: response.data }).toMatchObject({ status: 200 })
+    return response.data.result
+  }
+  const lab = async () =>
+    (
+      (await action('families', null)) as {
+        families: {
+          name: string
+          setIn: string[]
+          modelIn?: string
+          color: string
+          model?: string
+        }[]
+      }
+    ).families.find((family) => family.name === 'lab')!
+  const settings = async () =>
+    JSON.parse(await readFile(join(home, '.ultimate/settings.json'), 'utf8')) as {
+      modelFamilies?: { families: Record<string, unknown> }
+    }
+  try {
+    const view = (await action('families', null)) as {
+      families: { name: string; model?: string; thinking?: string; color: string }[]
+    }
+    await action('saveFamilies', {
+      families: Object.fromEntries(
+        view.families.map(({ name, model, thinking, color }) => [
+          name,
+          { model, thinking, color: name === 'lab' ? 'rose' : color },
+        ]),
+      ),
+      assign: {},
+      unpin: [],
+    })
+    expect(await lab()).toMatchObject({
+      setIn: ['user', 'project'],
+      modelIn: 'user',
+      color: 'rose',
+    })
+
+    await action('moveFamily', { name: 'lab', to: 'user' })
+    expect(await lab()).toMatchObject({
+      setIn: ['user'],
+      modelIn: 'user',
+      color: 'rose',
+      model: 'faux/old',
+    })
+    expect((await settings()).modelFamilies?.families.lab).toEqual({
+      model: 'faux/old',
+      color: 'rose',
+    })
+
+    await action('moveFamily', { name: 'lab', to: 'project' })
+    expect(await lab()).toMatchObject({
+      setIn: ['project'],
+      modelIn: 'project',
+      color: 'rose',
+      model: 'faux/old',
+    })
+    expect((await settings()).modelFamilies).toBeUndefined()
   } finally {
     await server.close()
     await removeTemp(home)

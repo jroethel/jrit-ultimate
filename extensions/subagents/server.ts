@@ -48,6 +48,7 @@ import {
   definitionAgent,
   definitionFallback,
   deleteDefinition,
+  moveDefinitionFile,
   agentDefinitions,
   hasLogin,
   hostDefault,
@@ -84,6 +85,7 @@ import {
   DefinitionAction,
   DefinitionsAction,
   DeleteDefinitionAction,
+  MoveDefinitionAction,
   SaveDefinitionAction,
   StandingAction,
 } from './refs.ts'
@@ -412,8 +414,24 @@ export const actions = {
     const userScope = join(host.userHome, '.ultimate/agents')
     const shared =
       projectSetup === 'trusted' && (await sharesUserAgents(host.projectRoot, host.userHome))
+    const roots = await agentRoots(host.ultimateRoot, host.projectRoot, host.userHome)
+    const layersOf = (definition: Pick<AgentDefinition, 'name' | 'path' | 'overlays'>) =>
+      roots.flatMap((root) => {
+        const path = join(root.path, `${definition.name}.md`)
+        if (!existsSync(path)) return []
+        const role =
+          path === definition.path
+            ? ('applies' as const)
+            : definition.overlays?.includes(path)
+              ? ('override' as const)
+              : ('hidden' as const)
+        return [{ source: root.source, path, role }]
+      })
     return {
-      definitions: definitions.map(({ instructions: _instructions, ...definition }) => definition),
+      definitions: definitions.map(({ instructions: _instructions, ...definition }) => ({
+        ...definition,
+        layers: layersOf(definition),
+      })),
       errors,
       main: {
         ...(main.model ? { model: main.model } : {}),
@@ -534,6 +552,13 @@ export const actions = {
     if (typeof name !== 'string') throw new Error('name is required')
     if (scope !== 'user' && scope !== 'project') throw new Error('scope must be user or project')
     return deleteDefinition(host, scope, name)
+  }),
+  moveDefinition: implementAction(MoveDefinitionAction, async (args, { host }) => {
+    const { name, from, to } = (args ?? {}) as Record<string, JsonValue>
+    if (typeof name !== 'string') throw new Error('name is required')
+    if ((from !== 'user' && from !== 'project') || (to !== 'user' && to !== 'project'))
+      throw new Error('from and to must be user or project')
+    return moveDefinitionFile(host, name, from, to)
   }),
 }
 
