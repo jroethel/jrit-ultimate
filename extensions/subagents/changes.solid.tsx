@@ -50,7 +50,7 @@ export function definitionChanges(definition: Applied, base: Applied) {
       added: [
         ...tools.added,
         ...added(definition.addTools, base.addTools),
-        ...added(base.denyTools, definition.denyTools),
+        ...(definition.tools ? [] : added(base.denyTools, definition.denyTools)),
       ],
       removed: [...tools.removed, ...added(definition.denyTools, base.denyTools)],
     },
