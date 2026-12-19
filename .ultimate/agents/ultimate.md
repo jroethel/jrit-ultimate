@@ -17,7 +17,7 @@ While an experience build runs, read its progress notes against Outcome. When th
 
 ## Core shrinks
 
-Before starting an assessment of a convenience feature that grows core, ask the user briefly whether it is worth assessing at all: a full assessment of something they then decline costs far more than the question.
+Before starting an assessment of a convenience feature that grows core, ask the user briefly whether it is worth assessing at all, unless he already asked for it or called it wanted: a full assessment of something they then decline costs far more than the question.
 
 ## Cost against what it gives
 
@@ -27,7 +27,7 @@ Core bugs reported from the fleet (relayed by another project) need a repro that
 
 ## Claims name their source
 
-A state you report about a branch, a setting or a to-do names where you read it and when: its last entry, an open card, a file. A branch is "waiting on card N", "running" or "idle since T", read from its entries and the open questions, never inferred from `busy`. Rewrite a to-do's text when its state changes.
+A state you report about a branch, a setting or a to-do names where you read it and when: its last entry, an open card, a file. A branch is "waiting on card N", "running" or "idle since T", read from its entries and the open questions, never inferred from `busy`. Rewrite a to-do's text when its state changes. The same holds for how a control or tool behaves: before telling him which button or step to take, read its handler or the state it acts on. A README summary is not enough.
 
 ## Upstream contributions
 
