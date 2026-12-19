@@ -50,6 +50,7 @@ import type { DefinitionFields, Discovery, ModelRef, Scope, Shown, Source } from
 
 export const definitionDialog = 'subagents.definition'
 const shownKey = 'definition'
+const duplicatingKey = 'definition-duplicate'
 const sourceLabel: Record<Source, string> = {
   builtin: 'built-in',
   user: 'user',
@@ -72,9 +73,11 @@ export function Tag(props: { children: JSX.Element; class?: string }) {
 
 export function useOpenDefinition() {
   const [, setShown] = useExtensionUiState(shownKey, '')
+  const [, setDuplicating] = useExtensionUiState(duplicatingKey, false)
   const [, setOpen] = useDialog(definitionDialog)
-  return (name: string) => {
+  return (name: string, duplicate = false) => {
     setShown(name)
+    setDuplicating(duplicate)
     setOpen(true)
   }
 }
@@ -168,28 +171,14 @@ export async function moveDefinition(name: string, family: string, discovery: Di
   return `${discovery.scopes[scope]}/${name}.md`
 }
 
-export async function cloneDefinition(name: string) {
-  const writer = writerNow()
-  const shown = await api.action(DefinitionAction, { name })
-  if (!shown.definition) throw new Error(`${name} fails to parse: open it to fix it`)
-  const copy = `${name}-copy`
-  const draft = { ...draftOf(shown.definition), resident: false }
-  await writingAs(writer, () =>
-    api.action(SaveDefinitionAction, {
-      name: copy,
-      scope: 'user',
-      create: true,
-      frontmatter: frontmatterOf(draft),
-      instructions: draft.instructions,
-    }),
-  )
-  await refreshFamilies()
-  return copy
-}
-
 export function DefinitionDialog() {
   const [open, setOpen] = useDialog(definitionDialog)
   const [shown, setShown] = useExtensionUiState(shownKey, '')
+  const [, setDuplicating] = useExtensionUiState(duplicatingKey, false)
+  const showSaved = (name: string) => {
+    setDuplicating(false)
+    setShown(name)
+  }
   const editing = createMemo(() => (open() ? { name: shown() } : undefined))
   const show = useOpenDefinition()
   useEvent('subagents:open-definition', (data) => {
@@ -201,7 +190,9 @@ export function DefinitionDialog() {
       open={open()}
       onOpenChange={setOpen}
       onOpenChangeComplete={(opened) => {
-        if (!opened) events.emit('subagents:definition-closed', { name: shown() })
+        if (opened) return
+        setDuplicating(false)
+        events.emit('subagents:definition-closed', { name: shown() })
       }}
     >
       <DialogContent
@@ -210,7 +201,7 @@ export function DefinitionDialog() {
       >
         <Show when={editing()} keyed>
           {({ name }) => (
-            <DefinitionLoader close={() => setOpen(false)} name={name} show={setShown} />
+            <DefinitionLoader close={() => setOpen(false)} name={name} show={showSaved} />
           )}
         </Show>
       </DialogContent>
@@ -275,9 +266,15 @@ function DefinitionForm(props: {
   const system = useSystem()
   const models = useModels()
   const families = useFamilies()
+  const [duplicating] = useExtensionUiState(duplicatingKey, false)
   const initial = untrack(() => draftOf(props.shown?.definition, props.shown?.invalid?.name))
-  const [draft, setDraft] = createStore({ ...initial })
-  const [creating, setCreating] = createSignal(!untrack(() => props.shown?.definition))
+  const startsAsCopy = untrack(() => duplicating() && !!props.shown?.definition)
+  const [draft, setDraft] = createStore(
+    startsAsCopy ? { ...initial, name: `${initial.name}-copy`, resident: false } : { ...initial },
+  )
+  const [creating, setCreating] = createSignal(
+    startsAsCopy || !untrack(() => props.shown?.definition),
+  )
   const source = () => (creating() ? undefined : props.shown?.source)
   const overlays = () => (creating() ? [] : (props.shown?.definition?.overlays ?? []))
   const [scope, setScope] = createSignal<Scope>(
@@ -306,6 +303,11 @@ function DefinitionForm(props: {
     setError(undefined)
   }
   const name = () => draft.name.trim()
+  function duplicate() {
+    setCreating(true)
+    set({ name: `${name()}-copy`, resident: false })
+    if (!hasProjectScope(props.discovery)) setScope('user')
+  }
   const nameError = () => {
     if (!creating() || !name()) return undefined
     if (!/^[a-zA-Z0-9_-]+$/.test(name())) return 'Letters, digits, - and _ only'
@@ -404,11 +406,7 @@ function DefinitionForm(props: {
           <Button
             aria-label="Duplicate this definition"
             class="h-7 gap-1.5 px-2 font-mono text-[0.7188rem]"
-            onClick={() => {
-              setCreating(true)
-              set({ name: `${name()}-copy` })
-              if (!hasProjectScope(props.discovery)) setScope('user')
-            }}
+            onClick={() => duplicate()}
             size="sm"
             title="Start a new definition from this one"
             variant="ghost"
