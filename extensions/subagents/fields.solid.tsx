@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Checkbox } from '@/components/ui/checkbox.solid.tsx'
 import { Textarea } from '@/components/ui/input.solid.tsx'
@@ -182,6 +182,7 @@ export function ResourcesField(props: {
 }
 
 const tabs = [
+  { value: 'changes', label: 'Changes' },
   { value: 'write', label: 'Write' },
   { value: 'preview', label: 'Preview' },
   { value: 'file', label: 'File' },
@@ -191,9 +192,18 @@ export function InstructionsEditor(props: {
   value: string
   onChange: (value: string) => void
   file?: string
+  changes?: () => JSX.Element
 }) {
-  const [selected, select] = createSignal<(typeof tabs)[number]['value']>('write')
-  const tab = () => (selected() === 'file' && props.file === undefined ? 'write' : selected())
+  const shown = () =>
+    tabs.filter(
+      (item) =>
+        (item.value !== 'changes' || props.changes !== undefined) &&
+        (item.value !== 'file' || props.file !== undefined),
+    )
+  const [selected, select] = createSignal<(typeof tabs)[number]['value']>(
+    untrack(() => (props.changes === undefined ? 'write' : 'changes')),
+  )
+  const tab = () => (shown().some((item) => item.value === selected()) ? selected() : 'write')
   return (
     <Tabs
       bind={[tab, select]}
@@ -201,7 +211,7 @@ export function InstructionsEditor(props: {
     >
       <div class="flex items-center gap-1 border-b border-border/70 px-1.5 py-1 font-mono text-[0.6875rem]">
         <TabsList aria-label="Prompt view" class="inline-flex gap-1 border-0 p-0">
-          <For each={props.file === undefined ? tabs.slice(0, 2) : tabs}>
+          <For each={shown()}>
             {(item) => (
               <TabsTab class="rounded-[5px] px-2" value={item.value}>
                 {item.label}
@@ -211,6 +221,13 @@ export function InstructionsEditor(props: {
         </TabsList>
         <span class="ml-auto pr-1.5 text-muted-foreground/70">Markdown · the system prompt</span>
       </div>
+      <Show when={props.changes}>
+        {(changes) => (
+          <TabsPanel class="min-h-0 flex-1 overflow-y-auto p-3" value="changes">
+            {changes()()}
+          </TabsPanel>
+        )}
+      </Show>
       <TabsPanel class="flex min-h-0 flex-1 flex-col" value="write">
         <Textarea
           aria-label="Instructions"
