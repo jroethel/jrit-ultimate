@@ -1,7 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { definitionRuns, mergeFamilies, parseFamilies } from '../lib/families.shared.ts'
+import {
+  aliasProblem,
+  definitionRuns,
+  familyTitle,
+  mergeFamilies,
+  parseFamilies,
+} from '../lib/families.shared.ts'
 import {
   familySetIn,
   readFamilies,
@@ -124,4 +130,28 @@ it('names the layers that set a family, in the order they apply', async () => {
   expect(await setIn(saved, 'review')).toEqual(['user', 'team', 'project'])
   expect(await setIn(fresh, 'review')).toEqual(['user', 'recent', 'team'])
   expect(await setIn(fresh, 'lab')).toEqual(['team'])
+})
+
+it('names a family provider.model and lets a built-in point at one as a read-only alias', () => {
+  const config = families({
+    families: {
+      'claude-code.opus': { model: 'claude-code/claude-opus-5-5', thinking: 'high' },
+      tiny: { alias: 'claude-code.opus' },
+    },
+  })
+  expect(familyTitle('claude-code.opus')).toBe('claude-code · opus')
+  expect(config.families.tiny).toEqual({
+    alias: 'claude-code.opus',
+    color: 'emerald',
+    model: 'claude-code/claude-opus-5-5',
+    thinking: 'high',
+  })
+  expect(definitionRuns({ family: 'tiny' }, config).model?.modelId).toBe('claude-opus-5-5')
+  expect(() => parseFamilies({ families: { 'my-own': { alias: 'claude-code.opus' } } })).toThrow(
+    'only a built-in family',
+  )
+  expect(() => parseFamilies({ families: { 'a.b.c': {} } })).toThrow('one . between')
+  expect(
+    aliasProblem(families({ families: { tiny: { alias: 'zai.glm' } } }).families, 'tiny'),
+  ).toMatch("zai.glm, which doesn't exist")
 })

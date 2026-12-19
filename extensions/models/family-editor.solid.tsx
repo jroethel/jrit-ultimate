@@ -83,10 +83,32 @@ export function FamilyPopover(props: {
       </PopoverTrigger>
       <PopoverContent align="start" class="w-80 p-0">
         <Show when={open()}>
-          <FamilyForm close={() => setOpen(false)} family={props.family} view={props.view} />
+          <Show
+            when={props.family.alias}
+            fallback={
+              <FamilyForm close={() => setOpen(false)} family={props.family} view={props.view} />
+            }
+          >
+            {(alias) => <AliasNote alias={alias()} family={props.family} />}
+          </Show>
         </Show>
       </PopoverContent>
     </Popover>
+  )
+}
+
+function AliasNote(props: { family: FamilyView; alias: string }) {
+  return (
+    <div class="grid gap-1.5 p-3 font-mono text-[0.6875rem] leading-snug text-muted-foreground">
+      <span class="text-[0.7813rem] font-medium text-foreground">
+        {familyTitle(props.family.name)}
+      </span>
+      <p>
+        An alias of <span class="text-foreground/85">{familyTitle(props.alias)}</span>. Upstream's
+        own agents and features name it, so it can't be edited, moved or removed here.
+      </p>
+      <p>To change what it runs, change {familyTitle(props.alias)}.</p>
+    </div>
   )
 }
 
@@ -361,7 +383,8 @@ export function AddFamily(props: { view: FamiliesView }) {
   const name = () => input().trim().toLowerCase()
   const problem = () => {
     if (!name()) return undefined
-    if (!isFamilyName(name())) return 'Lowercase letters, digits and - only'
+    if (!isFamilyName(name()))
+      return 'Lowercase letters, digits and -, with one . between provider and model family'
     if (props.view.families.some((family) => family.name === name()))
       return 'There is a family of that name'
     return undefined
