@@ -23,7 +23,8 @@ export const Published = defineEvent<{
 /**
  * One published page: `path` is its address on this machine's pages server (`/<slug>/`, `/_global/<slug>/`,
  * `/_project/<key>/<slug>/`), `desktop` and `tailnet` its links; `published` and `updated` are epoch ms, absent on
- * pages published before they were recorded; `folder` is where its files are.
+ * pages published before they were recorded; `folder` is where its files are; `source` is the file or folder it was
+ * published from, and `onDisk`, set only on the machine that published it, says whether that source still matches.
  */
 export type ArtifactPage = {
   slug: string
@@ -39,6 +40,8 @@ export type ArtifactPage = {
   project?: string
   conversation?: number
   machine?: string
+  source?: string
+  onDisk?: 'same' | 'changed' | 'missing'
 }
 
 /** Every page in every scope this machine serves, newest first. */
@@ -52,3 +55,6 @@ export const MoveAction = actionRef<
   { slug: string; from: 'local' | 'global'; to: 'local' | 'global' },
   { path: string }
 >('artifacts', 'move')
+
+/** Publishes the page at `path` again from its recorded source; only on the machine that published it. */
+export const RefreshAction = actionRef<{ path: string }, { path: string }>('artifacts', 'refresh')
