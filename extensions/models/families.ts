@@ -243,6 +243,13 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
       throw new Error(
         `${name} is an alias of ${current[name].alias} that upstream's agents and features need: it can't be removed`,
       )
+  for (const [name, spec] of Object.entries(args.families)) {
+    const provider = name.includes('.') ? name.slice(0, name.indexOf('.')) : undefined
+    if (provider && spec.model && !spec.model.startsWith(`${provider}/`))
+      throw new Error(
+        `${name} is a ${provider} family, so its model is a ${provider} model: for ${spec.model}, add a ${spec.model.slice(0, spec.model.indexOf('/'))} family with + Family`,
+      )
+  }
   for (const spec of Object.values(current))
     if (spec.alias && !Object.hasOwn(args.families, spec.alias))
       throw new Error(

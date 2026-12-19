@@ -179,6 +179,11 @@ it("refuses to edit, move or remove an alias upstream's agents and features need
     expect(JSON.stringify((await save(withoutTiny)).data)).toContain("can't be removed")
     const { 'faux.old': _target, ...withoutTarget } = specs
     expect(JSON.stringify((await save(withoutTarget)).data)).toContain('the tiny alias runs on')
+    const otherProvider = await save({
+      ...specs,
+      'faux.old': { ...specs['faux.old'], model: 'acme/big' },
+    })
+    expect(JSON.stringify(otherProvider.data)).toContain('so its model is a faux model')
     const moved = await action('moveFamily', { name: 'tiny', to: 'project' })
     expect(JSON.stringify(moved.data)).toContain('it stays where it is')
     const settings = JSON.parse(await readFile(join(home, '.ultimate/settings.json'), 'utf8'))
