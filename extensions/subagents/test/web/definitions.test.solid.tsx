@@ -416,3 +416,43 @@ it('clones an agent into a new, unsaved definition whose name the user picks', a
     },
   ])
 })
+
+it('shows what an override changes over the definition under it', async () => {
+  const base = { ...created.definition!, name: 'overlaid', source: 'builtin' as const }
+  const originalFetch = harness.fetch.getMockImplementation()!
+  harness.fetch.mockImplementation(async (url, init) =>
+    (url as string).endsWith('/definition')
+      ? Response.json({
+          result: {
+            ...created,
+            source: 'builtin',
+            files: ['builtin', 'user'],
+            base,
+            definition: {
+              ...base,
+              model: undefined,
+              family: 'lead',
+              tools: ['read', 'bash', 'web'],
+              instructions: '# review\n\n## User additions\n\nAsk first.',
+              overlays: ['/user/agents/overlaid.md'],
+            },
+          } satisfies Shown,
+        })
+      : originalFetch(url, init),
+  )
+  const panel = await openPanel()
+  events.emit('subagents:open-definition', { name: 'overlaid' })
+  await settle()
+  flush()
+  const section = (label: string) => panel.querySelector(`[aria-label="${label}"]`)?.textContent
+  expect(agent.snapshot().find((entry) => entry.label === 'Prompt view')?.value).toBe('changes')
+  const settings = section('Settings it changes')
+  expect(settings).toContain('What the user override changes · over built-in overlaid')
+  expect(settings).toContain('faux/orion→lead family')
+  expect(settings).toContain('+ web')
+  expect(settings).not.toContain('description')
+  const instructions = section('Instructions it changes')
+  expect(instructions).toContain('1 inherited line')
+  expect(instructions).toContain('Ask first.')
+  expect(instructions).not.toContain('# review')
+})

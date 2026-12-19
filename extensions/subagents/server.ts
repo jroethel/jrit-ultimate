@@ -48,6 +48,7 @@ import {
   definitionAgent,
   definitionFallback,
   deleteDefinition,
+  discoverAgents,
   moveDefinitionFile,
   agentDefinitions,
   hasLogin,
@@ -461,8 +462,23 @@ export const actions = {
     const files: Source[] = []
     for (const root of await agentRoots(host.ultimateRoot, host.projectRoot, host.userHome))
       if (existsSync(join(root.path, `${name}.md`))) files.push(root.source)
+    const top =
+      definition?.overlays?.at(-1) ??
+      (definition && files.indexOf(definition.source) > 0 ? definition.path : undefined)
+    const base =
+      top &&
+      (
+        await discoverAgents(
+          host.ultimateRoot,
+          host.projectRoot,
+          host.userHome,
+          host.modelRuntime,
+          top,
+        )
+      ).definitions.find((candidate) => candidate.name === name)
     return {
       ...(definition ? { definition } : {}),
+      ...(base ? { base } : {}),
       ...(invalid ? { invalid } : {}),
       source: shown.source,
       path: shown.path,
