@@ -249,7 +249,7 @@ export async function published(root: string) {
   for (const entry of entries ?? []) {
     if (!entry.isDirectory() || !SLUG.test(entry.name)) continue
     const meta = await readMeta(join(root, entry.name))
-    if (meta && !meta.movedTo) list.push({ slug: entry.name, ...meta })
+    if (meta && !meta.movedTo) list.push({ ...meta, slug: entry.name })
   }
   return list.toSorted((a, b) => a.title.localeCompare(b.title))
 }

@@ -70,6 +70,7 @@ export const actions = {
           ...(stored.tailnet && { tailnet: `${stored.tailnet}${page.path}` }),
           ...(page.source &&
             stamp &&
+            page.scope !== 'project' &&
             page.machine === here && {
               onDisk: await sourceState(page.source, stamp).catch(() => 'changed' as const),
             }),
@@ -82,6 +83,10 @@ export const actions = {
     const { root, global, userHome } = openRoots()
     const path = (args as { path?: unknown } | null)?.path
     const page = (await allPages(root, global, userHome)).find((found) => found.path === path)
+    if (page?.scope === 'project')
+      throw new Error(
+        `${page.title} is a project page; it is refreshed by publishing it again from a branch.`,
+      )
     if (!page?.source)
       throw new Error(
         `No page at ${String(path)} records its source file; list the pages, or ask an agent to publish it again.`,
@@ -199,7 +204,7 @@ export default function artifacts(host: ExtensionHost) {
             project: basename(host.projectRoot),
             conversation: api.conversationId,
             machine: machineHostname(),
-            source,
+            ...(scope !== 'project' && { source }),
           })
           await tick()
           const base = `${prefixOf(scope, key)}/${slug}/`
