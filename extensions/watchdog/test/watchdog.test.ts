@@ -1108,6 +1108,41 @@ it.each([
   expect(diagnose(text, message)).toEqual(hint ? { hint, temporary } : { temporary })
 })
 
+// Z.AI's five-hour limit stated its reset in UTC+8, and three cards for one stopped branch said only "once the limit resets".
+const usageLimit =
+  '429: {"code":"1308","message":"Usage limit reached for 5 hour. Your limit will reset at 2026-12-20 04:15:47"}'
+
+it('names a Z.AI usage limit reset in the host time zone, and raises one inbox card per limit', async () => {
+  const zone = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  cleanups.push(async () => {
+    process.env.TZ = zone
+  })
+  const before = Date.parse('2026-12-19T19:14:00Z')
+  expect(diagnose(usageLimit, error(usageLimit), before)).toEqual({
+    hint: 'Usage limit reached; it resets at 15:15 today. Resume this conversation with a message then, or switch it to another model',
+    temporary: false,
+  })
+  expect(
+    diagnose(usageLimit, error(usageLimit), Date.parse('2026-12-18T12:00:00Z')).hint,
+  ).toContain('resets at 15:15 on 2026-12-19')
+  expect(diagnose('429 Too Many Requests', error('429 Too Many Requests'), before).hint).toBe(
+    rateHint,
+  )
+
+  const f = await fixture((transcript) =>
+    inputText(transcript) === 'fail' ? error(usageLimit) : fauxAssistantMessage('ok'),
+  )
+  const parent = await f.conversation('Coordinator')
+  const child = await f.conversation('Scout', parent)
+  await (await f.submit(child, 'fail')).wait(context)
+  await (await f.submit(parent, 'fail')).wait(context)
+  await until(async () => (await f.failures(0)).length === 2)
+  const failed = await eventHost(() => f.harness, 'test').eventLog.recent({ events: [RunFailed] })
+  expect(failed).toHaveLength(1)
+  expect(failed[0].data.text).toContain('Usage limit reached; it resets at')
+})
+
 const ReceiptsDoc = defineDoc<{
   highWater?: number
   tasks: Record<string, true>
