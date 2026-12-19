@@ -289,7 +289,7 @@ function FamilyGroup(props: {
                   </Show>
                 </span>
                 <span class="ml-auto shrink-0 pl-2 text-[0.6563rem] text-muted-foreground/60 opacity-0 transition-opacity group-hover/family:opacity-100">
-                  edit
+                  {family().alias ? 'read-only' : 'edit'}
                 </span>
               </FamilyPopover>
               <Show when={note()}>
