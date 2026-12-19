@@ -18,7 +18,11 @@ import { Switched } from './switched.solid.tsx'
 import { ModelControl } from './toolbar.solid.tsx'
 
 export default defineWebExtension({
-  entries: { 'pi.assistant': Switched, 'models.fallback': FellBack },
+  entries: {
+    'pi.assistant': Switched,
+    'models.fallback': FellBack,
+    'models.reason': () => null,
+  },
   provides: [
     settingsSection({
       id: 'models',
