@@ -1,8 +1,9 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { CircleDot } from '@lucide/solid'
-import { For, Show, createMemo } from 'solid-js'
+import { Errored, For, Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
+  ErrorCard,
   Header,
   ParkedRuns,
   ROOT,
@@ -212,7 +213,18 @@ export function OpenSurface() {
               <>
                 <Column group={group()} now={now()} />
                 <Show when={group().id === 'you' && goalsOn()}>
-                  <GoalsColumn concluded={hidden()} now={now()} stateOf={stateOf} />
+                  <Errored
+                    fallback={(error) => (
+                      <ErrorCard
+                        class="max-w-80 min-w-44 flex-1 basis-0 self-start"
+                        error={String(error())}
+                        extension="open"
+                        title="Goals could not be shown"
+                      />
+                    )}
+                  >
+                    <GoalsColumn concluded={hidden()} now={now()} stateOf={stateOf} />
+                  </Errored>
                 </Show>
               </>
             )}

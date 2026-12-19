@@ -1,6 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import { goalsOf } from '../goals.web.ts'
+import { summaryOf } from '../server.ts'
 import type { GoalSummary } from '../refs.ts'
 
 const id = (n: number) => n as ConversationId
@@ -64,4 +65,21 @@ it('keeps a branch goal on its own when the parent goal that linked it has ended
   expect(open.map((card) => [card.key, card.concluded, card.partOf])).toEqual([
     ['goal:10:1', true, { conversation: 1, goal: 1 }],
   ])
+})
+
+it('reads a goal stored before tasks or decisions existed as one with empty lists', () => {
+  const old = { id: 1, text: 'old', startedAt: 1, criteria: [], decisions: [] }
+  const bare = {
+    id: 2,
+    text: 'bare',
+    startedAt: 2,
+    ended: { at: 5, by: 'agent', outcome: 'met' },
+  } as const
+  const goals = [old, bare].map(summaryOf)
+  expect(goals.map(({ tasks, decisions }) => ({ tasks, decisions }))).toEqual([
+    { tasks: [], decisions: 0 },
+    { tasks: [], decisions: 0 },
+  ])
+  const { open, finished } = goalsOf([{ conversation: id(1), goals }], new Set())
+  expect([...open, ...finished].map((card) => card.key)).toEqual(['goal:1:1', 'goal:1:2'])
 })
