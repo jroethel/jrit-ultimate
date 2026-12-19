@@ -20,3 +20,13 @@ it('lets @ultimate write configuration and refuses code', () => {
   expect(allowed('.ultimate/./extensions/deploys/server.ts')).toBe(false)
   expect(allowed(`${homedir()}/.ultimate/projects/my-app/worktrees/12/src/index.ts`)).toBe(false)
 })
+
+it("lets @ultimate write an extension's settings.json and nothing else in extensions/", () => {
+  expect(allowed('~/.ultimate/extensions/routes/settings.json')).toBe(true)
+  expect(allowed('.ultimate/extensions/routes/settings.json')).toBe(true)
+  expect(allowed('~/.ultimate/extensions/routes/server.ts')).toBe(false)
+  expect(allowed('~/.ultimate/extensions/routes/sub/settings.json')).toBe(false)
+  expect(allowed('~/.ultimate/extensions/settings.json')).toBe(false)
+  expect(allowed('.ultimate/extensions/routes/../deploys/server.ts')).toBe(false)
+  expect(allowed('~/.ultimate/projects/my-app/settings.json')).toBe(false)
+})
