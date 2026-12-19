@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { str, obj, opt } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
@@ -11,10 +11,10 @@ import { safeToRerun } from '../../lib/replay.ts'
 import { strEnum } from '../../lib/schema.ts'
 import { every } from '../../lib/timers.shared.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
-import { copyInto, leaveRedirect, readMeta, slugOf } from './files.ts'
+import { copyInto, leaveRedirect, readMeta, slugOf, sourceState } from './files.ts'
 import { allPages, pagesIn, prefixOf, register, rootsOf } from './scopes.ts'
 import { artifactServer, readStored } from './serve.ts'
-import { ListAction, MoveAction, Published } from './refs.ts'
+import { ListAction, MoveAction, Published, RefreshAction } from './refs.ts'
 import type { ArtifactPage } from './refs.ts'
 
 export const STANDBY_MS = 10_000
@@ -61,14 +61,44 @@ export const actions = {
   list: implementAction(ListAction, async () => {
     const { root, global, userHome } = openRoots()
     const stored = await readStored(root)
-    const pages = (await allPages(root, global, userHome)).map(
-      ({ movedTo: _moved, projectKey: _key, ...page }): ArtifactPage => ({
-        ...page,
-        ...(stored.port && { desktop: `http://127.0.0.1:${stored.port}${page.path}` }),
-        ...(stored.tailnet && { tailnet: `${stored.tailnet}${page.path}` }),
-      }),
+    const here = machineHostname()
+    const pages = await Promise.all(
+      (await allPages(root, global, userHome)).map(
+        async ({ movedTo: _moved, projectKey: _key, stamp, ...page }): Promise<ArtifactPage> => ({
+          ...page,
+          ...(stored.port && { desktop: `http://127.0.0.1:${stored.port}${page.path}` }),
+          ...(stored.tailnet && { tailnet: `${stored.tailnet}${page.path}` }),
+          ...(page.source &&
+            stamp &&
+            page.scope !== 'project' &&
+            page.machine === here && {
+              onDisk: await sourceState(page.source, stamp).catch(() => 'changed' as const),
+            }),
+        }),
+      ),
     )
     return { pages }
+  }),
+  refresh: implementAction(RefreshAction, async (args) => {
+    const { root, global, userHome } = openRoots()
+    const path = (args as { path?: unknown } | null)?.path
+    const page = (await allPages(root, global, userHome)).find((found) => found.path === path)
+    if (page?.scope === 'project')
+      throw new Error(
+        `${page.title} is a project page; it is refreshed by publishing it again from a branch.`,
+      )
+    if (!page?.source)
+      throw new Error(
+        `No page at ${String(path)} records its source file; list the pages, or ask an agent to publish it again.`,
+      )
+    if (page.machine !== machineHostname())
+      throw new Error(
+        `${page.title} was published on ${page.machine}; refresh it there, where its source file is.`,
+      )
+    const { pages: _pages, movedTo: _moved, updated: _updated, stamp: _stamp, ...meta } = page
+    const { slug, scope, path: _path, folder, projectKey: _key, ...fields } = meta
+    await copyInto(dirname(folder), page.source, slug, { ...fields, scope })
+    return { path: page.path }
   }),
   move: implementAction(MoveAction, async (args) => {
     const { root, global } = openRoots()
@@ -144,7 +174,7 @@ export default function artifacts(host: ExtensionHost) {
       defineTool({
         name: 'publish',
         description:
-          "Publish an HTML page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?}: path is an .html file or a folder; title names it; slug (lowercase, digits, dashes) defaults from the title; scope is local (default: this machine only), global (synced to the user's other machines) or project (copied into your checkout's .ultimate/artifacts/ for you to commit, so it travels with the repo; never for private content in a public repo). Publishing the same slug again replaces the content and keeps the address. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the desktop link and, when mapped, the tailnet link: hand the user those, never a file path or your own http.server.",
+          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is local (default: this machine only), global (synced to the user's other machines) or project (copied into your checkout's .ultimate/artifacts/ for you to commit, so it travels with the repo; never for private content in a public repo). Publishing the same slug again replaces the content and keeps the address. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the desktop link and, when mapped, the tailnet link: hand the user those, never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it.",
         ...safeToRerun(
           'a rerun copies the same files again into the same slug and returns the same links',
         ),
@@ -174,6 +204,7 @@ export default function artifacts(host: ExtensionHost) {
             project: basename(host.projectRoot),
             conversation: api.conversationId,
             machine: machineHostname(),
+            ...(scope !== 'project' && { source }),
           })
           await tick()
           const base = `${prefixOf(scope, key)}/${slug}/`

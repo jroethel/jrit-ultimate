@@ -4,7 +4,7 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { removeTemp, temp } from '../../../test/helpers.ts'
-import { copyInto, leaveRedirect } from '../files.ts'
+import { copyInto, leaveRedirect, readMeta, sourceState } from '../files.ts'
 import { allPages, pagesIn, register, rootsOf } from '../scopes.ts'
 import { artifactServer, readStored } from '../serve.ts'
 import type { Roots } from '../serve.ts'
@@ -215,4 +215,38 @@ it('serves global and trusted project pages under their prefixes, and a moved pa
     expect.arrayContaining(['global', 'project']),
   )
   expect((await allPages(root, global, dir)).some((page) => page.scope === 'local')).toBe(false)
+})
+
+it('renders Markdown to a page without raw HTML, links sibling pages, and tells when its source changed', async () => {
+  const { root, source } = await home()
+  await mkdir(source, { recursive: true })
+  await writeFile(
+    join(source, 'guide.md'),
+    '---\ntitle: Guide\n---\n# Guide\n\n<script>alert(1)</script><img src=x onerror="alert(2)">\n\n[next](notes.md#top) [bad](javascript:alert(3)) ![chart](chart.png)\n\n| a | b |\n|---|---|\n| 1 | 2 |\n',
+  )
+  await writeFile(join(source, 'notes.md'), 'notes')
+  await writeFile(join(source, 'chart.png'), 'png')
+  const fields = { title: 'Guide', source, machine: 'mac' }
+  expect((await copyInto(root, source, 'guide', fields)).pages).toEqual([
+    'guide.html',
+    'notes.html',
+  ])
+  const page = await readFile(join(root, 'guide/guide.html'), 'utf8')
+  expect(page).toContain('<h1 data-source-line="4">Guide</h1>')
+  expect(page).toContain('<tr data-source-line="10">')
+  expect(page).toContain('<td>1</td>')
+  expect(page).toContain('<a href="notes.html#top">next</a>')
+  expect(page).toContain('<img src="chart.png" alt="chart">')
+  expect(page).toContain('<summary>Front matter</summary><pre>title: Guide</pre>')
+  expect(page).not.toMatch(/<script>|onerror|javascript:/)
+  expect(existsSync(join(root, 'guide/chart.png'))).toBe(true)
+
+  const { stamp } = (await readMeta(join(root, 'guide')))!
+  expect(await sourceState(source, stamp!)).toBe('same')
+  await writeFile(join(source, 'notes.md'), 'notes, edited')
+  expect(await sourceState(source, stamp!)).toBe('changed')
+  await copyInto(root, source, 'guide', fields)
+  expect(await sourceState(source, (await readMeta(join(root, 'guide')))!.stamp!)).toBe('same')
+  expect(await readFile(join(root, 'guide/notes.html'), 'utf8')).toContain('notes, edited')
+  expect(await sourceState(join(source, 'gone.md'), stamp!)).toBe('missing')
 })
