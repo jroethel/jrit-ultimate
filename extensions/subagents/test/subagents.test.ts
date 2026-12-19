@@ -13,6 +13,7 @@ import {
 import type { Api } from '../../../shared/extension-api.ts'
 import { awaitWithContext } from '@earendil-works/chord/context'
 import { projectSettings } from '../../../lib/project-setup.ts'
+import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -2554,6 +2555,47 @@ describe('subagents', () => {
     await expect(
       actions.deleteDefinition({ name: 'scout', scope: 'builtin' }, ctx),
     ).rejects.toThrow('scope must be user or project')
+  })
+  it('moves a definition file between scopes as it is, and refuses when the target has one', async () => {
+    const { prepared, resource, opened, userHome } = await fixture()
+    const ctx = {
+      host: { ...prepared, harness: () => opened.harness, resource },
+    } as unknown as ActionContext
+    new ProjectTrustStore(join(userHome, '.ultimate')).set(prepared.projectRoot, true)
+    const user = join(userHome, '.ultimate/agents/scout.md')
+    const project = join(prepared.projectRoot, '.ultimate/agents/scout.md')
+    await actions.saveDefinition(
+      {
+        name: 'scout',
+        scope: 'user',
+        overlay: true,
+        frontmatter: { description: 'Mine', tools: ['read', 'bash'] },
+        instructions: (await actions.definition({ name: 'scout' }, ctx)).definition!.instructions,
+      },
+      ctx,
+    )
+    const overlay = await readFile(user, 'utf8')
+    expect(overlay).toContain('addTools')
+    expect(
+      (await actions.definitions(null, ctx)).definitions.find((each) => each.name === 'scout'),
+    ).toMatchObject({
+      layers: [
+        { source: 'builtin', role: 'applies' },
+        { source: 'user', path: user, role: 'override' },
+      ],
+    })
+
+    expect(
+      await actions.moveDefinition({ name: 'scout', from: 'user', to: 'project' }, ctx),
+    ).toEqual({ path: project })
+    expect(await readFile(project, 'utf8')).toBe(overlay)
+    expect(existsSync(user)).toBe(false)
+
+    await writeFile(user, overlay)
+    await expect(
+      actions.moveDefinition({ name: 'scout', from: 'user', to: 'project' }, ctx),
+    ).rejects.toThrow(`${project} exists: delete it there first`)
+    expect(await readFile(user, 'utf8')).toBe(overlay)
   })
   it('saves only overlay changes and denies a removed inherited tool', async () => {
     const { prepared, resource, opened, userHome, ultimateRoot } = await fixture()
