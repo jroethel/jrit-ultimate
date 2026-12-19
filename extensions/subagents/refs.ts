@@ -36,6 +36,11 @@ export type Definition = {
   summaries?: boolean
   /** Overlay files merged into it, in order; saving it writes an overlay, not a whole copy. */
   overlays?: string[]
+  /**
+   * Every file of this name, in the order they apply: the one that `applies` (the last whole definition), each
+   * `override` merged over it, and each file it `hidden`s.
+   */
+  layers?: { source: Source; path: string; role: 'applies' | 'override' | 'hidden' }[]
 }
 /** A definition file that failed to parse, with the reason. */
 export type Invalid = { name: string; path: string; source: Source; error: string }
@@ -152,6 +157,15 @@ export const DeleteDefinitionAction = actionRef<{ name: string; scope: Scope }, 
   'subagents',
   'deleteDefinition',
 )
+
+/**
+ * `{ name, from, to }` → `{ path }`: move the `from` file of `name` to `to` as it is (an overlay stays an overlay) and
+ * delete the original. Fails, writing nothing, when `to` already has a file of that name.
+ */
+export const MoveDefinitionAction = actionRef<
+  { name: string; from: Scope; to: Scope },
+  { path: string }
+>('subagents', 'moveDefinition')
 
 /** Instruction delivered to a child. */
 export const InstructionEntry = defineEntry<AgentOrigin>('subagents.instruction')

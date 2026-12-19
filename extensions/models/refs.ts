@@ -82,6 +82,8 @@ export type FamilyView = {
    * `.ultimate/settings.json`) and `project` (this project's own saved families). Empty: only the built-in.
    */
   setIn: ('user' | 'recent' | 'team' | 'project')[]
+  /** The layer whose model applies; unset when the model is the built-in one. Its row is grouped by it. */
+  modelIn?: 'user' | 'recent' | 'team' | 'project'
   /** A value from the project's settings is in effect for it: one the person's own families for the project don't set. */
   project?: true
 }
@@ -131,6 +133,14 @@ export type SaveFamilies = {
  * started after it use them; open ones keep their model.
  */
 export const SaveFamiliesAction = actionRef<SaveFamilies, null>('models', 'saveFamilies')
+/**
+ * `{ name, to }` → null: move family `name`'s fields between this project's save (`project`) and `modelFamilies` in the
+ * user's settings (`user`, every project), merged over what the target already sets; the source no longer sets it.
+ */
+export const MoveFamilyAction = actionRef<{ name: string; to: 'user' | 'project' }, null>(
+  'models',
+  'moveFamily',
+)
 
 /**
  * `{ model }` (`provider/id`) → null: make it the default family's model, at the recommended thinking level, and run

@@ -23,13 +23,14 @@ import {
   LoginDoc,
   LogoutAction,
   RefreshCatalogAction,
+  MoveFamilyAction,
   SaveFamiliesAction,
   SetDefaultAction,
   SetFamilyAction,
 } from './refs.ts'
 import type { SaveFamilies } from './refs.ts'
 import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
-import { familiesView, saveFamilies, setDefault } from './families.ts'
+import { familiesView, moveFamily, saveFamilies, setDefault } from './families.ts'
 import { checkLogin, fallback, loginChecks as newLoginChecks } from './fallback.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -106,6 +107,12 @@ export const actions = {
     if (!args || typeof args !== 'object' || Array.isArray(args))
       throw new Error('Expected families')
     return saveFamilies(host, args as SaveFamilies)
+  }),
+  moveFamily: implementAction(MoveFamilyAction, (args, { host }) => {
+    const { name, to } = (args ?? {}) as { name?: unknown; to?: unknown }
+    if (typeof name !== 'string' || !name) throw new Error('name is required')
+    if (to !== 'user' && to !== 'project') throw new Error('to must be user or project')
+    return moveFamily(host, name, to)
   }),
   setFamily: implementAction(SetFamilyAction, async (args, { host, conversationId }) => {
     const family = field(args, 'family')
