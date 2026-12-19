@@ -32,10 +32,16 @@ export function ModelControl() {
   const families = useFamilies()
   const models = useModels()
   const gone = () => !!models() && !!current.ref() && !current.model()
+  const recorded = createMemo(() =>
+    families()?.families.find((item) => item.name === current.recorded()),
+  )
+  const kept = () => (gone() ? undefined : keptModel(recorded(), current.ref()))
   const family = createMemo(() =>
     gone()
       ? undefined
-      : familyOf(families(), current.ref(), current.thinking(), current.recorded()),
+      : kept()
+        ? recorded()
+        : familyOf(families(), current.ref(), current.thinking(), current.recorded()),
   )
   const moveTo = createMemo(() => {
     if (!gone() || !current.byId) return undefined
@@ -49,7 +55,6 @@ export function ModelControl() {
       ? { family: named, model: { provider: listed.provider, modelId: listed.id } }
       : undefined
   })
-  const kept = () => keptModel(family(), current.ref())
   const writes = createWrites()
   return (
     <>
