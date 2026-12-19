@@ -10,8 +10,10 @@ const MARKDOWN = /\.(md|markdown)$/i
 export const isMarkdown = (name: string) => MARKDOWN.test(name)
 export const asPage = (name: string) => name.replace(MARKDOWN, '.html')
 
-function linkPages() {
+function linkPages(lineOffset: number) {
   const visit = (node: Nodes) => {
+    if (node.type === 'element' && node.position && BLOCKS.has(node.tagName))
+      node.properties.dataSourceLine = node.position.start.line + lineOffset
     if (node.type === 'element' && node.tagName === 'a') {
       const href = node.properties.href
       if (typeof href === 'string' && !URL.canParse(href))
@@ -22,12 +24,15 @@ function linkPages() {
   return (tree: Root) => visit(tree)
 }
 
-const pipeline = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkRehype)
-  .use(rehypeSanitize, { ...defaultSchema, clobberPrefix: '' })
-  .use(linkPages)
+const BLOCKS = new Set('p h1 h2 h3 h4 h5 h6 li blockquote pre table tr hr'.split(' '))
+
+const pipeline = (lineOffset: number) =>
+  unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkRehype)
+    .use(rehypeSanitize, { ...defaultSchema, clobberPrefix: '' })
+    .use(linkPages, lineOffset)
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 
@@ -47,7 +52,8 @@ details{color:var(--muted);margin-bottom:1.5rem}details pre{white-space:pre-wrap
 export function renderMarkdown(markdown: string, title: string) {
   const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(markdown)
   const body = front ? markdown.slice(front[0].length) : markdown
-  const html = hastToHtml(pipeline.runSync(pipeline.parse(body)))
+  const render = pipeline(front ? front[0].split('\n').length - 1 : 0)
+  const html = hastToHtml(render.runSync(render.parse(body)))
   const details = front
     ? `<details><summary>Front matter</summary><pre>${escape(front[1])}</pre></details>`
     : ''
