@@ -399,6 +399,7 @@ function FamilyScope(props: { family: FamilyView; view: FamiliesView; close: () 
 export function AddFamily(props: { view: FamiliesView }) {
   const models = useModels()
   const [open, setOpen] = createSignal(false)
+  const [picking, setPicking] = createSignal(false)
   const [provider, setProvider] = createSignal<string>()
   const [model, setModel] = createSignal<string>()
   const [typed, setTyped] = createSignal<string>()
@@ -477,7 +478,7 @@ export function AddFamily(props: { view: FamiliesView }) {
           <div class="section-label">New family</div>
           <div class="flex flex-col gap-1">
             <div class="section-label">Provider</div>
-            <DropdownMenu>
+            <DropdownMenu open={picking()} onOpenChange={setPicking}>
               <DropdownMenuTrigger
                 aria-label="Provider of the new family"
                 class={`${control} flex items-center justify-between`}
@@ -492,6 +493,7 @@ export function AddFamily(props: { view: FamiliesView }) {
                   bind={[
                     () => provider() ?? '',
                     (value) => {
+                      setPicking(false)
                       if (value === provider()) return
                       setProvider(value)
                       setModel(undefined)
