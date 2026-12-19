@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  ArrowRightLeft,
   Check,
   CheckCheck,
   CircleSlash,
@@ -67,6 +68,7 @@ const icons = {
   decision: Scale,
   settings: SlidersHorizontal,
   closed: CircleSlash,
+  moved: ArrowRightLeft,
 } satisfies Record<Kind, unknown>
 
 export function KindIcon(props: { kind: Kind; class?: string }) {

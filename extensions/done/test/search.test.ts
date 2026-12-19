@@ -47,5 +47,14 @@ it('applies with the type filter, and the type counts only count what the search
   expect(ids(filtered(matching, 'assessment'))).toEqual([])
   expect(
     Object.fromEntries(filters.map((value) => [value, filtered(matching, value).length])),
-  ).toEqual({ all: 2, landed: 1, assessment: 0, artefact: 0, decision: 1, settings: 0, closed: 0 })
+  ).toEqual({
+    all: 2,
+    landed: 1,
+    assessment: 0,
+    artefact: 0,
+    decision: 1,
+    settings: 0,
+    closed: 0,
+    moved: 0,
+  })
 })

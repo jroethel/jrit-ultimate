@@ -23,6 +23,7 @@ export const kindWord: Record<Kind, string> = {
   decision: 'Decision',
   settings: 'Settings & memory',
   closed: 'Closed',
+  moved: 'Moved',
 }
 
 export const filterWord: Record<Filter, string> = {
@@ -33,6 +34,7 @@ export const filterWord: Record<Filter, string> = {
   decision: 'Decisions',
   settings: 'Settings & memory',
   closed: 'Closed',
+  moved: 'Moved',
 }
 
 export const emptyWord: Record<Filter, string> = {
@@ -43,6 +45,7 @@ export const emptyWord: Record<Filter, string> = {
   decision: 'No decisions filed yet',
   settings: 'No settings or memory changes yet',
   closed: 'Nothing closed without building',
+  moved: 'No to-dos moved to other projects yet',
 }
 
 export const newestFirst = (items: readonly Item[]) =>

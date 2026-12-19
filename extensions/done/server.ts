@@ -13,6 +13,7 @@ import { strEnum } from '../../lib/schema.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { Published } from '../artifacts/api.ts'
+import { TodoMoved } from '../todo-move/api.ts'
 import { Thread } from '../conversations/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { SubmissionLanded } from '../workspaces/api.ts'
@@ -442,6 +443,24 @@ const step = obj({
   at: opt(int({ minimum: 0 })),
 })
 
+export async function moved(
+  tx: Tx,
+  data: { from: number; text: string; project: string; machine?: string; id: number; url: string },
+  now = Date.now(),
+) {
+  const where = `${data.project}${data.machine ? ` on ${data.machine}` : ''}`
+  return file(
+    tx,
+    {
+      kind: 'moved',
+      title: `To-do #${data.from} → ${where} #${data.id}`,
+      gist: data.text.slice(0, GIST_CHARS),
+      links: [{ label: `${data.project} #${data.id}`, url: `${data.url}/?inbox=todo:${data.id}` }],
+    },
+    now,
+  )
+}
+
 export default function doneExtension(host: ExtensionHost) {
   host.react(
     'landed',
@@ -450,6 +469,9 @@ export default function doneExtension(host: ExtensionHost) {
     { from: 'now' },
   )
   host.react('published', [Published], async (tx, { data }) => void (await published(tx, data)), {
+    from: 'now',
+  })
+  host.react('moved', [TodoMoved], async (tx, { data }) => void (await moved(tx, data)), {
     from: 'now',
   })
   return defineExtension({
