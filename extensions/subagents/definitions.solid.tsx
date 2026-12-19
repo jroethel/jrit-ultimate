@@ -173,7 +173,7 @@ export async function cloneDefinition(name: string) {
   const shown = await api.action(DefinitionAction, { name })
   if (!shown.definition) throw new Error(`${name} fails to parse: open it to fix it`)
   const copy = `${name}-copy`
-  const draft = draftOf(shown.definition)
+  const draft = { ...draftOf(shown.definition), resident: false }
   await writingAs(writer, () =>
     api.action(SaveDefinitionAction, {
       name: copy,
