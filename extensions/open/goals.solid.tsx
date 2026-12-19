@@ -42,18 +42,16 @@ const outcomeClass = {
   ended: 'text-muted-foreground',
 }
 
-function Owner(props: { card: GoalCard; detail: string }) {
+function Owner(props: { card: GoalCard }) {
   return (
     <Button
       aria-label={`Open the conversation of goal ${props.card.goal.id} (#${props.card.conversation})`}
-      class="flex h-auto w-full min-w-0 items-center justify-start gap-1.5 px-0 py-0 text-left font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground"
+      class="h-auto w-full min-w-0 justify-start px-0 py-0 text-left font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground"
       onClick={() => open(props.card.conversation)}
       size={null}
       variant={null}
     >
-      <Flag aria-hidden="true" class="size-3 shrink-0 text-brand" />
       <ConversationRef class="min-w-0" id={props.card.conversation} />
-      <span class="ml-auto shrink-0 tabular-nums">{props.detail}</span>
     </Button>
   )
 }
@@ -109,21 +107,30 @@ function GoalBody(props: { card: GoalCard; nested?: boolean; stateOf: StateOf })
   const total = () => props.card.goal.criteria.length
   return (
     <div class="flex flex-col gap-1.5">
-      <Owner
-        card={props.card}
-        detail={`${props.nested ? 'its goal' : 'goal'} ${props.card.goal.id}${total() ? ` · ${met(props.card)}/${total()}` : ''}`}
-      />
-      <Show when={props.card.partOf}>
-        {(parent) => (
-          <span class="font-mono text-[0.625rem] text-muted-foreground/80">
-            step of #{parent().conversation}’s goal {parent().goal}
+      <span class="flex items-center gap-1.5 font-mono text-[0.625rem] text-muted-foreground/80">
+        <Flag aria-hidden="true" class="size-3 shrink-0 text-brand" />
+        <span class="truncate">
+          goal {props.card.goal.id}
+          <Show when={!props.nested && props.card.partOf}>
+            {(parent) => (
+              <>
+                {' '}
+                · step of #{parent().conversation}’s goal {parent().goal}
+              </>
+            )}
+          </Show>
+        </span>
+        <Show when={total()}>
+          <span class="ml-auto shrink-0 tabular-nums">
+            {met(props.card)}/{total()} met
           </span>
-        )}
-      </Show>
+        </Show>
+      </span>
       <p class="line-clamp-3 text-[0.8125rem] leading-5 break-words text-foreground">
         {props.card.goal.text}
       </p>
-      <Show when={!props.nested && props.stateOf(props.card.conversation)}>
+      <Owner card={props.card} />
+      <Show when={props.stateOf(props.card.conversation)}>
         {(state) => <StateLine state={state()} />}
       </Show>
       <Show
