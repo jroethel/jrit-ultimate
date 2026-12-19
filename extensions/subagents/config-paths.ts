@@ -23,9 +23,10 @@ export function isConfigPath(
   return [roots.project, roots.userHome].some((root) => {
     const [first, second, ...rest] = inside(root, target) ?? []
     if (first !== '.ultimate' || second === undefined) return false
+    if (second === 'extensions' && rest.length === 2 && rest[1] === 'settings.json') return true
     return !rest.length || !['extensions', 'projects'].includes(second)
   })
 }
 
 export const configPathRefusal = (path: string, roots: { project: string; userHome: string }) =>
-  `@ultimate writes configuration only: files in ${join(roots.project, '.ultimate')}/ or ${join(roots.userHome, '.ultimate')}/ (settings, agent definitions, skills and their helper scripts, .ultimate/README.md), outside their extensions/, and ${join(roots.project, '.gitignore')}. ${path} is outside them: write configuration there, and start a branch for code or content.`
+  `@ultimate writes configuration only: files in ${join(roots.project, '.ultimate')}/ or ${join(roots.userHome, '.ultimate')}/ (settings, agent definitions, skills and their helper scripts, .ultimate/README.md), outside their extensions/ except extensions/<name>/settings.json, and ${join(roots.project, '.gitignore')}. ${path} is outside them: write configuration there, and start a branch for code or content.`
