@@ -12,7 +12,7 @@ export const groupWord: Record<GroupId, string> = {
   you: 'You',
   working: 'Working',
   elsewhere: 'Waiting on something else',
-  ultimate: '@ultimate’s list',
+  ultimate: 'To-dos',
   parked: 'Parked',
 }
 
