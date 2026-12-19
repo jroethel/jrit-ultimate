@@ -12,7 +12,8 @@ kept.
 **Markdown.** A `.md` (or `.markdown`) file, given directly or inside the folder, is rendered to a `.html` page of the
 same name when it is published (GFM: tables, task lists, footnotes). Raw HTML in it is dropped, links and images are
 sanitized as in the transcript, and the page forbids scripts; relative links to sibling `.md` files point at their
-pages. Front matter shows folded above the text. The page follows the reader's light or dark scheme.
+pages. Front matter shows folded above the text. Each block (paragraph, heading, list item, table row, code block) carries `data-source-line`, its line
+in the `.md` file, for tools that annotate the page. The page follows the reader's light or dark scheme.
 
 **Keeping it current.** `.artifact.json` records the `source` path and a `stamp` of its files' names, sizes and
 modification times. On the machine that published it, `list` stamps the source again and reports `onDisk`

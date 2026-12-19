@@ -232,7 +232,8 @@ it('renders Markdown to a page without raw HTML, links sibling pages, and tells 
     'notes.html',
   ])
   const page = await readFile(join(root, 'guide/guide.html'), 'utf8')
-  expect(page).toContain('<h1>Guide</h1>')
+  expect(page).toContain('<h1 data-source-line="4">Guide</h1>')
+  expect(page).toContain('<tr data-source-line="10">')
   expect(page).toContain('<td>1</td>')
   expect(page).toContain('<a href="notes.html#top">next</a>')
   expect(page).toContain('<img src="chart.png" alt="chart">')
