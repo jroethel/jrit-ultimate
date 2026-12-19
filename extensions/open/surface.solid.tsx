@@ -7,7 +7,6 @@ import {
   ParkedRuns,
   ROOT,
   Sidebar,
-  cn,
   events,
   formatAgo,
   showSurface,
@@ -15,6 +14,7 @@ import {
   useConversations,
   useDocOf,
   useNow,
+  useEnabled,
   useProvided,
 } from '@/sdk/solid'
 import {
@@ -27,7 +27,9 @@ import { Waiting } from '../inbox/ui.solid.tsx'
 import { WaitTimers, useUnderway } from '../messages/ui.solid.tsx'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import { groupHint, groupWord, groupsOf } from './groups.web.ts'
-import type { Group, Row, Target } from './groups.web.ts'
+import type { Group, Row, State, Target } from './groups.web.ts'
+import { GoalsColumn } from './goals.solid.tsx'
+import { StateLine } from './state.solid.tsx'
 
 const noParked: ReadonlySet<number> = new Set()
 
@@ -41,11 +43,12 @@ function useGroups() {
   const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
   const { all, messages, failures } = Waiting()
   const now = useNow(60_000)
+  const hidden = createMemo(() => hiddenConversationIds(conversations(), concluded()))
   const groups = createMemo(() =>
     groupsOf(
       {
         conversations: conversations(),
-        hidden: hiddenConversationIds(conversations(), concluded()),
+        hidden: hidden(),
         overview: overview(),
         underway,
         parked: parked() ?? noParked,
@@ -62,7 +65,17 @@ function useGroups() {
       now(),
     ),
   )
-  return { groups, failures }
+  const states = createMemo(() => {
+    const byId = new Map<number, State>()
+    for (const group of groups())
+      for (const row of group.rows)
+        if (row.conversation !== undefined && row.state && !byId.has(row.conversation))
+          byId.set(row.conversation, row.state)
+    return byId
+  })
+  const stateOf = (id: ConversationId): State | undefined =>
+    states().get(id) ?? (hidden().has(id) ? { text: 'concluded' } : undefined)
+  return { groups, failures, hidden, stateOf }
 }
 
 function go(target: Target) {
@@ -77,30 +90,6 @@ function go(target: Target) {
 function open(id: ConversationId) {
   showSurface('agent')
   switchConversation(id)
-}
-
-function StateLine(props: { row: Row }) {
-  return (
-    <Show when={props.row.state}>
-      {(state) => (
-        <span
-          class={cn(
-            'inline-flex max-w-full min-w-0 items-center self-start rounded px-1.5 font-mono text-[0.6563rem] leading-4',
-            state().guess
-              ? 'border border-dashed border-muted-foreground/50 text-muted-foreground italic'
-              : 'border border-border/70 text-foreground/80',
-          )}
-          data-open-state={state().guess ? 'guess' : 'exact'}
-          title={state().guess ? `Guess: ${state().guess}` : 'Recorded by the app'}
-        >
-          <span class="truncate">
-            {state().guess ? '~ ' : ''}
-            {state().text}
-          </span>
-        </span>
-      )}
-    </Show>
-  )
 }
 
 function Card(props: { row: Row; now: number }) {
@@ -119,7 +108,7 @@ function Card(props: { row: Row; now: number }) {
         <Show when={props.row.feature}>
           {(feature) => <FeatureTag class="max-w-full min-w-0 self-start" feature={feature()} />}
         </Show>
-        <StateLine row={props.row} />
+        <StateLine state={props.row.state} />
         <Show when={props.row.gist}>
           <span class="line-clamp-2 text-[0.75rem] text-muted-foreground">{props.row.gist}</span>
         </Show>
@@ -191,7 +180,8 @@ function Column(props: { group: Group; now: number }) {
 }
 
 export function OpenSurface() {
-  const { groups, failures } = useGroups()
+  const { groups, failures, hidden, stateOf } = useGroups()
+  const goalsOn = useEnabled('goal')
   const now = useNow(60_000)
   const total = createMemo(() => groups().reduce((sum, group) => sum + group.rows.length, 0))
   return (
@@ -218,7 +208,14 @@ export function OpenSurface() {
         </p>
         <div class="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pt-2 pb-4 pointer-coarse:snap-x pointer-coarse:snap-mandatory">
           <For each={groups()} keyed={(group) => group.id}>
-            {(group) => <Column group={group()} now={now()} />}
+            {(group) => (
+              <>
+                <Column group={group()} now={now()} />
+                <Show when={group().id === 'you' && goalsOn()}>
+                  <GoalsColumn concluded={hidden()} now={now()} stateOf={stateOf} />
+                </Show>
+              </>
+            )}
           </For>
         </div>
       </main>
