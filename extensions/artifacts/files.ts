@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   copyFile,
   lstat,
@@ -8,10 +8,12 @@ import {
   realpath,
   rename,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises'
 import { basename, extname, join, sep } from 'node:path'
 import { ignoring, isMissing, settled } from '../../lib/errors.shared.ts'
+import { asPage, isMarkdown, renderMarkdown } from './markdown.ts'
 import type { Scope } from './refs.ts'
 
 export const TYPES: Record<string, string> = {
@@ -48,6 +50,8 @@ export type Meta = {
   project?: string
   conversation?: number
   machine?: string
+  source?: string
+  stamp?: string
   movedTo?: string
 }
 export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo'>
@@ -108,12 +112,16 @@ export function slugOf(title: string, slug?: string) {
   return chosen
 }
 
-async function collect(source: string, into: string, files: [string, string][], skipped: string[]) {
+type Copy = [from: string, to: string]
+
+async function collect(source: string, into: string, files: Copy[], skipped: string[]) {
   for (const entry of await readdir(source, { withFileTypes: true })) {
     const from = join(source, entry.name)
     if (entry.name.startsWith('.')) skipped.push(`${from} (dotfile)`)
     else if (entry.isSymbolicLink()) skipped.push(`${from} (symlink)`)
     else if (entry.isDirectory()) await collect(from, join(into, entry.name), files, skipped)
+    else if (entry.isFile() && isMarkdown(entry.name))
+      files.push([from, join(into, asPage(entry.name))])
     else if (!entry.isFile() || !TYPES[extname(entry.name).toLowerCase()])
       skipped.push(`${from} (type not served)`)
     else files.push([from, join(into, entry.name)])
@@ -137,34 +145,73 @@ export function copyInto(root: string, source: string, slug: string, fields: Fie
   })
 }
 
-async function copyOnce(root: string, source: string, slug: string, fields: Fields) {
-  const stat = await lstat(source).catch((error: unknown) => {
+async function sourceFiles(source: string) {
+  const found = await lstat(source).catch((error: unknown) => {
     ignoring(isMissing)(error)
-    throw new Error(`Nothing to publish at ${source}; pass the path of an HTML page or its folder.`)
-  })
-  const files: [string, string][] = []
-  const skipped: string[] = []
-  if (stat.isSymbolicLink())
-    throw new Error(`${source} is a symlink; publish the file or folder it points to.`)
-  if (stat.isDirectory()) await collect(source, '', files, skipped)
-  else if (isPage(source) && !basename(source).startsWith('.'))
-    files.push([source, basename(source)])
-  else
     throw new Error(
-      `${source} is not an HTML page; publish an .html file or the folder holding one.`,
+      `Nothing to publish at ${source}; pass the path of an HTML or Markdown page or its folder.`,
     )
+  })
+  const files: Copy[] = []
+  const skipped: string[] = []
+  if (found.isSymbolicLink())
+    throw new Error(`${source} is a symlink; publish the file or folder it points to.`)
+  if (found.isDirectory()) await collect(source, '', files, skipped)
+  else if (basename(source).startsWith('.') || !(isPage(source) || isMarkdown(source)))
+    throw new Error(
+      `${source} is not an HTML or Markdown page; publish an .html or .md file or the folder holding one.`,
+    )
+  else files.push([source, isMarkdown(source) ? asPage(basename(source)) : basename(source)])
+  const targets = new Map<string, string>()
+  for (const [from, to] of files) {
+    const other = targets.get(to)
+    if (other)
+      throw new Error(
+        `${from} and ${other} would both publish as ${to}; rename one of them or publish them apart.`,
+      )
+    targets.set(to, from)
+  }
+  return { files, skipped }
+}
+
+async function stampOf(files: Copy[]) {
+  const hash = createHash('sha256')
+  for (const [from, to] of files.toSorted(([, a], [, b]) => a.localeCompare(b))) {
+    const { size, mtimeMs } = await stat(from)
+    hash.update(`${to}\0${size}\0${mtimeMs}\n`)
+  }
+  return hash.digest('hex').slice(0, 16)
+}
+
+export async function sourceState(source: string, stamp: string) {
+  if (!(await lstat(source).catch(ignoring(isMissing)))) return 'missing'
+  const { files } = await sourceFiles(source)
+  return (await stampOf(files)) === stamp ? 'same' : 'changed'
+}
+
+async function copyOnce(root: string, source: string, slug: string, fields: Fields) {
+  const { files, skipped } = await sourceFiles(source)
   const pages = files.map(([, to]) => to).filter((to) => isPage(to) && !to.includes(sep))
   if (!pages.length)
     throw new Error(
-      `${source} has no HTML page at its top level; publish the folder that holds the page.`,
+      `${source} has no HTML or Markdown page at its top level; publish the folder that holds the page.`,
     )
+  const stamp = await stampOf(files)
   await mkdir(root, { recursive: true })
   const staging = join(root, `.staging-${slug}-${randomUUID()}`)
   const retired = join(root, `.retired-${slug}-${randomUUID()}`)
   try {
     for (const [from, to] of files) {
       await mkdir(join(staging, to, '..'), { recursive: true })
-      await copyFile(from, join(staging, to))
+      if (isMarkdown(from))
+        await writeFile(
+          join(staging, to),
+          renderMarkdown(
+            await readFile(from, 'utf8'),
+            pages.length === 1 ? fields.title : `${basename(from)} · ${fields.title}`,
+          ),
+        )
+      else await copyFile(from, join(staging, to))
     }
     const target = join(root, slug)
     const before = await readMeta(target)
@@ -174,6 +221,7 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
       pages: pages.toSorted(),
       published: fields.published ?? (before?.movedTo ? now : (before?.published ?? now)),
       updated: now,
+      ...(fields.source === source && { stamp }),
     }
     await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
     if (!before && (await lstat(target).catch(ignoring(isMissing))))
@@ -201,7 +249,7 @@ export async function published(root: string) {
   for (const entry of entries ?? []) {
     if (!entry.isDirectory() || !SLUG.test(entry.name)) continue
     const meta = await readMeta(join(root, entry.name))
-    if (meta && !meta.movedTo) list.push({ slug: entry.name, ...meta })
+    if (meta && !meta.movedTo) list.push({ ...meta, slug: entry.name })
   }
   return list.toSorted((a, b) => a.title.localeCompare(b.title))
 }
