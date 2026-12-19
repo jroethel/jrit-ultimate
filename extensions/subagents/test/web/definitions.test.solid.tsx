@@ -382,6 +382,7 @@ it('clones an agent into a new, unsaved definition whose name the user picks', a
     {
       args: expect.objectContaining({
         name: 'second-opinion',
+        scope: 'user',
         create: true,
         instructions: '# review',
         frontmatter: expect.objectContaining({ description: 'Review work', resident: false }),

@@ -280,6 +280,7 @@ function DefinitionForm(props: {
   const [scope, setScope] = createSignal<Scope>(
     untrack(
       () =>
+        (startsAsCopy ? 'user' : undefined) ??
         overlayScope(overlays(), props.discovery) ??
         (source() === 'user' || (source() !== 'project' && !hasProjectScope(props.discovery))
           ? 'user'
