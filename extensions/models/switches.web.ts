@@ -1,6 +1,6 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import type { EntryRecord } from '@earendil-works/pi-durable'
-import { FallbackEntry } from './entries.shared.ts'
+import { FallbackEntry, ReasonEntry } from './entries.shared.ts'
 
 export interface Switch {
   model?: {
@@ -9,6 +9,7 @@ export interface Switch {
     fromRef: string
     toRef: string
     by: 'fallback' | 'pick'
+    reason?: string
     onRetry: boolean
   }
   thinking?: { from: string; to: string }
@@ -34,10 +35,12 @@ export function switchAt(entries: readonly EntryRecord[], entry: EntryRecord): S
   let previous: AssistantMessage | undefined
   let thinking: Switch['thinking']
   let fellBack = false
+  let reason: string | undefined
   for (let index = entries.indexOf(entry) - 1; index >= 0; index--) {
     const each = entries[index]
     const message = responseOf(each)
     if (!previous && FallbackEntry.is(each) && each.data.to) fellBack = true
+    if (!previous && ReasonEntry.is(each)) reason ??= each.data.reason
     if (!message) continue
     previous ??= message
     thinking = levels(message, response)
@@ -56,6 +59,7 @@ export function switchAt(entries: readonly EntryRecord[], entry: EntryRecord): S
       fromRef: `${previous.provider}/${previous.model}`,
       toRef: `${response.provider}/${response.model}`,
       by: fellBack ? 'fallback' : 'pick',
+      ...(reason ? { reason } : {}),
       onRetry: previous.stopReason === 'error',
     }
   }

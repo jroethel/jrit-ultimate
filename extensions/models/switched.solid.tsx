@@ -9,7 +9,7 @@ import type { Switch } from './switches.web.ts'
 
 const why = (model: NonNullable<Switch['model']>) =>
   [
-    model.by === 'fallback' ? 'login fallback' : 'model changed',
+    model.by === 'fallback' ? 'login fallback' : (model.reason ?? 'model changed'),
     model.onRetry && 'from the retry after an error',
   ]
     .filter(Boolean)
@@ -18,7 +18,9 @@ const why = (model: NonNullable<Switch['model']>) =>
 const explained = (model: NonNullable<Switch['model']>) =>
   model.by === 'fallback'
     ? `${model.fromRef} had no login here, so the conversation moved to ${model.toRef}.`
-    : `The conversation's model was set to ${model.toRef} (a pick in the composer, a family change or an agent), and this response is the first on it.${model.onRetry ? ' The previous request failed and its retry ran on the new model.' : ''} A rate limit never switches models.`
+    : model.reason
+      ? `The conversation moved from ${model.fromRef} to ${model.toRef} by itself: ${model.reason}.`
+      : `The conversation's model was set to ${model.toRef} (a pick in the composer, a family change or an agent), and this response is the first on it.${model.onRetry ? ' The previous request failed and its retry ran on the new model.' : ''} A rate limit never switches models.`
 
 export function Switched(props: SolidEntryProps) {
   const transcript = useTranscript()

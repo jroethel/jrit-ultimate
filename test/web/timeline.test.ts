@@ -127,6 +127,21 @@ describe('switchAt cause', () => {
       onRetry: true,
     })
   })
+
+  it('names the reason an extension gave for a switch it made', () => {
+    const reason = {
+      id: nextId++,
+      conversationId: 1,
+      kind: 'models.reason',
+      data: { reason: 'failover · anthropic limited' },
+    } as unknown as EntryRecord
+    const routed = [response(), input(1), reason, response({ provider: 'zai', model: 'glm' })]
+    expect(switchAt(routed, routed[3])?.model).toMatchObject({
+      by: 'pick',
+      reason: 'failover · anthropic limited',
+    })
+    expect(switchAt(routed, routed[0])).toBeUndefined()
+  })
 })
 
 describe('turnOf', () => {

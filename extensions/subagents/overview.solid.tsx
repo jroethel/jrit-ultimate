@@ -33,6 +33,7 @@ import {
 } from '../models/ui.solid.tsx'
 import type { FamiliesView, FamilyUser, FamilyView } from '../models/refs.ts'
 import {
+  cloneDefinition,
   definitionDialog,
   moveDefinition,
   parseError,
@@ -105,6 +106,16 @@ export function Agents() {
       notify({ level: 'error', message: errorMessage(failure) })
     }
   }
+  async function cloneAgent(definition: Definition) {
+    try {
+      const copy = await cloneDefinition(definition.name)
+      setWrote(undefined)
+      await refetch()
+      show(copy)
+    } catch (failure) {
+      notify({ level: 'error', message: errorMessage(failure) })
+    }
+  }
   async function moveFeatureTo(id: string, family: string) {
     const view = families()
     if (!view) return
@@ -167,6 +178,7 @@ export function Agents() {
                       discovery={data()!}
                       family={family()}
                       features={featuresByFamily().get(family().name) ?? []}
+                      onCloneAgent={cloneAgent}
                       onMoveAgent={moveAgent}
                       onMoveFeature={moveFeatureTo}
                       onOpen={show}
@@ -182,6 +194,7 @@ export function Agents() {
               agents={byFamily().get(undefined) ?? []}
               discovery={data()!}
               features={featuresByFamily().get(undefined) ?? []}
+              onCloneAgent={cloneAgent}
               onMoveAgent={moveAgent}
               onMoveFeature={moveFeatureTo}
               onOpen={show}
@@ -233,6 +246,7 @@ function FamilyGroup(props: {
   features: FamilyUser[]
   onOpen: (name: string) => void
   onMoveAgent: (definition: Definition, to: string) => Promise<void>
+  onCloneAgent: (definition: Definition) => Promise<void>
   onMoveFeature: (id: string, to: string) => Promise<void>
 }) {
   return (
@@ -299,6 +313,7 @@ function FamilyGroup(props: {
               definition={definition()}
               discovery={props.discovery}
               family={props.family}
+              onClone={() => props.onCloneAgent(definition())}
               onMove={(to) => props.onMoveAgent(definition(), to)}
               onOpen={() => props.onOpen(definition().name)}
               view={props.view}
@@ -345,6 +360,7 @@ function AgentRow(props: {
   view: FamiliesView
   onOpen: () => void
   onMove: (family: string) => Promise<void>
+  onClone: () => Promise<void>
 }) {
   const definition = () => props.definition
   const thinking = () => definition().runs?.thinking ?? definition().thinking
@@ -363,13 +379,25 @@ function AgentRow(props: {
         </>
       }
       move={
-        <MoveMenu
-          current={props.family?.name}
-          label={definition().name}
-          row="agent"
-          onMove={props.onMove}
-          view={props.view}
-        />
+        <span class="flex items-center gap-0.5">
+          <Button
+            aria-label={`Clone agent ${definition().name}`}
+            class={rowAction}
+            onClick={() => props.onClone()}
+            size={null}
+            title={`Save a copy as ${definition().name}-copy in your user agents and open it`}
+            variant={null}
+          >
+            clone
+          </Button>
+          <MoveMenu
+            current={props.family?.name}
+            label={definition().name}
+            row="agent"
+            onMove={props.onMove}
+            view={props.view}
+          />
+        </span>
       }
       onOpen={props.onOpen}
       tags={
@@ -441,6 +469,9 @@ function Row(props: {
   )
 }
 
+const rowAction =
+  'flex h-5 items-center gap-1 rounded px-1 font-mono text-[0.6563rem] text-muted-foreground/0 transition-colors group-hover/row:text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-muted-foreground disabled:pointer-events-none data-open:bg-accent data-open:text-foreground pointer-coarse:text-muted-foreground'
+
 function MoveMenu(props: {
   current?: string
   view: FamiliesView
@@ -454,7 +485,7 @@ function MoveMenu(props: {
     <DropdownMenu onAction={(value) => (value === props.current ? undefined : props.onMove(value))}>
       <DropdownMenuTrigger
         aria-label={`Move ${props.row} ${props.label} to another family`}
-        class="flex h-5 items-center gap-1 rounded px-1 font-mono text-[0.6563rem] text-muted-foreground/0 transition-colors group-hover/row:text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-muted-foreground disabled:pointer-events-none data-open:bg-accent data-open:text-foreground pointer-coarse:text-muted-foreground"
+        class={rowAction}
         disabled={props.disabled}
         title={props.disabled ? "The project's settings decide it" : 'Run it on another family'}
       >

@@ -168,6 +168,25 @@ export async function moveDefinition(name: string, family: string, discovery: Di
   return `${discovery.scopes[scope]}/${name}.md`
 }
 
+export async function cloneDefinition(name: string) {
+  const writer = writerNow()
+  const shown = await api.action(DefinitionAction, { name })
+  if (!shown.definition) throw new Error(`${name} fails to parse: open it to fix it`)
+  const copy = `${name}-copy`
+  const draft = draftOf(shown.definition)
+  await writingAs(writer, () =>
+    api.action(SaveDefinitionAction, {
+      name: copy,
+      scope: 'user',
+      create: true,
+      frontmatter: frontmatterOf(draft),
+      instructions: draft.instructions,
+    }),
+  )
+  await refreshFamilies()
+  return copy
+}
+
 export function DefinitionDialog() {
   const [open, setOpen] = useDialog(definitionDialog)
   const [shown, setShown] = useExtensionUiState(shownKey, '')
