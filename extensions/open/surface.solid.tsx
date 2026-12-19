@@ -164,7 +164,7 @@ function Column(props: { group: Group; now: number }) {
   return (
     <section
       aria-label={groupWord[props.group.id]}
-      class="flex w-64 shrink-0 snap-start flex-col pointer-coarse:w-[80vw]"
+      class="flex max-w-80 min-w-44 flex-1 basis-0 snap-start flex-col pointer-coarse:w-[80vw] pointer-coarse:max-w-none pointer-coarse:flex-none"
       data-open-group={props.group.id}
     >
       <h3 class="flex items-center gap-1.5 px-1 section-label">
