@@ -46,6 +46,7 @@ import {
   SaveDefinitionAction,
 } from './refs.ts'
 import type { DefinitionFields, Discovery, ModelRef, Scope, Shown, Source } from './refs.ts'
+import { DefinitionChanges } from './changes.solid.tsx'
 import { EffectLine } from './effect.solid.tsx'
 import type { Effect } from './effect.solid.tsx'
 
@@ -371,6 +372,26 @@ function DefinitionForm(props: {
     }
   }
   const overrideError = () => error()?.includes('An overlay cannot')
+  const changes = createMemo(() => {
+    const base = creating() ? undefined : props.shown?.base
+    const definition = props.shown?.definition
+    if (!base || !definition) return undefined
+    const top = overlays().at(-1)
+    const layer = (path: string) => overlayScope([path], props.discovery) ?? 'user'
+    const under = [
+      `${sourceLabel[base.source]} ${base.name}`,
+      ...(base.overlays ?? []).map((path) => `${sourceLabel[layer(path)]} override`),
+    ].join(' + ')
+    return {
+      base,
+      definition,
+      file: display(top ?? definition.path),
+      top: top
+        ? `${sourceLabel[layer(top)]} override`
+        : `${sourceLabel[definition.source]} full copy`,
+      under,
+    }
+  })
 
   async function save(writer: string) {
     if (!canSave()) return
@@ -619,6 +640,7 @@ function DefinitionForm(props: {
             </p>
           </Show>
           <InstructionsEditor
+            changes={changes() ? () => <DefinitionChanges {...changes()!} /> : undefined}
             file={!creating() || !props.shown?.definition ? props.shown?.raw : undefined}
             onChange={(instructions) => set({ instructions })}
             value={draft.instructions}
