@@ -9,6 +9,7 @@ import {
   Library,
   List as ListIcon,
   Monitor,
+  RefreshCw,
   Rows3,
   X,
 } from '@lucide/solid'
@@ -39,7 +40,7 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import type { Scope } from '../artifacts/refs.ts'
-import { ListAction, MoveAction } from '../artifacts/refs.ts'
+import { ListAction, MoveAction, RefreshAction } from '../artifacts/refs.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import {
   ART_GROUP,
@@ -228,6 +229,14 @@ function Card(props: {
           <Show when={props.page.project}>
             {(project) => <span class="min-w-0 truncate">{project()}</span>}
           </Show>
+          <Show when={props.page.onDisk === 'changed'}>
+            <span
+              class="shrink-0 text-warning"
+              title="The source file changed since it was published"
+            >
+              changed
+            </span>
+          </Show>
           <time class="ml-auto shrink-0 pl-2 tabular-nums">
             {props.page.at ? formatTime(props.page.at) : ''}
           </time>
@@ -253,11 +262,56 @@ function Card(props: {
   )
 }
 
+function SourceLine(props: { page: Artifact; onRefreshed: () => void }) {
+  const [refreshing, setRefreshing] = createSignal(false)
+  const [failed, setFailed] = createSignal<string>()
+  const refresh = () => {
+    setRefreshing(true)
+    setFailed(undefined)
+    return api
+      .action(RefreshAction, { path: props.page.path })
+      .then(() => props.onRefreshed())
+      .catch((error: unknown) => setFailed(error instanceof Error ? error.message : String(error)))
+      .finally(() => setRefreshing(false))
+  }
+  return (
+    <Show when={props.page.onDisk && props.page.onDisk !== 'same'}>
+      <div
+        class="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-warning/40 px-3 py-2 text-[0.8125rem]"
+        data-artifact-source={props.page.onDisk}
+      >
+        <span class="min-w-0 flex-1 text-muted-foreground">
+          {props.page.onDisk === 'changed'
+            ? 'The source changed on disk since this page was published.'
+            : 'The source is gone from disk; this page keeps the last published copy.'}
+        </span>
+        <Show when={props.page.onDisk === 'changed'}>
+          <Button
+            aria-label={`Refresh ${props.page.title} from its source`}
+            disabled={refreshing()}
+            onClick={refresh}
+            size="sm"
+            title={`Publish again from ${props.page.source}`}
+            variant="outline"
+          >
+            <RefreshCw class={cn('size-3.5', refreshing() && 'animate-spin')} />
+            Refresh
+          </Button>
+        </Show>
+        <Show when={failed()}>
+          {(message) => <p class="w-full text-[0.75rem] text-destructive">{message()}</p>}
+        </Show>
+      </div>
+    </Show>
+  )
+}
+
 function Reading(props: {
   page: Artifact
   now: number
   phone: boolean
   onMoved: () => void
+  onRefreshed: () => void
   onBack: () => void
   onClose?: () => void
 }) {
@@ -319,6 +373,7 @@ function Reading(props: {
               First published {dayWord(props.page.published!, props.now)}.
             </Show>
           </p>
+          <SourceLine onRefreshed={props.onRefreshed} page={props.page} />
           <div class="mt-4 flex flex-wrap items-center gap-2">
             <Show
               when={linkOf(props.page)}
@@ -395,6 +450,18 @@ function Reading(props: {
                   <dt class="text-muted-foreground">Tailnet</dt>
                   <dd class="min-w-0">
                     <CopyValue field="tailnet link" value={tailnet()} />
+                  </dd>
+                </>
+              )}
+            </Show>
+            <Show when={props.page.source}>
+              {(source) => (
+                <>
+                  <dt class="text-muted-foreground">Source</dt>
+                  <dd class="min-w-0">
+                    <CopyValue field="source" value={source()}>
+                      {elidePath(source(), 64)}
+                    </CopyValue>
                   </dd>
                 </>
               )}
@@ -631,6 +698,7 @@ export function ArtifactsSurface() {
         <Reading
           now={now()}
           onMoved={() => void list.refetch().then(() => setSelected(null))}
+          onRefreshed={() => void list.refetch()}
           onBack={close}
           onClose={!phone() && board() ? close : undefined}
           page={page()}
