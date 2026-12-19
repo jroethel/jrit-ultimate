@@ -2,8 +2,18 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 
-/** landed, assessment, artefact (a published page), decision, settings (or memory), closed (without building). */
-export type Kind = 'landed' | 'assessment' | 'artefact' | 'decision' | 'settings' | 'closed'
+/**
+ * landed, assessment, artefact (a published page), decision, settings (or memory), closed (without building), moved (a
+ * to-do the user moved to another project).
+ */
+export type Kind =
+  | 'landed'
+  | 'assessment'
+  | 'artefact'
+  | 'decision'
+  | 'settings'
+  | 'closed'
+  | 'moved'
 
 /**
  * A link on a row: an `http(s)` `url` (with the page's `tailnet` address when it has one), a `conversation`, or a file

@@ -7,4 +7,5 @@ export const KINDS: readonly Kind[] = [
   'decision',
   'settings',
   'closed',
+  'moved',
 ]
