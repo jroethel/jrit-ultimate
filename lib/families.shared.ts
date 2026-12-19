@@ -63,8 +63,8 @@ const levels = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 export const isFamilyName = (name: string) =>
-  /^[a-z][a-z0-9-]{0,23}(\.[a-z0-9-]{1,23})?$/.test(name)
-const nameRule = 'lowercase letters, digits and -, with one . between provider and model family'
+  /^[a-z][a-z0-9-]{0,23}(\.[a-z0-9][a-z0-9.-]{0,31})?$/.test(name)
+const nameRule = 'lowercase letters, digits and -, then . and the model family'
 const isRef = (value: string) => /^[^/\s]+\/\S+$/.test(value)
 
 export function parseFamilies(value: unknown): {
@@ -131,12 +131,14 @@ export function mergeFamilies(...layers: ReturnType<typeof parseFamilies>[]): Fa
   for (const [name, spec] of Object.entries(families)) {
     const target = spec.alias && families[spec.alias]
     if (!target || target.alias) continue
+    const thinking = spec.thinking ?? target.thinking
+    const fast = spec.fast ?? target.fast
     families[name] = {
       color: spec.color,
       alias: spec.alias,
       ...(target.model ? { model: target.model } : {}),
-      ...(target.thinking ? { thinking: target.thinking } : {}),
-      ...(target.fast !== undefined ? { fast: target.fast } : {}),
+      ...(thinking ? { thinking } : {}),
+      ...(fast !== undefined ? { fast } : {}),
     }
   }
   return { families, assign }

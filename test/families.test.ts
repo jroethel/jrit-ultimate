@@ -137,6 +137,7 @@ it('names a family provider.model and lets a built-in point at one as a read-onl
     families: {
       'claude-code.opus': { model: 'claude-code/claude-opus-5-5', thinking: 'high' },
       tiny: { alias: 'claude-code.opus' },
+      design: { alias: 'claude-code.opus' },
     },
   })
   expect(familyTitle('claude-code.opus')).toBe('claude-code · opus')
@@ -144,13 +145,17 @@ it('names a family provider.model and lets a built-in point at one as a read-onl
     alias: 'claude-code.opus',
     color: 'emerald',
     model: 'claude-code/claude-opus-5-5',
-    thinking: 'high',
+    thinking: 'low',
   })
+  expect(config.families.design.thinking).toBe('high')
   expect(definitionRuns({ family: 'tiny' }, config).model?.modelId).toBe('claude-opus-5-5')
   expect(() => parseFamilies({ families: { 'my-own': { alias: 'claude-code.opus' } } })).toThrow(
     'only a built-in family',
   )
-  expect(() => parseFamilies({ families: { 'a.b.c': {} } })).toThrow('one . between')
+  expect(parseFamilies({ families: { 'zai.glm-5.3-flash': {} } }).families).toHaveProperty([
+    'zai.glm-5.3-flash',
+  ])
+  expect(() => parseFamilies({ families: { 'zai.': {} } })).toThrow('then . and the model family')
   expect(
     aliasProblem(families({ families: { tiny: { alias: 'zai.glm' } } }).families, 'tiny'),
   ).toMatch("zai.glm, which doesn't exist")

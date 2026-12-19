@@ -383,8 +383,7 @@ export function AddFamily(props: { view: FamiliesView }) {
   const name = () => input().trim().toLowerCase()
   const problem = () => {
     if (!name()) return undefined
-    if (!isFamilyName(name()))
-      return 'Lowercase letters, digits and -, with one . between provider and model family'
+    if (!isFamilyName(name())) return 'Lowercase letters, digits and -, then . and the model family'
     if (props.view.families.some((family) => family.name === name()))
       return 'There is a family of that name'
     return undefined
