@@ -119,8 +119,34 @@ async function lastErrorBeforeNextGeneration(tx: Tx, task: Generation, next?: Ge
   return { upper, assistant }
 }
 
-export function diagnose(error: string, assistant?: AssistantMessage) {
+const ZAI_USAGE_LIMIT = /"code":"1308".*reset at (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/
+const ZAI_UTC_OFFSET_HOURS = 8
+
+export function usageLimitReset(error: string) {
+  const match = ZAI_USAGE_LIMIT.exec(error)
+  if (!match) return undefined
+  const [year, month, day, hour, minute, second] = match.slice(1).map(Number)
+  return new Date(Date.UTC(year, month - 1, day, hour - ZAI_UTC_OFFSET_HOURS, minute, second))
+}
+
+const pad = (value: number) => String(value).padStart(2, '0')
+
+function localReset(reset: Date, now: number) {
+  const time = `${pad(reset.getHours())}:${pad(reset.getMinutes())}`
+  const day = `${reset.getFullYear()}-${pad(reset.getMonth() + 1)}-${pad(reset.getDate())}`
+  return new Date(now).toDateString() === reset.toDateString()
+    ? `${time} today`
+    : `${time} on ${day}`
+}
+
+export function diagnose(error: string, assistant?: AssistantMessage, now = Date.now()) {
   if (assistant && isRefusal(assistant)) return { hint: REFUSAL_HINT, temporary: false }
+  const reset = usageLimitReset(error)
+  if (reset)
+    return {
+      hint: `Usage limit reached; it resets at ${localReset(reset, now)}. Resume this conversation with a message then, or switch it to another model`,
+      temporary: false,
+    }
   if (rateLimited(error))
     return {
       hint: 'Still rate limited after Pi’s retries; once the limit resets (or the agent has another model), resume this conversation with a message',
@@ -387,12 +413,14 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           )
         }
         await runtime.commit(async (tx) => {
-          await host.emit(tx, RunFailed, {
-            text: `#${conversation} "${title}" failed: ${error}`,
-            owner: recipient === conversation && !task.input.delivery ? 'user' : 'ultimate',
-            conversation,
-          })
           const reported = await tx.doc(Reported, ROOT_CONVERSATION_ID)
+          const limited = usageLimitReset(error) !== undefined
+          if (!limited || !reported.failures.some((failure) => failure.error === error))
+            await host.emit(tx, RunFailed, {
+              text: `#${conversation} "${title}" failed: ${limited ? hint : error}`,
+              owner: recipient === conversation && !task.input.delivery ? 'user' : 'ultimate',
+              conversation,
+            })
           reported.failures.push({
             ...data,
             at: task.input.until - retryDelay(retries),
@@ -503,7 +531,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
       const { hint, temporary }: { hint?: string; temporary: boolean } = cutOffBySleep
         ? { temporary: true }
-        : (repeatedStall(error, previous) ?? diagnose(error, info.assistant))
+        : (repeatedStall(error, previous) ?? diagnose(error, info.assistant, end))
       await tx.createTask(
         Watchdog,
         {
