@@ -136,6 +136,7 @@ function record(
           cacheWrite,
           cost: cost.total,
           stopReason: message.stopReason,
+          ...(message.responseModel ? { responseModel: message.responseModel } : {}),
         }
         if (message.stopReason === 'error' || message.stopReason === 'aborted')
           finish(false, new Error(classify(message.stopReason, message.errorMessage)))

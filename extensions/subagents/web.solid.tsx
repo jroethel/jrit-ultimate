@@ -9,11 +9,13 @@ import { LandOnUltimate } from './land-on-ultimate.solid.tsx'
 import { AgentInput, AgentMessages } from './messages.solid.tsx'
 import { Agents, AgentsSummary } from './overview.solid.tsx'
 import { DefinitionFamilyNote } from './picker-note.solid.tsx'
-import { RunningSubagents } from './running.solid.tsx'
 import { talkToUltimate } from './ui.solid.tsx'
 
 export default defineWebExtension({
   tools: { subagent: SubagentCall },
+  compact: {
+    tools: [(call) => call.name === 'subagent' && (call.arguments?.action ?? 'start') === 'start'],
+  },
   entries: {
     'subagents.instruction': AgentInput,
     'subagents.report': AgentInput,
@@ -34,7 +36,6 @@ export default defineWebExtension({
   slots: {
     overlay: [DefinitionDialog, LandOnUltimate],
     'header.right': [AgentMessages],
-    'transcript.end': [RunningSubagents],
   },
   commands: [
     {

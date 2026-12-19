@@ -14,9 +14,9 @@ import { expect, it } from 'vitest'
 import { agentDefinitions, agentRoots, saveDefinition, saveOverlay } from '../lib/agents.ts'
 import { git, isolatable, noCommit, noRepository } from '../lib/git.ts'
 import { readJson, updateJson, writeJson } from '../lib/json-file.ts'
+import { decisionRoot, readDecision } from '../lib/project-setup.ts'
 import { readSettings, updateSettings, userEnv } from '../lib/settings.ts'
 import { shortTitle } from '../lib/title.ts'
-import { readDecision } from '../lib/project-setup.ts'
 import { temp } from './helpers.ts'
 
 it('titles a long Markdown prompt by its first meaningful line, cut short', () => {
@@ -247,16 +247,34 @@ it('trims git output, reports a failed command with its stderr and explains why 
   )
 })
 
-// A core SIGKILLed while it held Pi's trust.json lock left it for 10 s; the next core read its project as untrusted,
-// lost the project's setup and never resumed the turn it was killed in (test/e2e/supervisor-recovery.test.ts).
-it('reads a project decision while a killed process still holds the trust lock', async () => {
-  const userHome = await temp('ultimate-trust-lock-')
-  const projectRoot = join(await realpath(userHome), 'app')
-  const other = join(await realpath(userHome), 'other')
-  await mkdir(projectRoot)
-  await mkdir(other)
+it('reads a project trust decision while a killed process still holds the trust lock', async () => {
+  const userHome = await temp('ultimate-trust-')
+  const projectRoot = await realpath(await temp('ultimate-project-'))
   new ProjectTrustStore(join(userHome, '.ultimate')).set(projectRoot, true)
   await mkdir(join(userHome, '.ultimate/trust.json.lock'))
   expect(readDecision(projectRoot, userHome)).toEqual({ decision: true })
-  expect(readDecision(other, userHome)).toEqual({ decision: null })
+})
+
+it('reports a malformed trust store instead of reading a decision from it', async () => {
+  const userHome = await temp('ultimate-trust-')
+  const projectRoot = await realpath(await temp('ultimate-project-'))
+  await mkdir(join(userHome, '.ultimate'))
+  await writeFile(
+    join(userHome, '.ultimate/trust.json'),
+    JSON.stringify({ [projectRoot]: true, '/other': 'yes' }),
+  )
+  expect(readDecision(projectRoot, userHome)).toEqual({
+    decision: null,
+    error: expect.stringContaining('must be true, false, or null'),
+  })
+})
+
+it('owns the decision itself when its .git file is not a Git link', async () => {
+  const root = await realpath(await temp())
+  await writeFile(
+    join(root, '.git'),
+    'worldtree: /home/me/world/.worldtree/state/scoped/6/ws.sock\nworkspace: 6\n',
+  )
+  expect(decisionRoot(root)).toBe(root)
+  expect(readDecision(root, await temp())).toEqual({ decision: null })
 })

@@ -37,7 +37,6 @@ import type {
   HarnessSettings,
   ModelRef,
   Report,
-  CompactionPolicy,
   Page,
   Storage,
   SubmissionQuery,
@@ -59,6 +58,7 @@ import { delegatedCore, isolateWork, workMemoryMax, workSpawn } from '../lib/cgr
 import { applyHttpProxySettings, configureHttpDispatcher } from './http.ts'
 import type { ConversationSummary, Notice } from '../shared/protocol.ts'
 import { createDrainer } from './drain.ts'
+import { compactionProfile } from '../lib/compaction.ts'
 
 export { context }
 export type { DrainOptions, RestartOptions } from './drain.ts'
@@ -81,14 +81,6 @@ export function reportMessage({ error, ...info }: Report): string {
   const reason = 'reason' in info ? ` (${info.reason.replaceAll('_', ' ')})` : ''
   const about = parts.length > 0 ? `: ${parts.join(', ')}` : ''
   return `${info.kind.replaceAll('_', ' ')}${reason}${about}. ${String(error)}`
-}
-
-export function compactionProfile(contextWindow: number): Partial<CompactionPolicy> {
-  if (contextWindow >= 1_000_000)
-    return { reserveTokens: 32768, keepRecentTokens: 60000, backgroundTokens: 131072 }
-  if (contextWindow >= 500_000)
-    return { reserveTokens: 32768, keepRecentTokens: 40000, backgroundTokens: 65536 }
-  return {}
 }
 
 const maxNodeTimeoutMs = 2147483647
