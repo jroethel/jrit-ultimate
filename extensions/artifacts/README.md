@@ -15,7 +15,7 @@ sanitized as in the transcript, and the page forbids scripts; relative links to 
 pages. Front matter shows folded above the text. Each block (paragraph, heading, list item, table row, code block) carries `data-source-line`, its line
 in the `.md` file, for tools that annotate the page. The page follows the reader's light or dark scheme.
 
-**Keeping it current.** `.artifact.json` records the `source` path and a `stamp` of its files' names, sizes and
+**Keeping it current.** For local and global pages, `.artifact.json` records the `source` path and a `stamp` of its files' names, sizes and
 modification times. On the machine that published it, `list` stamps the source again and reports `onDisk`
 (`same`, `changed`, `missing`); the Artifacts tab marks a changed page and its Refresh button calls `refresh {path}`,
 which publishes it again from the source. No agent is involved. It returns the desktop link and, once mapped, the tailnet link, and emits `artifacts.published` (`slug`,
