@@ -7,7 +7,17 @@ assets; `slug` (lowercase letters, digits, dashes) defaults from the title. The 
 `<root>/<slug>/`, never links them, so a symlink in the source cannot reach outside the root and the source can be
 deleted afterwards. It skips dotfiles, symlinks and every type it does not serve, among them JSON (Archify's receipts
 name absolute local paths). Publishing the same slug again replaces the content and keeps the address; no versions are
-kept. It returns the desktop link and, once mapped, the tailnet link, and emits `artifacts.published` (`slug`,
+kept.
+
+**Markdown.** A `.md` (or `.markdown`) file, given directly or inside the folder, is rendered to a `.html` page of the
+same name when it is published (GFM: tables, task lists, footnotes). Raw HTML in it is dropped, links and images are
+sanitized as in the transcript, and the page forbids scripts; relative links to sibling `.md` files point at their
+pages. Front matter shows folded above the text. The page follows the reader's light or dark scheme.
+
+**Keeping it current.** `.artifact.json` records the `source` path and a `stamp` of its files' names, sizes and
+modification times. On the machine that published it, `list` stamps the source again and reports `onDisk`
+(`same`, `changed`, `missing`); the Artifacts tab marks a changed page and its Refresh button calls `refresh {path}`,
+which publishes it again from the source. No agent is involved. It returns the desktop link and, once mapped, the tailnet link, and emits `artifacts.published` (`slug`,
 `title`, `desktop`, `tailnet?`, `conversation`).
 
 **Nothing is ever deleted automatically.** Remove a page by deleting its folder in the root.
@@ -43,6 +53,7 @@ by publishing it again from a branch.
 ## Actions
 
 - `list` returns `{ pages }`: every page in every scope, newest first, with its scope, address, links and folder.
+- `refresh { path }` publishes the page at `path` again from its recorded source, on the machine that published it.
 - `move { slug, from, to }` (`local` or `global`) returns `{ path }`, the page's new address.
 
 ## The server
