@@ -26,6 +26,10 @@ export async function moveAgent(name: string, family: string) {
   return moveDefinition(name, family, await api.action(DefinitionsAction, null))
 }
 
+/** A line under an agent's row in Settings › Agents, for the agent named `agent` running on `family`. */
+export { AgentRowNote } from './row-note.web.ts'
+export type { AgentRowNoteProps } from './row-note.web.ts'
+
 /** Open the primary agent's standing conversation on the Agent surface. */
 export async function talkToUltimate(
   actions: Pick<UltimateActions, 'switchConversation' | 'showSurface'>,

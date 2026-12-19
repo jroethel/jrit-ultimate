@@ -72,6 +72,8 @@ export type FamilyView = {
   model?: string
   thinking?: ModelThinkingLevel
   fast?: boolean
+  /** A built-in family upstream's agents and features name, kept as a read-only pointer to this family. */
+  alias?: string
   /** Pi's default model and thinking, which a default family without its own runs. */
   follows?: string
   followsThinking?: ModelThinkingLevel

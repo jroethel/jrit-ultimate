@@ -7,6 +7,7 @@ export type FamilySpec = {
   thinking?: ModelThinkingLevel
   color?: string
   fast?: boolean
+  alias?: string
 }
 
 export type Families = {
@@ -61,7 +62,9 @@ export const agentUser = (name: string) => `agent/${name}`
 const levels = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
-export const isFamilyName = (name: string) => /^[a-z][a-z0-9-]{0,23}$/.test(name)
+export const isFamilyName = (name: string) =>
+  /^[a-z][a-z0-9-]{0,23}(\.[a-z0-9-]{1,23})?$/.test(name)
+const nameRule = 'lowercase letters, digits and -, with one . between provider and model family'
 const isRef = (value: string) => /^[^/\s]+\/\S+$/.test(value)
 
 export function parseFamilies(value: unknown): {
@@ -75,10 +78,15 @@ export function parseFamilies(value: unknown): {
   if (value.families !== undefined && !isObject(value.families))
     throw new Error('modelFamilies.families must be an object')
   for (const [name, spec] of Object.entries(value.families ?? {})) {
-    if (!isFamilyName(name))
-      throw new Error(`modelFamilies.families.${name}: lowercase letters, digits and - only`)
+    if (!isFamilyName(name)) throw new Error(`modelFamilies.families.${name}: ${nameRule}`)
     if (!isObject(spec)) throw new Error(`modelFamilies.families.${name} must be an object`)
-    const { model, thinking, color, fast } = spec
+    const { model, thinking, color, fast, alias } = spec
+    if (alias !== undefined && (typeof alias !== 'string' || !isFamilyName(alias)))
+      throw new Error(`modelFamilies.families.${name}.alias must be a family name`)
+    if (alias !== undefined && !Object.hasOwn(BUILTIN_FAMILIES, name))
+      throw new Error(
+        `modelFamilies.families.${name}.alias: only a built-in family (${Object.keys(BUILTIN_FAMILIES).join(', ')}) can be an alias`,
+      )
     if (model !== undefined && (typeof model !== 'string' || !isRef(model)))
       throw new Error(`modelFamilies.families.${name}.model must be "provider/id"`)
     if (thinking !== undefined && (typeof thinking !== 'string' || !levels.has(thinking)))
@@ -96,6 +104,7 @@ export function parseFamilies(value: unknown): {
       ...(thinking ? { thinking: thinking as ModelThinkingLevel } : {}),
       ...(color ? { color } : {}),
       ...(fast !== undefined ? { fast } : {}),
+      ...(alias ? { alias } : {}),
     }
   }
   if (value.assign !== undefined && !isObject(value.assign))
@@ -119,6 +128,17 @@ export function mergeFamilies(...layers: ReturnType<typeof parseFamilies>[]): Fa
     }
     Object.assign(assign, layer.assign)
   }
+  for (const [name, spec] of Object.entries(families)) {
+    const target = spec.alias && families[spec.alias]
+    if (!target || target.alias) continue
+    families[name] = {
+      color: spec.color,
+      alias: spec.alias,
+      ...(target.model ? { model: target.model } : {}),
+      ...(target.thinking ? { thinking: target.thinking } : {}),
+      ...(target.fast !== undefined ? { fast: target.fast } : {}),
+    }
+  }
   return { families, assign }
 }
 
@@ -133,7 +153,19 @@ export const refName = (ref: ModelRef) => `${ref.provider}/${ref.modelId}`
 export const familyTitle = (name: string) =>
   name === DEFAULT_FAMILY
     ? 'Ultimate'
-    : name.charAt(0).toUpperCase() + name.slice(1).replaceAll('-', ' ')
+    : name.includes('.')
+      ? name.replace('.', ' · ')
+      : name.charAt(0).toUpperCase() + name.slice(1).replaceAll('-', ' ')
+
+export const aliasProblem = (families: Families['families'], name: string) => {
+  const alias = families[name]?.alias
+  if (!alias) return undefined
+  if (!Object.hasOwn(families, alias))
+    return `${name} is an alias of ${alias}, which doesn't exist: add ${alias} or fix modelFamilies.families.${name}.alias in your settings`
+  if (families[alias].alias)
+    return `${name} is an alias of ${alias}, itself an alias: point ${name} at a provider + model family`
+  return undefined
+}
 
 export const familyColor = (color: string | undefined) =>
   color && Object.hasOwn(FAMILY_COLORS, color)
