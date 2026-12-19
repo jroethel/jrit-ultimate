@@ -13,7 +13,7 @@ results, the pause's parked runs, armed automations) and stores nothing.
 - **Waiting on something else:** a branch in the lander queue, one with an armed timer, one whose report waits for
   its starter to be free, an idle branch (a guess: whoever got its last message), and the last one-way message to
   another project that nothing came back from yet (a guess).
-- **@ultimate's list:** @ultimate's open to-dos, shown as written.
+- **To-dos:** @ultimate's open to-dos, shown as written.
 - **Parked:** runs the pause holds, and to-dos whose text says PARKED or ON HOLD (a guess from the text).
 
 An open branch is one that is not concluded and has not landed since its last input. A state the app records is
