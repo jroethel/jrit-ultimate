@@ -55,7 +55,7 @@ it('limits conversation listings before enforcing the 1 MiB response cap', async
       watchTaskGraph: async () => ({ stop: async () => {}, value: { tasks: {} } }),
       snapshot: async () => undefined,
       commit: async (read: (tx: unknown) => unknown) =>
-        read({ scanConversations: () => ({ items }) }),
+        read({ scanConversations: () => ({ items }), scanEntries: () => ({ items: [] }) }),
     }),
   })
   const ctx = { host, signal: new AbortController().signal } as ActionContext
