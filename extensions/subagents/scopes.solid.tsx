@@ -199,10 +199,13 @@ export function LayersHelp() {
               it.
             </li>
             <li>
-              Saving here writes this project's families, only for you. Move to user in a family's
-              editor puts it in every project.
+              Saving here writes this project's families, only for you. Move in a family's editor
+              puts it in user (every project) or the repo, back too.
             </li>
-            <li>Team families: edit the repo's settings file.</li>
+            <li>
+              A family moved to the repo changes its settings file and waits for your commit; then
+              it applies to everyone who uses the repo.
+            </li>
           </ul>
         </HelpPart>
         <HelpPart title="Agent definitions">
