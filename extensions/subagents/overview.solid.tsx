@@ -69,7 +69,7 @@ export function AgentsSummary() {
     <Show when={families()}>
       {(view) => (
         <>
-          {view().families.length} families
+          {view().families.filter((family) => !family.alias).length} families
           <Show when={defaultModel()}>{(model) => <> · default {model()}</>}</Show>
         </>
       )}
