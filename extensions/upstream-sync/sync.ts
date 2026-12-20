@@ -32,6 +32,7 @@ const QUIET_MS = 3 * 3600_000
 const RETRY_MS = 3600_000
 export const PUSH_RETRY_MS = 60_000
 const GIT_TIMEOUT_MS = 300_000
+const MAX_BASE_MOVES = 3
 
 const count = (value: unknown, fallback: number, min: number) =>
   typeof value === 'number' && Number.isInteger(value) && value >= min ? value : fallback
@@ -203,6 +204,9 @@ export type Env = {
 }
 
 type Info = { base: string; target: string; count: number } & Partial<Status>
+
+const mergeMessage = (info: Info) =>
+  `Merge HazAT/ultimate ${short(info.target)} (${info.count} commits)`
 
 export class Sync {
   readonly env: Env
@@ -539,7 +543,6 @@ export class Sync {
       held &&
       (previous.state === 'conflict' ||
         (previous.state === 'failed' &&
-          previous.base === base &&
           (await conflictResolved(this.worktree(), previous.target, previous.conflicts))))
     )
       return this.finishConflict(config, previous, base)
@@ -605,14 +608,13 @@ export class Sync {
     const worktree = this.worktree()
     await this.dropWorktree()
     await git(this.env.clone, 'worktree', 'add', '--quiet', '--detach', worktree, info.base)
-    const message = `Merge HazAT/ultimate ${short(info.target)} (${info.count} commits)`
     const merged = await tryGit(
       worktree,
       'merge',
       '--no-ff',
       '--no-edit',
       '-m',
-      message,
+      mergeMessage(info),
       info.target,
     )
     if (!merged.ok) {
@@ -634,12 +636,6 @@ export class Sync {
 
   private async finishConflict(config: Config, previous: Status, base: string) {
     const worktree = this.worktree()
-    if (previous.base !== base)
-      return this.failed(
-        config,
-        previous,
-        `${this.env.clone} moved since the merge started; check again for a fresh merge.`,
-      )
     const remaining = lines(await git(worktree, 'diff', '--name-only', '--diff-filter=U'))
     if (remaining.length)
       return this.fire(
@@ -667,7 +663,74 @@ export class Sync {
         previous,
         `${worktree} does not hold the merge of ${short(target)}`,
       )
-    return this.checkAndLand(config, { ...previous, base, target, count: previous.count ?? 0 })
+    const info = {
+      ...previous,
+      base: previous.base!,
+      target,
+      count: previous.count ?? 0,
+    }
+    if (previous.base !== base) return this.followBase(config, info, 0)
+    if ((await tryGit(worktree, 'rev-parse', '-q', '--verify', 'HEAD^2')).out === base)
+      await this.reparent(info)
+    return this.checkAndLand(config, info)
+  }
+
+  private async reparent(info: Info) {
+    const worktree = this.worktree()
+    const commit = await git(
+      worktree,
+      'commit-tree',
+      'HEAD^{tree}',
+      '-p',
+      info.base,
+      '-p',
+      info.target,
+      '-m',
+      mergeMessage(info),
+    )
+    await git(worktree, 'reset', '--quiet', '--hard', commit)
+  }
+
+  private async followBase(config: Config, info: Info, moves: number) {
+    const clone = this.env.clone
+    const worktree = this.worktree()
+    if (moves >= MAX_BASE_MOVES)
+      return this.failed(
+        config,
+        info,
+        `${clone} moved ${moves} times during the checks (other landings); Merge again once landings are quiet.`,
+      )
+    if (!(await this.contains(info.base, 'HEAD')))
+      return this.failed(
+        config,
+        info,
+        `${clone} was reset away from ${short(info.base)} during the merge; Merge again for a fresh merge.`,
+      )
+    const next = { ...info, base: await git(clone, 'rev-parse', 'HEAD') }
+    await this.setStatus(config, {
+      ...next,
+      state: 'checking',
+      step: undefined,
+      message: `${clone} moved to ${short(next.base)}; merging it and checking again.`,
+    })
+    const merged = await tryGit(worktree, 'merge', '--no-edit', next.base)
+    if (!merged.ok) {
+      const conflicts = lines(await git(worktree, 'diff', '--name-only', '--diff-filter=U'))
+      if (!conflicts.length)
+        throw new Error(`merge of ${next.base} failed: ${merged.err || merged.out}`)
+      return this.fire(
+        config,
+        {
+          ...next,
+          state: 'conflict',
+          conflicts,
+          message: `${clone} moved to ${short(next.base)} and merging it conflicts in ${conflicts.length} files; resolve in ${worktree}, commit, then approve.`,
+        },
+        `upstream-sync conflict: ${clone} moved to ${short(next.base)} during the merge of ${info.count} HazAT commits (${short(info.target)}), and merging it conflicts in ${conflicts.join(', ')}. The merge waits in ${worktree}: resolve it there with the user, commit, then call upstream-sync approve.`,
+      )
+    }
+    await this.reparent(next)
+    return this.checkAndLand(config, next, moves + 1)
   }
 
   private failed(config: Config, info: Partial<Status>, message: string, log?: string) {
@@ -721,7 +784,7 @@ export class Sync {
     }
   }
 
-  private async checkAndLand(config: Config, info: Info): Promise<Message | undefined> {
+  private async checkAndLand(config: Config, info: Info, moves = 0): Promise<Message | undefined> {
     const clone = this.env.clone
     const { branch } = config
     for (const [index, check] of config.checks.entries()) {
@@ -745,15 +808,14 @@ export class Sync {
       }
     }
     const merge = await git(this.worktree(), 'rev-parse', 'HEAD')
-    if (
-      (await git(clone, 'rev-parse', 'HEAD')) !== info.base ||
-      (await git(clone, 'rev-parse', '--abbrev-ref', 'HEAD')) !== branch
-    )
+    if ((await git(clone, 'rev-parse', '--abbrev-ref', 'HEAD')) !== branch)
       return this.failed(
         config,
         info,
-        `${clone} moved during the checks; the next check merges again.`,
+        `${clone} left ${branch} during the checks; switch it back, then Merge again.`,
       )
+    if ((await git(clone, 'rev-parse', 'HEAD')) !== info.base)
+      return this.followBase(config, info, moves)
     await this.remember({ landed: merge, pushAt: undefined })
     const outcome = await this.pushOutcome(config, merge, info.target)
     if (outcome.kind === 'offline') {

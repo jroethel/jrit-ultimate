@@ -474,3 +474,31 @@ it('landing a resolved conflict with uncommitted edits in the worktree fails bef
   expect(await one(sync.tick())).toMatch(/^upstream-sync failed: .*has uncommitted changes/)
   expect(await head(clone)).toBe(before)
 })
+
+it('a landing that moves the clone during the checks of a resolved merge is merged in, checked again and lands', async () => {
+  const { dir, up, clone, sync, writePrefs, config, flag, one, worktree } = await setup({
+    autoMerge: true,
+  })
+  await commit(up, 'fork.txt', 'theirs')
+  await sync.check(await config(), false)
+  await writeFile(join(worktree, 'fork.txt'), 'both')
+  await git(worktree, 'commit', '-qam', 'resolved')
+  const target = await head(up)
+  const runs = join(dir, 'runs')
+  const landing = `git -C ${clone} -c user.name=t -c user.email=t@t commit -q --allow-empty -m landed`
+  await writePrefs({
+    checks: [
+      {
+        command: `echo >> ${runs}; test -e ${runs}.moved || { touch ${runs}.moved; ${landing}; }`,
+        timeout: 30,
+      },
+    ],
+  })
+  await flag('approve')
+  expect(await one(sync.tick())).toMatch(/^upstream-sync merged/)
+  expect((await readFile(runs, 'utf8')).length).toBe(2)
+  expect(await git(clone, 'log', '-1', '--format=%s', 'HEAD^1')).toBe('landed')
+  expect(await head(clone, 'HEAD^2')).toBe(target)
+  expect(await readFile(join(clone, 'fork.txt'), 'utf8')).toBe('both')
+  expect(await originHead(clone)).toBe(await head(clone))
+})
