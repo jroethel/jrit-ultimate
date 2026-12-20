@@ -80,7 +80,7 @@ import {
   SubagentsApi,
 } from './api.ts'
 import type { ChildFailuresService, SubagentsService } from './api.ts'
-import { definitionRuns, firstRunnable, refName, refOf } from '../../lib/families.shared.ts'
+import { allOff, definitionRuns, firstRunnable, refName, refOf } from '../../lib/families.shared.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
 import {
   DefinitionAction,
@@ -784,6 +784,8 @@ export default function subagents(
     }
     if (args.family !== undefined && !pinned) delete definition.model
     const runs = definitionRuns(definition, families)
+    if (explicitSelectionRequiresLogin && runs.off && !previewModel())
+      throw new Error(allOff(runs.family!))
     if (explicitSelectionRequiresLogin && runs.model && !previewModel()) {
       const available = host.modelRuntime.getAvailableSnapshot()
       const runnable = firstRunnable(runs, definition.thinking, (each) => hasLogin(available, each))

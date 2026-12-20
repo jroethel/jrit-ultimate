@@ -615,6 +615,32 @@ it('names the actual model when a named agent falls back to its parent', async (
   expect(result.text).toContain('running on faux/faux-1')
 })
 
+it('refuses a family whose every model is off on this host, and says so when a named agent falls back', async () => {
+  const f = await fixture()
+  await mkdir(join(f.userHome, '.ultimate'), { recursive: true })
+  await writeFile(
+    join(f.userHome, '.ultimate/model-families.json'),
+    JSON.stringify({
+      off: ['faux/faux-1'],
+      recent: { families: { solo: { model: 'faux/faux-1' } } },
+    }),
+  )
+  const refused = await call(f.opened, {
+    action: 'start',
+    label: 'scan',
+    family: 'solo',
+    task: 'Scan',
+  })
+  expect(refused.text).toContain('every model of family solo is off on this host')
+  expect(await children(f.opened)).toHaveLength(0)
+  await writeFile(
+    join(f.ultimateRoot, 'agents/planner.md'),
+    '---\nname: planner\ndescription: Plans\nfamily: solo\n---\nPlan.',
+  )
+  const fallback = await call(f.opened, { action: 'start', agent: 'planner', task: 'Plan' })
+  expect(fallback.text).toContain('planner: every model of family solo is off on this host')
+})
+
 it('makes an agent on the fly from the call, read-only without a worktree, and refuses a model without a login', async () => {
   const f = await fixture()
   const noLogin = await call(f.opened, {
