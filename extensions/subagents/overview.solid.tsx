@@ -90,12 +90,17 @@ export function Agents() {
   const [wrote, setWrote] = createSignal<string>()
   const definitions = () => data()?.definitions ?? []
   const errors = () => data()?.errors ?? []
-  const byFamily = createMemo(() => Map.groupBy(definitions(), (item) => item.runs?.family))
-  const byScope = createMemo(() => Map.groupBy(families()?.families ?? [], familyScope))
+  const carrierOf = (name: string | undefined) =>
+    families()?.families.find((family) => family.name === name)?.alias ?? name
+  const byFamily = createMemo(() =>
+    Map.groupBy(definitions(), (item) => carrierOf(item.runs?.family)),
+  )
+  const byScope = createMemo(() =>
+    Map.groupBy(families()?.families.filter((family) => !family.alias) ?? [], familyScope),
+  )
   const featuresByFamily = createMemo(() =>
-    Map.groupBy(
-      families()?.users.filter((item) => item.kind === 'feature') ?? [],
-      (item) => item.family,
+    Map.groupBy(families()?.users.filter((item) => item.kind === 'feature') ?? [], (item) =>
+      carrierOf(item.family),
     ),
   )
 
@@ -283,16 +288,40 @@ function FamilyGroup(props: {
                 </span>
                 <LayerMarks family={family()} />
                 <span class="min-w-0 truncate text-muted-foreground">
-                  <Show when={family().alias}>
-                    {(alias) => <span>→ {familyTitle(alias())} · </span>}
+                  <Show
+                    when={family().order?.length}
+                    fallback={
+                      <>
+                        {model() ? modelIdOf(model()!) : 'no model'}
+                        <Show when={thinking()}>
+                          <span class="text-muted-foreground/70"> · {thinking()}</span>
+                        </Show>
+                      </>
+                    }
+                  >
+                    <For each={family().order}>
+                      {(entry, index) => (
+                        <>
+                          <Show when={index() > 0}>
+                            <span class="text-muted-foreground/50"> → </span>
+                          </Show>
+                          {modelIdOf(entry.model)}
+                          <Show when={entry.thinking}>
+                            <span class="text-muted-foreground/70"> ({entry.thinking})</span>
+                          </Show>
+                        </>
+                      )}
+                    </For>
                   </Show>
-                  {model() ? modelIdOf(model()!) : 'no model'}
-                  <Show when={thinking()}>
-                    <span class="text-muted-foreground/70"> · {thinking()}</span>
+                  <Show when={family().aliases?.length}>
+                    <span class="text-muted-foreground/60">
+                      {' '}
+                      · also {family().aliases!.join(', ')}
+                    </span>
                   </Show>
                 </span>
                 <span class="ml-auto shrink-0 pl-2 text-[0.6563rem] text-muted-foreground/60 opacity-0 transition-opacity group-hover/family:opacity-100">
-                  {family().alias ? 'read-only' : 'edit'}
+                  edit
                 </span>
               </FamilyPopover>
               <Show when={note()}>
