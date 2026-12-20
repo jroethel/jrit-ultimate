@@ -1,6 +1,6 @@
 import {
   ArrowLeft,
-  ArrowRightLeft,
+  CloudOff,
   Columns3,
   Crosshair,
   ExternalLink,
@@ -20,7 +20,7 @@ import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { CopyValue } from '@/components/ui/copy-value.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { Toggle } from '@/components/ui/toggle.solid.tsx'
+import { Toggle, ToggleGroup } from '@/components/ui/toggle.solid.tsx'
 import {
   Header,
   ROOT,
@@ -42,7 +42,7 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import type { Scope } from '../artifacts/refs.ts'
-import { ListAction, MoveAction, RefreshAction } from '../artifacts/refs.ts'
+import { AvailableAction, ListAction, MoveAction, RefreshAction } from '../artifacts/refs.ts'
 import { openOnCanvas } from '../canvas/ui.solid.tsx'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import {
@@ -57,12 +57,15 @@ import {
   artifactsOf,
   asArtGrouping,
   asScope,
+  availableWords,
+  existsHint,
   groupArtifacts,
   inScope,
   keyOf,
   scopeFilters,
   scopeHint,
   scopeWord,
+  scopes,
   searchedArtifacts,
 } from './artifacts.web.ts'
 import type { ArtGrouping, Artifact, ScopeFilter } from './artifacts.web.ts'
@@ -83,11 +86,33 @@ function ScopeBadge(props: { scope: Scope }) {
   return (
     <span
       class="inline-flex shrink-0 items-center gap-1 rounded border border-border/70 px-1 text-[0.625rem] leading-4"
-      title={scopeHint[props.scope]}
+      title={existsHint[props.scope]}
     >
       <Dynamic aria-hidden="true" class="size-2.5" component={scopeIcons[props.scope]} />
       {scopeWord[props.scope]}
     </span>
+  )
+}
+
+function AlsoIn(props: { page: Artifact }) {
+  const others = () =>
+    scopes.filter((scope) => scope !== props.page.scope && props.page.available.includes(scope))
+  return (
+    <Show when={others().length > 0}>
+      <span
+        class="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground/70"
+        title={`Also available in ${others()
+          .map((scope) => scopeWord[scope])
+          .join(' and ')}`}
+      >
+        +
+        <For each={others()} keyed={false}>
+          {(scope) => (
+            <Dynamic aria-hidden="true" class="size-2.5" component={scopeIcons[scope()]} />
+          )}
+        </For>
+      </span>
+    </Show>
   )
 }
 
@@ -216,7 +241,7 @@ function Card(props: {
     <li data-artifact={keyOf(props.page)} data-unread={props.page.read ? undefined : ''}>
       <Button
         aria-current={props.current ? 'true' : undefined}
-        aria-label={`Open ${props.page.title} (${scopeWord[props.page.scope]}${props.page.read ? '' : ', unread'})`}
+        aria-label={`Open ${props.page.title} (in ${scopeWord[props.page.scope]}, available in ${availableWords(props.page).join(', ')}${props.page.unavailable ? ', not on this machine' : ''}${props.page.read ? '' : ', unread'})`}
         class={cn(
           'flex h-auto w-full flex-col items-stretch gap-1 rounded-md px-3 py-2.5 text-left font-normal whitespace-normal hover:bg-accent/40',
           props.board && 'border border-border/70 bg-card px-2.5 py-2',
@@ -229,8 +254,15 @@ function Card(props: {
       >
         <span class={cn(meta, 'flex min-w-0 items-center gap-1.5')}>
           <ScopeBadge scope={props.page.scope} />
+          <AlsoIn page={props.page} />
           <Show when={props.page.project}>
             {(project) => <span class="min-w-0 truncate">{project()}</span>}
+          </Show>
+          <Show when={props.page.unavailable}>
+            <span class="inline-flex shrink-0 items-center gap-1" title={props.page.unavailable}>
+              <CloudOff aria-hidden="true" class="size-2.5" />
+              not here
+            </span>
           </Show>
           <Show when={props.page.onDisk === 'changed'}>
             <span
@@ -252,12 +284,13 @@ function Card(props: {
           class={cn(
             'line-clamp-2 text-[0.8125rem] leading-5 break-words',
             props.page.read ? 'text-foreground/75' : 'font-medium text-foreground',
+            props.page.unavailable && 'text-muted-foreground',
           )}
         >
           {props.page.title}
         </span>
         <span class={meta}>
-          {plural(props.page.pages.length, 'page')}
+          {props.page.unavailable ? 'not on this machine' : plural(props.page.pages.length, 'page')}
           <Show when={props.page.conversation}>{(id) => <> · #{id()}</>}</Show>
         </span>
       </Button>
@@ -309,18 +342,105 @@ function SourceLine(props: { page: Artifact; onRefreshed: () => void }) {
   )
 }
 
+function Location(props: { page: Artifact; onChanged: (path: string) => void }) {
+  const [failed, setFailed] = createSignal<string>()
+  const [busy, setBusy] = createSignal(false)
+  const run = (write: () => Promise<{ path: string }>) => {
+    setBusy(true)
+    setFailed(undefined)
+    return write()
+      .then(({ path }) => props.onChanged(path))
+      .catch((error: unknown) => setFailed(error instanceof Error ? error.message : String(error)))
+      .finally(() => setBusy(false))
+  }
+  const exists = () => props.page.scope
+  const available = () => scopes.filter((scope) => props.page.available.includes(scope))
+  return (
+    <section class="mt-5 flex flex-col gap-2.5" data-artifact-location>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span class={cn(meta, 'w-20 shrink-0')}>Exists in</span>
+        <SegmentedControl
+          aria-label={`Where ${props.page.title} is stored`}
+          disabled={busy()}
+          onValueChange={(to) => {
+            const { path, scope } = props.page
+            if (to && to !== scope) void run(() => api.action(MoveAction, { path, to }))
+          }}
+          value={exists()}
+        >
+          <For each={scopes}>
+            {(scope) => (
+              <SegmentedControlItem class={segment} title={existsHint[scope]} value={scope}>
+                <Dynamic aria-hidden="true" class="size-3" component={scopeIcons[scope]} />
+                {scopeWord[scope]}
+              </SegmentedControlItem>
+            )}
+          </For>
+        </SegmentedControl>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span class={cn(meta, 'w-20 shrink-0')}>Available in</span>
+        <ToggleGroup<Scope>
+          aria-label={`Where ${props.page.title} is listed`}
+          class="rounded-md border border-border/70 p-0.5"
+          disabled={busy()}
+          multiple
+          onValueChange={(next) => {
+            const { path, scope, available: before } = props.page
+            const wanted = [...new Set([scope, ...next])]
+            if (wanted.length !== before.length)
+              void run(() => api.action(AvailableAction, { path, in: wanted }))
+          }}
+          value={available()}
+        >
+          <For each={scopes}>
+            {(scope) => (
+              <Toggle
+                class={cn(
+                  segment,
+                  'h-6 text-muted-foreground data-disabled:cursor-default data-disabled:opacity-100',
+                )}
+                disabled={scope === props.page.scope}
+                size={null}
+                title={
+                  scope === props.page.scope
+                    ? `It is stored here, so it is always available here`
+                    : scopeHint[scope]
+                }
+                value={scope}
+              >
+                <Dynamic aria-hidden="true" class="size-3" component={scopeIcons[scope]} />
+                {scopeWord[scope]}
+              </Toggle>
+            )}
+          </For>
+        </ToggleGroup>
+      </div>
+      <p class={cn(meta, 'text-[0.6875rem]')}>
+        One copy, stored in {scopeWord[props.page.scope].toLowerCase()}; every other place links to
+        it, and its addresses keep working when it moves.
+        <Show when={props.page.scope === 'project' || props.page.available.includes('project')}>
+          {' '}
+          Project changes are committed on the checkout's branch.
+        </Show>
+      </p>
+      <Show when={failed()}>
+        {(message) => <p class="text-[0.75rem] text-destructive">{message()}</p>}
+      </Show>
+    </section>
+  )
+}
+
 function Reading(props: {
   page: Artifact
   now: number
   phone: boolean
-  onMoved: () => void
+  onMoved: (path: string) => void
   onRefreshed: () => void
   onBack: () => void
   onClose?: () => void
 }) {
-  const [moving, setMoving] = createSignal(false)
   const canvas = useEnabled('canvas')
-  const other = () => (props.page.scope === 'local' ? 'global' : 'local')
   return (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-artifact-open={keyOf(props.page)}>
       <Show when={props.phone || props.onClose}>
@@ -371,17 +491,32 @@ function Reading(props: {
             {props.page.title}
           </h2>
           <p class="mt-1 text-[0.875rem] text-muted-foreground">
-            {scopeHint[props.page.scope]}.
+            {existsHint[props.page.scope]}.
             <Show when={props.page.published && props.page.published !== props.page.updated}>
               {' '}
               First published {dayWord(props.page.published!, props.now)}.
             </Show>
           </p>
+          <Show when={props.page.unavailable}>
+            {(why) => (
+              <div
+                class="mt-4 flex items-start gap-2 rounded-md border border-border/70 px-3 py-2 text-[0.8125rem] text-muted-foreground"
+                data-artifact-unavailable
+              >
+                <CloudOff class="mt-0.5 size-3.5 shrink-0" />
+                <span>Not on this machine. {why()}</span>
+              </div>
+            )}
+          </Show>
           <SourceLine onRefreshed={props.onRefreshed} page={props.page} />
           <div class="mt-4 flex flex-wrap items-center gap-2">
             <Show
-              when={linkOf(props.page)}
-              fallback={<span class={meta}>No link yet: the pages server is starting.</span>}
+              when={!props.page.unavailable && linkOf(props.page)}
+              fallback={
+                <Show when={!props.page.unavailable}>
+                  <span class={meta}>No link yet: the pages server is starting.</span>
+                </Show>
+              }
             >
               {(href) => (
                 <Button
@@ -396,7 +531,7 @@ function Reading(props: {
                 />
               )}
             </Show>
-            <Show when={canvas()}>
+            <Show when={canvas() && !props.page.unavailable}>
               <Button
                 aria-label={`Open ${props.page.title} on the canvas`}
                 onClick={() => openOnCanvas(`${props.page.path}${props.page.pages[0] ?? ''}`)}
@@ -424,31 +559,10 @@ function Reading(props: {
                 </Button>
               )}
             </Show>
-            <Show when={props.page.scope !== 'project'}>
-              <Button
-                aria-label={`Move ${props.page.title} to ${scopeWord[other()]}`}
-                class="text-muted-foreground"
-                disabled={moving()}
-                onClick={() => {
-                  setMoving(true)
-                  return api
-                    .action(MoveAction, {
-                      slug: props.page.slug,
-                      from: props.page.scope as 'local' | 'global',
-                      to: other(),
-                    })
-                    .then(() => props.onMoved())
-                    .finally(() => setMoving(false))
-                }}
-                size="sm"
-                title={`${scopeHint[other()]}; the old link redirects`}
-                variant="ghost"
-              >
-                <ArrowRightLeft class="size-3.5" />
-                Move to {scopeWord[other()]}
-              </Button>
-            </Show>
           </div>
+          <Show when={!props.page.unavailable}>
+            <Location onChanged={props.onMoved} page={props.page} />
+          </Show>
           <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-border/60 pt-5 font-mono text-[0.75rem]">
             <Show when={props.page.desktop}>
               {(desktop) => (
@@ -482,12 +596,14 @@ function Reading(props: {
                 </>
               )}
             </Show>
-            <dt class="text-muted-foreground">Files</dt>
-            <dd class="min-w-0">
-              <CopyValue field="folder" value={props.page.folder}>
-                {elidePath(props.page.folder, 64)}
-              </CopyValue>
-            </dd>
+            <Show when={!props.page.unavailable}>
+              <dt class="text-muted-foreground">Files</dt>
+              <dd class="min-w-0">
+                <CopyValue field="folder" value={props.page.folder}>
+                  {elidePath(props.page.folder, 64)}
+                </CopyValue>
+              </dd>
+            </Show>
           </dl>
           <Show when={props.page.pages.length > 1}>
             <section class="mt-6">
@@ -713,7 +829,7 @@ export function ArtifactsSurface() {
       {(page) => (
         <Reading
           now={now()}
-          onMoved={() => void list.refetch().then(() => setSelected(null))}
+          onMoved={(path) => void list.refetch().then(() => setSelected({ key: path, open: true }))}
           onRefreshed={() => void list.refetch()}
           onBack={close}
           onClose={!phone() && board() ? close : undefined}
