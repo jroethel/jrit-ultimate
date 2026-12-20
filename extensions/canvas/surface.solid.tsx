@@ -1,5 +1,5 @@
 import { ChevronDown, Crosshair, Library, MousePointer2, Send, Trash2 } from '@lucide/solid'
-import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   DropdownMenu,
@@ -29,6 +29,7 @@ import {
   useViewport,
   writingAs,
 } from '@/sdk/solid'
+import { debounce } from '../../lib/timers.shared.ts'
 import { ListAction } from '../artifacts/refs.ts'
 import type { ArtifactPage } from '../artifacts/refs.ts'
 import { where } from './pins.shared.ts'
@@ -128,6 +129,11 @@ function Frame(props: { path: string; pins: Pin[]; point: boolean }) {
 
 function PinRow(props: { pin: Pin; path: string; selected: boolean }) {
   const [note, setNote] = createSignal(() => props.pin.note)
+  const write = (path: string, n: number, text: string) =>
+    void api.action(EditAction, { path, n, note: text })
+  let pending: [string, number, string] | undefined
+  const save = debounce(600, () => pending && write(...pending))
+  onCleanup(() => save.flush())
   const draft = () => !props.pin.sent && props.pin.by === 'you'
   return (
     <li
@@ -171,15 +177,12 @@ function PinRow(props: { pin: Pin; path: string; selected: boolean }) {
             autoResize
             autofocus={props.selected}
             class="max-h-32 min-h-9 flex-1 text-[0.8125rem]"
-            onBlur={() =>
-              note() !== props.pin.note &&
-              void api.action(EditAction, {
-                path: props.path,
-                n: props.pin.n,
-                note: note(),
-              })
-            }
-            onValueChange={setNote}
+            onBlur={() => save.flush()}
+            onValueChange={(value) => {
+              setNote(value)
+              pending = [props.path, props.pin.n, value]
+              save()
+            }}
             placeholder="What about this spot?"
             value={note()}
           />

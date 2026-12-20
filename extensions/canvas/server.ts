@@ -21,7 +21,7 @@ export const Canvas = defineDoc<CanvasState>({
   scope: 'conversation',
   history: 'latest',
   fork: 'initial',
-  initial: () => ({ pages: {} }),
+  initial: () => ({ next: 1, pages: {} }),
 })
 export const docs = [Canvas]
 
@@ -29,8 +29,8 @@ const MAX_HTML = 8 * 1024 * 1024
 
 async function pageAt(tx: Tx, path: string) {
   const state = await tx.doc(Canvas, ROOT_CONVERSATION_ID)
-  state.pages[path] ??= { next: 1, pins: [] }
-  return state.pages[path]
+  state.pages[path] ??= { pins: [] }
+  return Object.assign(state.pages[path], { number: () => state.next++ })
 }
 
 async function published(host: ExtensionHost, path: string, signal: AbortSignal) {
@@ -67,16 +67,16 @@ export const actions = {
       )
     return { html: framed(html, url.href, script), title: page.title }
   }),
-  draft: implementAction(DraftAction, (args, { host, by }) => {
+  draft: implementAction(DraftAction, (args, { host }) => {
     const path = pageOf(args)
     const anchor = anchorOf((args as { anchor?: unknown }).anchor)
     const note = noteOf((args as { note?: unknown }).note, true)
     return host.harness().commit(async (tx) => {
       const page = await pageAt(tx, path)
-      const n = page.next++
+      const n = page.number()
       page.pins.push({
         n,
-        by: by.source === 'agent' ? 'agent' : 'you',
+        by: 'you',
         anchor,
         note,
         at: Date.now(),
@@ -152,7 +152,7 @@ export const actions = {
     )
     return { count: drafts.length }
   }),
-  pin: implementAction(PinAction, (args, { host, by }) => {
+  pin: implementAction(PinAction, (args, { host }) => {
     const path = pageOf(args)
     const { selector, quote, label, note } = args as Record<string, unknown>
     const anchor = anchorOf({
@@ -165,10 +165,10 @@ export const actions = {
       throw new Error('pin needs where: a selector, a quote of text on the page, or a label.')
     return host.harness().commit(async (tx) => {
       const page = await pageAt(tx, path)
-      const n = page.next++
+      const n = page.number()
       page.pins.push({
         n,
-        by: by.source === 'person' ? 'you' : 'agent',
+        by: 'agent',
         anchor,
         note: noteOf(note, false),
         at: Date.now(),
