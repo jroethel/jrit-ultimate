@@ -36,6 +36,7 @@ agent in a preview (`instance start`) runs on, fast tier included; see `extensio
 tool, test runs, lander checks and previews inherit; a command's own `NAME=value` prefix still wins. For example
 `{ "VITEST_MAX_WORKERS": "4" }` (Vitest's own variable, over the 8 workers both test configs name) keeps a machine with few
 performance cores responsive during whole-suite runs. Read at start; a removed name leaves with the next start.
+`inbox.todoChars` (a whole number, project over user, default 300) is the longest to-do text the `todo` tool and the Inbox's field accept; a longer one is refused with an error naming the setting. Notices and failed runs on the Inbox keep their whole text. Changes apply live.
 `modelConcurrency` (user settings only, `{ "<provider>": <n> }`, for example `{ "zai": 4 }`) caps the model requests in flight per provider in this process; more wait in order (`extensions/model-gate/README.md`). Changes apply live.
 `work.memoryMax` (bytes or a cgroup size such as `"12G"`, project over user, default 70% of RAM) caps the memory of
 the bash tool (foreground and background), previews, and lander checks when the service runs with a delegated

@@ -12,6 +12,7 @@ import {
 import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
+import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import {
   clearV2MigrationMarker,
   formatV2MigrationTodo,
@@ -27,7 +28,7 @@ import type { Item } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 export const DONE_LIMIT = 50
-const TEXT_CHARS = 300
+const TODO_CHARS = 300
 const KEY_CHARS = 200
 export const KEY_LIMIT = 500
 
@@ -78,14 +79,37 @@ export const docs = [Inbox, V2MigrationRecorded, OldestFirstIdempotencyReceipts]
 
 const OWNERS = ['user', 'ultimate'] as const
 
-const checkedText = (text: unknown): string => {
+export const reloadOnSettings = true
+
+async function todoChars(host: Pick<ExtensionHost, 'userHome' | 'projectSettings'>) {
+  const setting = (settings: JsonObject) => (settings.inbox as JsonObject | undefined)?.todoChars
+  const value =
+    setting(await host.projectSettings()) ??
+    setting(await readSettings(userSettingsPath(host.userHome))) ??
+    TODO_CHARS
+  if (!Number.isSafeInteger(value) || (value as number) < 1)
+    throw new Error(
+      `Invalid inbox.todoChars ${JSON.stringify(value)}: expected a whole number ≥ 1, such as 500`,
+    )
+  return value as number
+}
+
+const checkedText = (text: unknown, chars: number): string => {
   if (typeof text !== 'string' || !text.trim()) throw new Error('text must be nonempty')
-  if (text.trim().length > TEXT_CHARS)
-    throw new Error(`text must be at most ${TEXT_CHARS} characters`)
+  if (text.trim().length > chars)
+    throw new Error(
+      `text must be at most ${chars} characters; inbox.todoChars in settings raises it`,
+    )
   return text.trim()
 }
 
-export async function add(tx: Tx, text: unknown, owner: unknown, key?: unknown): Promise<Item> {
+export async function add(
+  tx: Tx,
+  text: unknown,
+  owner: unknown,
+  key?: unknown,
+  chars = TODO_CHARS,
+): Promise<Item> {
   if (key !== undefined && key !== null) {
     if (typeof key !== 'string' || !key || key.length > KEY_CHARS)
       throw new Error(`key must be a nonempty string of at most ${KEY_CHARS} characters`)
@@ -97,12 +121,12 @@ export async function add(tx: Tx, text: unknown, owner: unknown, key?: unknown):
       )
       return copyBeyondTransaction(current ?? known.item)
     }
-    const item = await add(tx, text, owner)
+    const item = await add(tx, text, owner, undefined, chars)
     receipts.keys.push({ key, item: copyBeyondTransaction(item) })
     receipts.keys.splice(0, receipts.keys.length - KEY_LIMIT)
     return item
   }
-  const trimmed = checkedText(text)
+  const trimmed = checkedText(text, chars)
   if (!OWNERS.includes(owner as Item['owner']))
     throw new Error("owner must be 'user' or 'ultimate'")
   return append(tx, { kind: 'todo', text: trimmed, owner: owner as Item['owner'] })
@@ -122,11 +146,10 @@ const copyBeyondTransaction = (item: Item): Item => ({ ...item })
 
 export async function notice(tx: Tx, text: string) {
   const inbox = await tx.doc(Inbox, ROOT_CONVERSATION_ID)
-  const shown = text.slice(0, TEXT_CHARS)
   const sameNoticeStillOpen = inbox.items.some(
-    (item) => item.kind === 'notice' && item.done === undefined && item.text === shown,
+    (item) => item.kind === 'notice' && item.done === undefined && item.text === text,
   )
-  if (!sameNoticeStillOpen) await append(tx, { kind: 'notice', text: shown, owner: 'user' })
+  if (!sameNoticeStillOpen) await append(tx, { kind: 'notice', text, owner: 'user' })
 }
 
 export async function mark(tx: Tx, id: unknown) {
@@ -145,12 +168,12 @@ export async function mark(tx: Tx, id: unknown) {
   return copyBeyondTransaction(item)
 }
 
-export async function update(tx: Tx, id: unknown, text: unknown) {
+export async function update(tx: Tx, id: unknown, text: unknown, chars = TODO_CHARS) {
   const inbox = await tx.doc(Inbox, ROOT_CONVERSATION_ID)
   const item = inbox.items.find((candidate) => candidate.id === id && candidate.kind === 'todo')
   if (!item) throw new Error(`No to-do ${String(id)}`)
   if (item.done !== undefined) throw new Error(`To-do ${item.id} is already done`)
-  item.text = checkedText(text)
+  item.text = checkedText(text, chars)
   return copyBeyondTransaction(item)
 }
 
@@ -198,14 +221,15 @@ const field = (args: unknown, name: string) =>
   args && typeof args === 'object' ? (args as Record<string, unknown>)[name] : undefined
 
 export const actions = {
-  add: implementAction(AddAction, (args, { host }) =>
-    host
+  add: implementAction(AddAction, async (args, { host }) => {
+    const chars = await todoChars(host)
+    return host
       .harness()
       .commit(
-        (tx) => add(tx, field(args, 'text'), field(args, 'owner'), field(args, 'key')),
+        (tx) => add(tx, field(args, 'text'), field(args, 'owner'), field(args, 'key'), chars),
         context,
-      ),
-  ),
+      )
+  }),
   done: implementAction(DoneAction, (args, { host }) =>
     host.harness().commit((tx) => mark(tx, field(args, 'id')), context),
   ),
@@ -215,14 +239,15 @@ const callerIsUltimate = async (tx: Tx, id: ConversationId) =>
   (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate ===
   ((await tx.doc(Thread, id)).root ?? id)
 
-export default function inboxExtension(host: ExtensionHost) {
+export default async function inboxExtension(host: ExtensionHost) {
+  const chars = await todoChars(host)
   host.onOpen(async () => {
     const summary = host.v2Migration()
     if (!summary) return
     await host.harness().commit(async (tx) => {
       const state = await tx.doc(V2MigrationRecorded, ROOT_CONVERSATION_ID)
       if (state.recorded) return
-      await add(tx, formatV2MigrationTodo(summary), 'ultimate')
+      await add(tx, formatV2MigrationTodo(summary), 'ultimate', undefined, chars)
       state.recorded = true
       state.summary = summary
     }, context)
@@ -237,7 +262,7 @@ export default function inboxExtension(host: ExtensionHost) {
     async (tx, { data }) =>
       void (await append(tx, {
         kind: 'failure',
-        text: data.text.slice(0, TEXT_CHARS),
+        text: data.text,
         owner: data.owner,
         conversation: data.conversation,
       })),
@@ -258,10 +283,10 @@ export default function inboxExtension(host: ExtensionHost) {
       defineTool({
         name: 'todo',
         deferred: true,
-        description: `The project's to-dos on the inbox, owned by you ('ultimate') or the user ('user'): add {text, owner}, done {id}, update {id, text} for an open one, list. text is one line of at most ${TEXT_CHARS} characters; keep detail elsewhere. Keep open loops here, not in codemode store; the user sees and ticks them on the Inbox beside their open questions, so never add a to-do for a question. Other projects read the inbox with ultimate.doc('todos', 1, {project}) and ask you to add through message {to: 'project:<name>'}.`,
+        description: `The project's to-dos on the inbox, owned by you ('ultimate') or the user ('user'): add {text, owner}, done {id}, update {id, text} for an open one, list. text is one line of at most ${chars} characters; keep detail elsewhere. Keep open loops here, not in codemode store; the user sees and ticks them on the Inbox beside their open questions, so never add a to-do for a question. Other projects read the inbox with ultimate.doc('todos', 1, {project}) and ask you to add through message {to: 'project:<name>'}.`,
         parameters: obj({
           action: strEnum(['add', 'done', 'list', 'update']),
-          text: opt(str({ maxLength: TEXT_CHARS })),
+          text: opt(str({ maxLength: chars })),
           owner: opt(strEnum(['user', 'ultimate'])),
           id: opt(int({ minimum: 1 })),
         }),
@@ -272,7 +297,7 @@ export default function inboxExtension(host: ExtensionHost) {
                 'Only @ultimate keeps the to-dos; ask @ultimate to add one (message, reply: false).',
               )
             if (args.action === 'add') {
-              const todo = await add(tx, args.text, args.owner)
+              const todo = await add(tx, args.text, args.owner, undefined, chars)
               return `Added ${todo.id} for ${todo.owner}: ${todo.text}`
             }
             if (args.action === 'done') {
@@ -280,7 +305,7 @@ export default function inboxExtension(host: ExtensionHost) {
               return `Done ${todo.id}: ${todo.text}`
             }
             if (args.action === 'update') {
-              const todo = await update(tx, args.id, args.text)
+              const todo = await update(tx, args.id, args.text, chars)
               return `Updated ${todo.id}: ${todo.text}`
             }
             return listText((await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items) ?? 'No open to-dos.'

@@ -214,7 +214,7 @@ async function openWithExtensions(home: string) {
     standing: async () => ROOT_CONVERSATION_ID,
   } satisfies Partial<SubagentsService>)
   provided.set('workspaces', { doc: Workspaces })
-  prepared.registry.install(inboxExtension(host as never))
+  prepared.registry.install(await inboxExtension(host as never))
   prepared.registry.install(automationsExtension(host as never))
 
   const start = async (resume = true) => {
