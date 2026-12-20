@@ -10,3 +10,5 @@ export type AgentFamiliesProps = { agent: string; family: string | undefined }
 export const AgentFamilies = definePoint<AgentFamiliesProps, JSX.Element>(
   'subagents.agent-families',
 )
+
+export const AgentsTop = definePoint<object, JSX.Element>('subagents.agents-top')

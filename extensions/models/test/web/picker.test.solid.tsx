@@ -36,9 +36,11 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 import { actions, currentContext } from '../../../../web/src/sdk/actions.ts'
-import { store } from '../../../../web/src/sdk/client.ts'
+import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { ConversationScope } from '../../../../web/src/sdk/solid.ts'
+import { provide } from '../../../../web/src/sdk/types.ts'
 import { writerNow } from '../../../../web/src/sdk/writer.ts'
+import { HiddenFamilies } from '../../options.web.ts'
 import { LoginDialog } from '../../login.solid.tsx'
 import { ModelPicker } from '../../picker.solid.tsx'
 import { ModelControl, PickControl } from '../../toolbar.solid.tsx'
@@ -97,7 +99,10 @@ beforeEach(async () => {
     if (path.endsWith('/families'))
       return Response.json({
         result: {
-          families: [{ name: 'Review', model: 'faux/atlas', thinking: 'high', color: 'blue' }],
+          families: [
+            { name: 'Review', model: 'faux/atlas', thinking: 'high', color: 'blue' },
+            { name: 'faux.orion', model: 'faux/orion', color: 'teal' },
+          ],
         },
       })
     if (path.endsWith('/login')) return Response.json({ result: { flowId: 'flow-1' } })
@@ -223,6 +228,31 @@ it('lets an agent pick a model and a family by name, recording both writes as th
       source: 'agent',
     },
   ])
+})
+
+it('leaves a family an extension switched off out of the popover and the picker', async () => {
+  await registry.setLoaders({
+    'extensions/routes/web.solid.tsx': async () => ({
+      default: { provides: [provide(HiddenFamilies, () => () => new Set(['faux.orion']))] },
+    }),
+  })
+  renderSolid(() => (
+    <>
+      <ModelControl />
+      <ModelPicker />
+    </>
+  ))
+  await mounted()
+  const shown = () =>
+    agent
+      .snapshot()
+      .filter((item) => !item.offPage && item.label?.endsWith(' family'))
+      .map((item) => item.label)
+  expect(await act('Model and thinking', 'setOpen', true)).toMatchObject({ ok: true })
+  expect(shown()).toEqual(['Review family'])
+  expect(await act('Pick another model', 'press')).toMatchObject({ ok: true })
+  expect(document.body.textContent).toContain('Review')
+  expect(document.body.textContent).not.toContain('faux · orion')
 })
 
 it('shows the active model when the recorded family points elsewhere', async () => {
