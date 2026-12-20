@@ -50,7 +50,8 @@ const meta = 'font-mono text-[0.6875rem] text-muted-foreground'
 const fileOf = (page: ArtifactPage) => `${page.path}${page.pages[0] ?? ''}`
 const frameWindow = () =>
   document.querySelector<HTMLIFrameElement>('iframe[data-canvas-frame]')?.contentWindow
-const post = (message: ToFrame) => frameWindow()?.postMessage(message, '*')
+const post = (message: ToFrame) =>
+  frameWindow()?.postMessage(JSON.parse(JSON.stringify(message)) as ToFrame, '*')
 
 type Popup =
   | { mode: 'new'; anchor: Anchor; box: Box }
