@@ -112,6 +112,14 @@ export async function movePage(at: Places, path: unknown, to: unknown) {
   if (page.scope === to) return { path: page.path }
   const places = await placesOf(at, page, [...page.available, to])
   const touched = [...new Set([...page.available, to])]
+  for (const scope of touched)
+    if (
+      join(places[scope], page.slug) !== page.folder &&
+      (await readMeta(join(places[scope], page.slug)))?.pages.length
+    )
+      throw new Error(
+        `${scope} already has its own page ${page.slug}; move or rename that one first, or publish this one under another slug.`,
+      )
   const commit = await committing(
     at,
     touched.map((scope) => places[scope]),
@@ -122,6 +130,7 @@ export async function movePage(at: Places, path: unknown, to: unknown) {
     ...fieldsOf(page),
     scope: to,
     ...(places.repo && { repo: places.repo }),
+    ...(page.stamp && { stamp: page.stamp }),
   })
   const ref = refTo(to, page.slug, places.repo, at.machine)
   for (const scope of touched.filter((listed) => listed !== to))
