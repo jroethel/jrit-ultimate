@@ -2,11 +2,15 @@ import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 
 export type ModelRef = { provider: string; modelId: string }
 
+export type FamilyEntry = { model: string; thinking?: ModelThinkingLevel }
+
 export type FamilySpec = {
   model?: string
   thinking?: ModelThinkingLevel
   color?: string
   fast?: boolean
+  order?: FamilyEntry[]
+  aliases?: string[]
   alias?: string
 }
 
@@ -34,7 +38,11 @@ export type FamilyColor = keyof typeof FAMILY_COLORS
 
 export const BUILTIN_FAMILIES: Record<string, FamilySpec & { color: FamilyColor }> = {
   default: { color: 'sky' },
-  review: { model: 'openai-codex/gpt-6-astra', thinking: 'high', color: 'violet' },
+  review: {
+    model: 'openai-codex/gpt-6-astra',
+    thinking: 'high',
+    color: 'violet',
+  },
   fast: { model: 'openai-codex/gpt-6.1-sol', color: 'amber' },
   tiny: { model: 'openai-codex/gpt-6-luna', thinking: 'low', color: 'emerald' },
   design: { model: 'claude-code/claude-opus-5-5', color: 'pink' },
@@ -80,15 +88,39 @@ export function parseFamilies(value: unknown): {
   for (const [name, spec] of Object.entries(value.families ?? {})) {
     if (!isFamilyName(name)) throw new Error(`modelFamilies.families.${name}: ${nameRule}`)
     if (!isObject(spec)) throw new Error(`modelFamilies.families.${name} must be an object`)
-    const { model, thinking, color, fast, alias } = spec
-    if (alias !== undefined && (typeof alias !== 'string' || !isFamilyName(alias)))
-      throw new Error(`modelFamilies.families.${name}.alias must be a family name`)
-    if (alias !== undefined && !Object.hasOwn(BUILTIN_FAMILIES, name))
+    const { model, thinking, color, fast, order, aliases } = spec
+    if ('alias' in spec)
       throw new Error(
-        `modelFamilies.families.${name}.alias: only a built-in family (${Object.keys(BUILTIN_FAMILIES).join(', ')}) can be an alias`,
+        `modelFamilies.families.${name}.alias: a family now carries the names it stands in for; move it to aliases on the family it pointed at`,
       )
+    if (
+      aliases !== undefined &&
+      (!Array.isArray(aliases) ||
+        !aliases.every((each) => typeof each === 'string' && isFamilyName(each) && each !== name))
+    )
+      throw new Error(`modelFamilies.families.${name}.aliases must list other family names`)
     if (model !== undefined && (typeof model !== 'string' || !isRef(model)))
       throw new Error(`modelFamilies.families.${name}.model must be "provider/id"`)
+    if (order !== undefined && model !== undefined)
+      throw new Error(
+        `modelFamilies.families.${name}: set order or model, not both; model is order's first entry`,
+      )
+    if (
+      order !== undefined &&
+      (!Array.isArray(order) ||
+        !order.length ||
+        !order.every(
+          (entry) =>
+            isObject(entry) &&
+            typeof entry.model === 'string' &&
+            isRef(entry.model) &&
+            (entry.thinking === undefined ||
+              (typeof entry.thinking === 'string' && levels.has(entry.thinking))),
+        ))
+    )
+      throw new Error(
+        `modelFamilies.families.${name}.order must list { "model": "provider/id", "thinking"? } entries, best first`,
+      )
     if (thinking !== undefined && (typeof thinking !== 'string' || !levels.has(thinking)))
       throw new Error(
         `modelFamilies.families.${name}.thinking must be one of ${[...levels].join(', ')}`,
@@ -104,7 +136,15 @@ export function parseFamilies(value: unknown): {
       ...(thinking ? { thinking: thinking as ModelThinkingLevel } : {}),
       ...(color ? { color } : {}),
       ...(fast !== undefined ? { fast } : {}),
-      ...(alias ? { alias } : {}),
+      ...(order
+        ? {
+            order: (order as FamilyEntry[]).map((entry) => ({
+              model: entry.model,
+              ...(entry.thinking ? { thinking: entry.thinking } : {}),
+            })),
+          }
+        : {}),
+      ...(aliases?.length ? { aliases: aliases as string[] } : {}),
     }
   }
   if (value.assign !== undefined && !isObject(value.assign))
@@ -124,23 +164,38 @@ export function mergeFamilies(...layers: ReturnType<typeof parseFamilies>[]): Fa
   for (const layer of layers) {
     for (const [name, spec] of Object.entries(layer.families)) {
       const color = families[name]?.color ?? palette[Object.keys(families).length % palette.length]
-      families[name] = { ...families[name], ...spec, color: spec.color ?? color }
+      const replaces = spec.order
+        ? { model: undefined, thinking: undefined }
+        : spec.model
+          ? { order: undefined }
+          : {}
+      families[name] = {
+        ...families[name],
+        ...replaces,
+        ...spec,
+        color: spec.color ?? color,
+      }
     }
     Object.assign(assign, layer.assign)
   }
-  for (const [name, spec] of Object.entries(families)) {
-    const target = spec.alias && families[spec.alias]
-    if (!target || target.alias) continue
-    const thinking = spec.thinking ?? target.thinking
-    const fast = spec.fast ?? target.fast
-    families[name] = {
-      color: spec.color,
-      alias: spec.alias,
-      ...(target.model ? { model: target.model } : {}),
-      ...(thinking ? { thinking } : {}),
-      ...(fast !== undefined ? { fast } : {}),
-    }
+  for (const spec of Object.values(families)) {
+    if (spec.order) {
+      spec.model = spec.order[0].model
+      spec.thinking = spec.order[0].thinking ?? spec.thinking
+      if (!spec.thinking) delete spec.thinking
+    } else if (spec.model)
+      spec.order = [
+        {
+          model: spec.model,
+          ...(spec.thinking ? { thinking: spec.thinking } : {}),
+        },
+      ]
   }
+  for (const [name, spec] of Object.entries(families))
+    for (const alias of spec.aliases ?? []) {
+      const { aliases: _carried, ...carrier } = spec
+      families[alias] = { ...carrier, alias: name }
+    }
   return { families, assign }
 }
 
@@ -159,13 +214,12 @@ export const familyTitle = (name: string) =>
       ? name.replace('.', ' · ')
       : name.charAt(0).toUpperCase() + name.slice(1).replaceAll('-', ' ')
 
-export const aliasProblem = (families: Families['families'], name: string) => {
-  const alias = families[name]?.alias
-  if (!alias) return undefined
-  if (!Object.hasOwn(families, alias))
-    return `${name} is an alias of ${alias}, which doesn't exist: add ${alias} or fix modelFamilies.families.${name}.alias in your settings`
-  if (families[alias].alias)
-    return `${name} is an alias of ${alias}, itself an alias: point ${name} at a provider + model family`
+export const aliasProblem = (families: Record<string, FamilySpec>, name: string) => {
+  const carriers = Object.entries(families).filter(([, spec]) => spec.aliases?.includes(name))
+  if (carriers.length > 1)
+    return `${name} is carried by ${carriers.map(([each]) => each).join(' and ')}: keep it in one family's aliases`
+  if (carriers.length && Object.hasOwn(families, name) && !Object.hasOwn(BUILTIN_FAMILIES, name))
+    return `${name} is a family and an alias of ${carriers[0][0]}: rename the family or drop the alias`
   return undefined
 }
 
@@ -175,16 +229,34 @@ export const familyColor = (color: string | undefined) =>
     : FAMILY_COLORS.slate
 
 export function definitionRuns(
-  definition: { model?: ModelRef; thinking?: ModelThinkingLevel; family?: string },
+  definition: {
+    model?: ModelRef
+    thinking?: ModelThinkingLevel
+    family?: string
+  },
   config: Families,
-): { family?: string; model?: ModelRef; thinking?: ModelThinkingLevel; via: 'pin' | 'family' } {
+): {
+  family?: string
+  model?: ModelRef
+  thinking?: ModelThinkingLevel
+  via: 'pin' | 'family'
+} {
   if (definition.model)
-    return { model: definition.model, thinking: definition.thinking, via: 'pin' }
+    return {
+      model: definition.model,
+      thinking: definition.thinking,
+      via: 'pin',
+    }
   const wanted = definition.family ?? DEFAULT_FAMILY
   const family = Object.hasOwn(config.families, wanted) ? wanted : DEFAULT_FAMILY
   const spec = config.families[family]
   const defaultFamilyInheritsParentModel = family === DEFAULT_FAMILY
   const model = defaultFamilyInheritsParentModel ? undefined : refOf(spec.model)
   const thinking = definition.thinking ?? spec.thinking
-  return { family, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}), via: 'family' }
+  return {
+    family,
+    ...(model ? { model } : {}),
+    ...(thinking ? { thinking } : {}),
+    via: 'family',
+  }
 }

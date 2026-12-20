@@ -139,55 +139,63 @@ it('says where a family from the settings file is removed, instead of keeping it
   }
 })
 
-it("refuses to edit, move or remove an alias upstream's agents and features need", async () => {
+it("keeps upstream's names on a family and renames a family without losing its old name", async () => {
   // The user, 2026-12-19: "for aliases - do not let me edit or delete ones required by upstream. very important."
+  // And 2026-12-20: "I want my families to all be renameable by me ... a flash family with a fast alias."
   const home = await temp('ultimate-alias-family-')
   await mkdir(join(home, '.ultimate'))
-  const families = {
-    'faux.old': { model: 'faux/old' },
-    tiny: { alias: 'faux.old' },
-  }
+  await mkdir(join(home, 'project'))
   await writeFile(
     join(home, '.ultimate/settings.json'),
-    JSON.stringify({ modelFamilies: { families } }),
+    JSON.stringify({
+      modelFamilies: {
+        families: {
+          quick: { order: [{ model: 'faux/old' }, { model: 'faux/new' }], aliases: ['tiny'] },
+        },
+      },
+    }),
   )
   const server = await fauxServer({
     ultimateRoot: resolve('.'),
-    projectRoot: home,
+    projectRoot: join(home, 'project'),
     userHome: home,
     home: join(home, 'state'),
     faux: fauxProvider({ models: [{ id: 'old' }, { id: 'new' }] }),
   })
   const action = (name: string, args: unknown) =>
     post(server, `/api/extensions/models/actions/${name}`, { args })
-  try {
-    const view = (await action('families', null)).data.result as {
-      families: { name: string; model?: string; thinking?: string; color: string; fast?: boolean }[]
+  const view = async () =>
+    (await action('families', null)).data.result as {
+      families: {
+        name: string
+        model?: string
+        alias?: string
+        aliases?: string[]
+        order?: unknown
+      }[]
     }
-    const specs = Object.fromEntries(
-      view.families.map(({ name, model, thinking, color, fast }) => [
-        name,
-        { model, thinking, color, fast },
-      ]),
-    )
-    const save = (next: Record<string, unknown>) =>
-      action('saveFamilies', { families: next, assign: {}, unpin: [] })
-    expect((await save(specs)).status).toBe(200)
-    const edited = await save({ ...specs, tiny: { ...specs.tiny, model: 'faux/new' } })
-    expect(JSON.stringify(edited.data)).toContain('tiny is an alias of faux.old')
-    const { tiny: _removed, ...withoutTiny } = specs
-    expect(JSON.stringify((await save(withoutTiny)).data)).toContain("can't be removed")
-    const { 'faux.old': _target, ...withoutTarget } = specs
-    expect(JSON.stringify((await save(withoutTarget)).data)).toContain('the tiny alias runs on')
-    const otherProvider = await save({
-      ...specs,
-      'faux.old': { ...specs['faux.old'], model: 'acme/big' },
+  try {
+    expect((await view()).families.find((family) => family.name === 'tiny')).toMatchObject({
+      alias: 'quick',
+      model: 'faux/old',
     })
-    expect(JSON.stringify(otherProvider.data)).toContain('so its model is a faux model')
-    const moved = await action('moveFamily', { name: 'tiny', to: 'project' })
-    expect(JSON.stringify(moved.data)).toContain('it stays where it is')
-    const settings = JSON.parse(await readFile(join(home, '.ultimate/settings.json'), 'utf8'))
-    expect(settings.modelFamilies.families).toEqual(families)
+    const renamed = await action('renameFamily', { from: 'quick', to: 'flash' })
+    expect(renamed.status).toBe(200)
+    const after = await view()
+    expect(after.families.find((family) => family.name === 'flash')).toMatchObject({
+      aliases: ['tiny', 'quick'],
+      order: [{ model: 'faux/old' }, { model: 'faux/new' }],
+    })
+    expect(after.families.find((family) => family.name === 'quick')?.alias).toBe('flash')
+    const dropped = await action('saveFamilies', {
+      families: { flash: { order: [{ model: 'faux/old' }], aliases: ['quick'] } },
+      assign: {},
+      unpin: [],
+    })
+    expect(JSON.stringify(dropped.data)).toContain('flash carries tiny')
+    expect(
+      JSON.stringify((await action('renameFamily', { from: 'tiny', to: 'x' })).data),
+    ).toContain('rename flash')
   } finally {
     await server.close()
     await removeTemp(home)

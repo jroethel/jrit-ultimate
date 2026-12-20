@@ -72,7 +72,11 @@ export type FamilyView = {
   model?: string
   thinking?: ModelThinkingLevel
   fast?: boolean
-  /** A built-in family upstream's agents and features name, kept as a read-only pointer to this family. */
+  /** The provider + model entries it runs on, best first: `model` and `thinking` are the first one's. */
+  order?: { model: string; thinking?: ModelThinkingLevel }[]
+  /** Other names that resolve to it: upstream's names it stands in for, and its own earlier names. */
+  aliases?: string[]
+  /** Set on a name another family carries in its `aliases`: that family. Read-only here; edit the family. */
   alias?: string
   /** Pi's default model and thinking, which a default family without its own runs. */
   follows?: string
@@ -124,7 +128,10 @@ export type FamiliesView = {
 export const FamiliesAction = actionRef<null, FamiliesView>('models', 'families')
 
 export type SaveFamilies = {
-  families: Record<string, Pick<FamilyView, 'model' | 'thinking' | 'color' | 'fast'>>
+  families: Record<
+    string,
+    Pick<FamilyView, 'model' | 'thinking' | 'color' | 'fast' | 'order' | 'aliases'>
+  >
   /** Which family each feature (`summaries`, `preview`) runs on; agents keep theirs in their definitions. */
   assign: Record<string, string>
   /** Features whose user-settings pin (`summaryModel`, `instance.model`) a family replaces. */
@@ -135,6 +142,14 @@ export type SaveFamilies = {
  * started after it use them; open ones keep their model.
  */
 export const SaveFamiliesAction = actionRef<SaveFamilies, null>('models', 'saveFamilies')
+/**
+ * `{ from, to }` → null: rename family `from` where it is set (user settings, this project's save); it keeps `from`
+ * among its aliases, so agents and conversations that name it still find it. An alias isn't renamed: rename its family.
+ */
+export const RenameFamilyAction = actionRef<{ from: string; to: string }, null>(
+  'models',
+  'renameFamily',
+)
 /**
  * `{ name, to }` → null: move family `name`'s fields between this project's save (`project`) and `modelFamilies` in the
  * user's settings (`user`, every project), merged over what the target already sets; the source no longer sets it.

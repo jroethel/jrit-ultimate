@@ -11,6 +11,7 @@ import {
   DEFAULT_FAMILY,
   definitionRuns,
   FEATURES,
+  isFamilyName,
   mergeFamilies,
   parseFamilies,
   RECOMMENDED_THINKING,
@@ -78,7 +79,9 @@ function modelLayer(layers: FamilyLayers, name: string) {
     team: layers.project,
   }
   const modelIn = familySetIn(layers, name).findLast(
-    (where) => layer[where].families[name]?.model !== undefined,
+    (where) =>
+      layer[where].families[name]?.model !== undefined ||
+      layer[where].families[name]?.order !== undefined,
   )
   return modelIn ? { modelIn } : {}
 }
@@ -164,21 +167,34 @@ function familyOverridesOnly(families: SaveFamilies['families'], defaults: Famil
   for (const [name, spec] of Object.entries(families)) {
     const builtin = Object.hasOwn(defaults, name) ? defaults[name] : undefined
     const own: FamilySpec = {
-      model: spec.model,
-      thinking: spec.thinking,
+      ...(spec.order ? { order: spec.order } : { model: spec.model, thinking: spec.thinking }),
       color: spec.color,
       fast: spec.fast,
+      aliases: spec.aliases?.length ? spec.aliases : undefined,
     }
     const changed = Object.fromEntries(
       Object.entries(own).filter(
         ([key, value]) =>
-          value !== undefined && (!builtin || builtin[key as keyof FamilySpec] !== value),
+          value !== undefined &&
+          (!builtin || JSON.stringify(builtin[key as keyof FamilySpec]) !== JSON.stringify(value)),
       ),
     )
     if (!builtin || Object.keys(changed).length) saved[name] = changed
   }
   return saved
 }
+
+const ownFamilies = <T extends { alias?: string }>(families: Record<string, T>) =>
+  Object.fromEntries(Object.entries(families).filter(([, spec]) => !spec.alias))
+
+const upstreamCarriers = (families: Record<string, Pick<FamilySpec, 'aliases'>>) =>
+  new Map(
+    Object.entries(families).flatMap(([name, spec]) =>
+      (spec.aliases ?? [])
+        .filter((alias) => Object.hasOwn(BUILTIN_FAMILIES, alias))
+        .map((alias) => [alias, name] as const),
+    ),
+  )
 
 function omitEmptySettings(value: { families: object; assign: object }): JsonObject {
   return Object.fromEntries(
@@ -203,16 +219,14 @@ export async function setDefault(host: ExtensionHost, name: string) {
     host.projectRoot,
     await host.projectSettings(),
   )
-  const alias = mergeLayers(layers).families[DEFAULT_FAMILY].alias
-  if (alias)
-    throw new Error(
-      `The default family is an alias of ${alias}: set ${alias}'s model in Settings › Agents & model families`,
-    )
   const effective = mergeLayers(layers).families
+  const target = effective[DEFAULT_FAMILY].alias ?? DEFAULT_FAMILY
+  const first = { model: name, thinking: thinkingLevel }
+  const rest = (effective[target].order ?? []).filter((entry) => entry.model !== name)
   const families = familyOverridesOnly(
     {
-      ...effective,
-      [DEFAULT_FAMILY]: { ...effective[DEFAULT_FAMILY], model: name, thinking: thinkingLevel },
+      ...ownFamilies(effective),
+      [target]: { ...effective[target], order: [first, ...rest] },
     },
     mergeFamilies(layers.user, layers.project).families,
   )
@@ -235,49 +249,22 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
     await host.projectSettings(),
   )
   const current = mergeLayers(layers).families
-  const { aliases, own } = Object.groupBy(Object.entries(args.families), ([name]) =>
-    current[name]?.alias ? 'aliases' : 'own',
+  const own = Object.fromEntries(
+    Object.entries(args.families).filter(([name]) => !current[name]?.alias),
   )
-  for (const name of Object.keys(current))
-    if (current[name].alias && !Object.hasOwn(args.families, name))
+  const carried = upstreamCarriers(own)
+  for (const [upstream, carrier] of upstreamCarriers(current))
+    if (!carried.has(upstream) && !Object.hasOwn(own, upstream))
       throw new Error(
-        `${name} is an alias of ${current[name].alias} that upstream's agents and features need: it can't be removed`,
+        Object.hasOwn(own, carrier)
+          ? `${carrier} carries ${upstream}, a name upstream's agents and features need: give ${upstream} to another family before taking it off ${carrier}`
+          : `${carrier} carries ${upstream}, a name upstream's agents and features need: it can't be removed; rename it or give ${upstream} to another family first`,
       )
-  for (const [name, spec] of Object.entries(args.families)) {
-    const provider = name.includes('.') ? name.slice(0, name.indexOf('.')) : undefined
-    if (provider && spec.model && !spec.model.startsWith(`${provider}/`))
-      throw new Error(
-        `${name} is a ${provider} family, so its model is a ${provider} model: for ${spec.model}, add a ${spec.model.slice(0, spec.model.indexOf('/'))} family with + Family`,
-      )
-  }
-  for (const spec of Object.values(current))
-    if (spec.alias && !Object.hasOwn(args.families, spec.alias))
-      throw new Error(
-        `${spec.alias} is what the ${Object.keys(current)
-          .filter((name) => current[name].alias === spec.alias)
-          .join(
-            ', ',
-          )} alias runs on: point the alias elsewhere in your settings before removing it`,
-      )
-  for (const [name, spec] of aliases ?? [])
-    if (
-      (['model', 'thinking', 'fast', 'color'] as const).some(
-        (key) => spec[key] !== current[name][key],
-      )
-    )
-      throw new Error(
-        `${name} is an alias of ${current[name].alias} that upstream's agents and features need: change ${current[name].alias} instead`,
-      )
-  const saved = layers.from === 'project' ? layers.base.families : {}
-  const families = {
-    ...familyOverridesOnly(
-      Object.fromEntries(own ?? []),
-      mergeFamilies(layers.user, layers.project).families,
-    ),
-    ...Object.fromEntries(
-      (aliases ?? []).flatMap(([name]) => (saved[name] ? [[name, saved[name]]] : [])),
-    ),
-  }
+  const problem = Object.keys(own).flatMap((name) =>
+    (own[name].aliases ?? []).flatMap((alias) => aliasProblem(own, alias) ?? []),
+  )[0]
+  if (problem) throw new Error(problem)
+  const families = familyOverridesOnly(own, mergeFamilies(layers.user, layers.project).families)
   const value = { families, assign: args.assign }
   parseFamilies(value)
   for (const [where, layer] of [
@@ -285,7 +272,7 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
     ["the project's .ultimate/settings.json (modelFamilies.families)", layers.project],
   ] as const)
     for (const name of Object.keys(layer.families))
-      if (!Object.hasOwn(args.families, name) && !Object.hasOwn(BUILTIN_FAMILIES, name))
+      if (!Object.hasOwn(own, name) && !Object.hasOwn(BUILTIN_FAMILIES, name))
         throw new Error(`The ${name} family is defined in ${where}: remove it there`)
   for (const user of Object.keys(args.assign))
     if (!Object.hasOwn(FEATURES, user))
@@ -293,7 +280,7 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
         `${user}: only features are assigned here; an agent's family is its definition's`,
       )
   for (const name of Object.values(args.assign))
-    if (!Object.hasOwn(args.families, name) && !Object.hasOwn(BUILTIN_FAMILIES, name))
+    if (!Object.hasOwn(current, name) && !Object.hasOwn(own, name))
       throw new Error(`Unknown family ${name}`)
   const before = mergeLayers(layers).families
   await writeFamilies(host.userHome, host.projectRoot, omitEmptySettings(value))
@@ -402,4 +389,62 @@ async function followFamilies(
         await configure(tx, id, next)
     }
   }, BACKGROUND_CONTEXT)
+}
+
+export async function renameFamily(host: ExtensionHost, from: string, to: string) {
+  if (!isFamilyName(to)) throw new Error(`${to}: lowercase letters, digits and -, then . and more`)
+  const layers = await readFamilyLayers(
+    host.userHome,
+    host.projectRoot,
+    await host.projectSettings(),
+  )
+  const before = mergeLayers(layers).families
+  if (before[from]?.alias)
+    throw new Error(`${from} is an alias of ${before[from].alias}: rename ${before[from].alias}`)
+  if (!before[from]) throw new Error(`Unknown family ${from}`)
+  if (before[to]) throw new Error(`${to} exists already: pick another name`)
+  const renamed = (families: Record<string, FamilySpec>) => {
+    if (!Object.hasOwn(families, from)) return families
+    const { [from]: spec, ...rest } = families
+    return { ...rest, [to]: { ...spec, aliases: [...(spec.aliases ?? []), from] } }
+  }
+  const setIn = familySetIn(layers, from)
+  if (setIn.includes('team'))
+    throw new Error(
+      `The project's .ultimate/settings.json sets ${from}: rename it there, in the repo`,
+    )
+  if (!setIn.length) {
+    const { color, order } = before[from]
+    const own =
+      layers.from === 'project' ? layers.base : { families: {}, assign: layers.base.assign }
+    await writeFamilies(
+      host.userHome,
+      host.projectRoot,
+      omitEmptySettings({
+        families: { ...own.families, [to]: { color, order, aliases: [from] } },
+        assign: own.assign,
+      }),
+    )
+  }
+  if (setIn.includes('recent') || setIn.includes('project'))
+    await writeFamilies(
+      host.userHome,
+      host.projectRoot,
+      omitEmptySettings({ families: renamed(layers.base.families), assign: layers.base.assign }),
+    )
+  if (setIn.includes('user'))
+    await updateSettings(userSettingsPath(host.userHome), (settings) => {
+      settings.modelFamilies = omitEmptySettings({
+        families: renamed(layers.user.families),
+        assign: layers.user.assign,
+      })
+    })
+  await followFamilies(
+    host,
+    before,
+    mergeLayers(
+      await readFamilyLayers(host.userHome, host.projectRoot, await host.projectSettings()),
+    ).families,
+  )
+  return null
 }

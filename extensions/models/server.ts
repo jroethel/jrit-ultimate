@@ -24,13 +24,14 @@ import {
   LogoutAction,
   RefreshCatalogAction,
   MoveFamilyAction,
+  RenameFamilyAction,
   SaveFamiliesAction,
   SetDefaultAction,
   SetFamilyAction,
 } from './refs.ts'
 import type { SaveFamilies } from './refs.ts'
 import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
-import { familiesView, moveFamily, saveFamilies, setDefault } from './families.ts'
+import { familiesView, moveFamily, renameFamily, saveFamilies, setDefault } from './families.ts'
 import { checkLogin, fallback, loginChecks as newLoginChecks } from './fallback.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -114,6 +115,9 @@ export const actions = {
     if (to !== 'user' && to !== 'project') throw new Error('to must be user or project')
     return moveFamily(host, name, to)
   }),
+  renameFamily: implementAction(RenameFamilyAction, (args, { host }) =>
+    renameFamily(host, text(args, 'from'), text(args, 'to')),
+  ),
   setFamily: implementAction(SetFamilyAction, async (args, { host, conversationId }) => {
     const family = field(args, 'family')
     if (family !== null && (typeof family !== 'string' || !family))
