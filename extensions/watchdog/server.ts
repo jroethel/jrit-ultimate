@@ -122,7 +122,11 @@ async function lastErrorBeforeNextGeneration(tx: Tx, task: Generation, next?: Ge
 const ZAI_USAGE_LIMIT = /"code":"1308".*reset at (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/
 const ZAI_UTC_OFFSET_HOURS = 8
 
+const CLAUDE_USAGE_LIMIT = /^Claude Code usage limit reached.*, resets at (\S+): quota exceeded/
+
 export function usageLimitReset(error: string) {
+  const claude = CLAUDE_USAGE_LIMIT.exec(error)
+  if (claude) return new Date(claude[1])
   const match = ZAI_USAGE_LIMIT.exec(error)
   if (!match) return undefined
   const [year, month, day, hour, minute, second] = match.slice(1).map(Number)

@@ -1,5 +1,5 @@
 diff --git a/src/claude-cli.ts b/src/claude-cli.ts
-index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..f7cf9e41a5ba0be61e33bd5a2babf8bbe0825d32 100644
+index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..f54f03f052822cd20d24d64234423322ce710430 100644
 --- a/src/claude-cli.ts
 +++ b/src/claude-cli.ts
 @@ -1,4 +1,5 @@
@@ -8,6 +8,15 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..f7cf9e41a5ba0be61e33bd5a2babf8bb
  import { constants as fsConstants, existsSync } from "node:fs";
  import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
  import { tmpdir } from "node:os";
+@@ -7,7 +8,7 @@ import { fileURLToPath } from "node:url";
+ import { createInterface } from "node:readline";
+ import { spawn, type ChildProcess } from "node:child_process";
+ import { registerSessionResourceCleanup } from "@earendil-works/pi-ai";
+-import { TurnRelay } from "./turn-relay.ts";
++import { TurnRelay, usageLimitError } from "./turn-relay.ts";
+ import { usageCreditsAllowed, usageCreditsChargeError, type RateLimitInfo } from "./billing.ts";
+ import { envFlagEnabled } from "./env.ts";
+ import type { DiscoveredClaudeModel } from "./model-catalog.ts";
 @@ -242,22 +243,24 @@ export async function getClaudeStatus(
    }
  
@@ -232,13 +241,12 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..f7cf9e41a5ba0be61e33bd5a2babf8bb
    if (nativeSystemInjections) {
      messages = injectNativeSystemMessages(messages!, nativeSystemInjections);
      payload.messages = messages;
--    normalizeLeadingSystemCache(payload.system);
++  }
++  if (initialSystemMessages?.length || nativeSystemInjections) {
+     normalizeLeadingSystemCache(payload.system);
++    setReplayCacheBreakpoints(messages!);
    }
 -  if (initialSystemMessages?.length || nativeSystemInjections) setReplayCacheBreakpoints(messages!);
-+  if (initialSystemMessages?.length || nativeSystemInjections) {
-+    normalizeLeadingSystemCache(payload.system);
-+    setReplayCacheBreakpoints(messages!);
-+  }
  
    return Buffer.from(JSON.stringify(payload));
  }
@@ -312,7 +320,18 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..f7cf9e41a5ba0be61e33bd5a2babf8bb
  
        let message: NativeMessage | undefined;
        if (this.relay.used) {
-@@ -1214,11 +1288,7 @@ class ClaudeProcess {
+@@ -1188,6 +1262,10 @@ class ClaudeProcess {
+           let detail = `status ${this.relay.status ?? "unknown"}, capture ${this.relay.capture.complete ? "complete" : "incomplete"}`;
+           if (this.relay.failure) detail += `, relay failure ${this.relay.failure}`;
+           if (this.relay.denied) detail += `, native retries denied ${this.relay.denied}`;
++          const limited = usageLimitError(this.relay.status, this.relay.limitHeaders);
++          if (limited) throw limited;
++          const limits = Object.entries(this.relay.limitHeaders).map(([name, value]) => `${name}=${value}`);
++          if (limits.length) detail += `, unified limit ${limits.join(" ")}`;
+           const upstreamError = this.relay.errorText();
+           if (upstreamError) detail += `, upstream said: ${upstreamError.slice(0, 500)}`;
+           // Claude Code's native retries are off, so Pi's retry classifier is the
+@@ -1214,11 +1292,7 @@ class ClaudeProcess {
  
        // Native error assistants are not collected; report their text instead of "Incomplete".
        if (!message && nativeError) throw new Error(`Claude Code API error: ${nativeError}`);
@@ -603,10 +622,33 @@ index 8dd5f884633b118769b06edd73c24f0a19e1d9f0..4eed92c97aeba7ba0e6545d5f589adf8
    };
  }
 diff --git a/src/turn-relay.ts b/src/turn-relay.ts
-index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..5f8529edbaa49935c228aa0a9f5f8b0b061ddfb8 100644
+index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..dc9bc0391c96599b61bb0696ed6fdd90f00f946d 100644
 --- a/src/turn-relay.ts
 +++ b/src/turn-relay.ts
-@@ -127,7 +127,18 @@ export function describeFailure(error: unknown): string {
+@@ -109,6 +109,22 @@ const STRIPPED_REQUEST_HEADERS = new Set([
+   "accept-encoding",
+ ]);
+ 
++const LIMIT_HEADER = "anthropic-ratelimit-unified-";
++
++/**
++ * The error for a request Anthropic refused on a plan's usage limit (429 with unified status `rejected`), naming the
++ * limit and its reset. "quota exceeded" puts it on pi-ai's no-retry list: retrying before the reset only hits it again.
++ */
++export function usageLimitError(status: number | undefined, headers: Record<string, string>): Error | undefined {
++  if (status !== 429 || headers.status !== "rejected") return undefined;
++  const reset = Number(headers.reset);
++  const at = Number.isFinite(reset) && reset > 0 ? new Date(reset * 1000).toISOString() : undefined;
++  const claim = headers["representative-claim"];
++  return new Error(
++    `Claude Code usage limit reached${claim ? ` (${claim})` : ""}${at ? `, resets at ${at}` : ""}: quota exceeded`,
++  );
++}
++
+ const STRIPPED_RESPONSE_HEADERS = new Set(["connection", "transfer-encoding", "server", "date"]);
+ 
+ /**
+@@ -127,7 +143,18 @@ export function describeFailure(error: unknown): string {
    return text;
  }
  
@@ -625,7 +667,24 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..5f8529edbaa49935c228aa0a9f5f8b0b
    capture: AnthropicCapture;
    used = false;
    denied = 0;
-@@ -303,22 +314,35 @@ export class TurnRelay {
+@@ -137,6 +164,8 @@ export class TurnRelay {
+   /** The upstream request failed before Anthropic sent a response status. */
+   upstreamFailed = false;
+   errorBody = Buffer.alloc(0);
++  /** The `anthropic-ratelimit-unified-*` headers of a refused (non-200) response, without that prefix. */
++  limitHeaders: Record<string, string> = {};
+   originalRequestBody?: Buffer;
+   requestBody?: Buffer;
+ 
+@@ -194,6 +223,7 @@ export class TurnRelay {
+     this.failure = undefined;
+     this.upstreamFailed = false;
+     this.errorBody = Buffer.alloc(0);
++    this.limitHeaders = {};
+     this.originalRequestBody = undefined;
+     this.requestBody = undefined;
+     this.transformRequest = transformRequest;
+@@ -303,22 +333,35 @@ export class TurnRelay {
  
        const pathPrefix = this.upstream.pathname.replace(/\/$/u, "");
        const transport = this.upstream.protocol === "https:" ? https : http;
@@ -677,3 +736,13 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..5f8529edbaa49935c228aa0a9f5f8b0b
        this.sockets.add(upstreamResponse);
        this.status = upstreamResponse.statusCode;
        this.requestId =
+@@ -328,6 +371,9 @@ export class TurnRelay {
+       for (const [name, value] of Object.entries(upstreamResponse.headers)) {
+         if (!STRIPPED_RESPONSE_HEADERS.has(name.toLowerCase()) && value !== undefined) responseHeaders[name] = value;
+       }
++      if (this.status !== 200)
++        for (const [name, value] of Object.entries(upstreamResponse.headers))
++          if (name.startsWith(LIMIT_HEADER) && typeof value === "string") this.limitHeaders[name.slice(LIMIT_HEADER.length)] = value;
+       responseHeaders.connection = "close";
+       response.writeHead(upstreamResponse.statusCode ?? 502, responseHeaders);
+ 
