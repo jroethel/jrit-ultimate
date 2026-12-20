@@ -88,7 +88,7 @@ it('ends an interruptible call when a steer arrives, kills it, and lets the run 
   const pid = join(directory, 'pid')
   const { result, isError, users, ms } = await run(
     {
-      command: `echo $$ > '${pid}'; echo polling; touch "$READY"; sleep 30`,
+      command: `echo $$ > '${pid}'; echo polling; touch "$READY"; exec sleep 30`,
       interruptible: true,
     },
     'steer',
@@ -104,7 +104,7 @@ it('ends an interruptible call when a steer arrives, kills it, and lets the run 
 it('ends any call the user cancels, kills it, and lets the run go on', async () => {
   const pid = join(directory, 'cancel-pid')
   const { result, isError, cancels, ms } = await run(
-    { command: `echo $$ > '${pid}'; echo working; touch "$READY"; sleep 30` },
+    { command: `echo $$ > '${pid}'; echo working; touch "$READY"; exec sleep 30` },
     'cancel',
   )
   expect(cancels).toEqual([
