@@ -5,6 +5,7 @@
 import type { AuthEvent, AuthPrompt, AuthType, ModelThinkingLevel } from '@earendil-works/pi-ai'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
+import type { ModelsResponse } from '../../shared/protocol.ts'
 
 /** One login flow as the browser sees it. Answers and credentials never enter it. */
 export type LoginFlow = {
@@ -67,6 +68,8 @@ export const SetFamilyAction = actionRef<{ family: string | null }, null>('model
 /** One model family as the Agents panel shows it. */
 export type FamilyView = {
   name: string
+  /** `image`: only `models.generateImages` uses its order; no agent or feature runs on it. Unset: a chat family. */
+  kind?: 'image'
   color: string
   /** `provider/id`; unset for a default family that follows Pi's default model (`follows`). */
   model?: string
@@ -124,13 +127,16 @@ export type FamiliesView = {
   errors: string[]
 }
 
+/** No arguments → the image models of the catalog, as the model picker lists chat models; `available` has a login. */
+export const ImageModelsAction = actionRef<null, ModelsResponse['models']>('models', 'imageModels')
+
 /** No arguments → the families and who runs on which. */
 export const FamiliesAction = actionRef<null, FamiliesView>('models', 'families')
 
 export type SaveFamilies = {
   families: Record<
     string,
-    Pick<FamilyView, 'model' | 'thinking' | 'color' | 'fast' | 'order' | 'aliases'>
+    Pick<FamilyView, 'kind' | 'model' | 'thinking' | 'color' | 'fast' | 'order' | 'aliases'>
   >
   /** Which family each feature (`summaries`, `preview`) runs on; agents keep theirs in their definitions. */
   assign: Record<string, string>

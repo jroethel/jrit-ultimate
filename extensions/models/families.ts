@@ -11,6 +11,7 @@ import {
   DEFAULT_FAMILY,
   definitionRuns,
   FEATURES,
+  IMAGE_FAMILY,
   isFamilyName,
   mergeFamilies,
   parseFamilies,
@@ -167,6 +168,7 @@ function familyOverridesOnly(families: SaveFamilies['families'], defaults: Famil
   for (const [name, spec] of Object.entries(families)) {
     const builtin = Object.hasOwn(defaults, name) ? defaults[name] : undefined
     const own: FamilySpec = {
+      kind: spec.kind,
       ...(spec.order ? { order: spec.order } : { model: spec.model, thinking: spec.thinking }),
       color: spec.color,
       fast: spec.fast,
@@ -250,7 +252,9 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
   )
   const current = mergeLayers(layers).families
   const own = Object.fromEntries(
-    Object.entries(args.families).filter(([name]) => !current[name]?.alias),
+    Object.entries(args.families)
+      .filter(([name]) => !current[name]?.alias)
+      .map(([name, spec]) => [name, { ...spec, kind: spec.kind ?? current[name]?.kind }]),
   )
   const carried = upstreamCarriers(own)
   for (const [upstream, carrier] of upstreamCarriers(current))
@@ -264,6 +268,17 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
     (own[name].aliases ?? []).flatMap((alias) => aliasProblem(own, alias) ?? []),
   )[0]
   if (problem) throw new Error(problem)
+  for (const [name, spec] of Object.entries(own))
+    for (const entry of spec.order ?? (spec.model ? [{ model: spec.model }] : [])) {
+      const ref = refOf(entry.model)!
+      const image = host.modelRuntime.getModelOfType('image', ref.provider, ref.modelId)
+      if (spec.kind && !image)
+        throw new Error(`${name} is an image family: ${entry.model} is not an image model`)
+      if (!spec.kind && image)
+        throw new Error(
+          `${entry.model} is an image model: put it in an image family such as ${IMAGE_FAMILY}`,
+        )
+    }
   const families = familyOverridesOnly(own, mergeFamilies(layers.user, layers.project).families)
   const value = { families, assign: args.assign }
   parseFamilies(value)
@@ -279,9 +294,12 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
       throw new Error(
         `${user}: only features are assigned here; an agent's family is its definition's`,
       )
-  for (const name of Object.values(args.assign))
+  for (const name of Object.values(args.assign)) {
     if (!Object.hasOwn(current, name) && !Object.hasOwn(own, name))
       throw new Error(`Unknown family ${name}`)
+    if ((own[name] ?? current[name]).kind)
+      throw new Error(`${name} is an image family: a feature runs on a chat family`)
+  }
   const before = mergeLayers(layers).families
   await writeFamilies(host.userHome, host.projectRoot, omitEmptySettings(value))
   await followFamilies(
@@ -406,7 +424,11 @@ export async function renameFamily(host: ExtensionHost, from: string, to: string
   const renamed = (families: Record<string, FamilySpec>) => {
     if (!Object.hasOwn(families, from)) return families
     const { [from]: spec, ...rest } = families
-    return { ...rest, [to]: { ...spec, aliases: [...(spec.aliases ?? []), from] } }
+    const kind = before[from].kind
+    return {
+      ...rest,
+      [to]: { ...spec, ...(kind ? { kind } : {}), aliases: [...(spec.aliases ?? []), from] },
+    }
   }
   const setIn = familySetIn(layers, from)
   if (setIn.includes('team'))
@@ -414,14 +436,14 @@ export async function renameFamily(host: ExtensionHost, from: string, to: string
       `The project's .ultimate/settings.json sets ${from}: rename it there, in the repo`,
     )
   if (!setIn.length) {
-    const { color, order } = before[from]
+    const { kind, color, order } = before[from]
     const own =
       layers.from === 'project' ? layers.base : { families: {}, assign: layers.base.assign }
     await writeFamilies(
       host.userHome,
       host.projectRoot,
       omitEmptySettings({
-        families: { ...own.families, [to]: { color, order, aliases: [from] } },
+        families: { ...own.families, [to]: { kind, color, order, aliases: [from] } },
         assign: own.assign,
       }),
     )

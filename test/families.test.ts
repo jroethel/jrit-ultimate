@@ -179,3 +179,15 @@ it('runs a family on its order and resolves the names it carries, upstream ones 
     'carried by a and b',
   )
 })
+
+it('keeps an image family for generateImages and refuses an agent on it with the fix', () => {
+  const config = families({ families: { stills: { kind: 'image', model: 'acme/pixels' } } })
+  expect(config.families.visual.kind).toBe('image')
+  expect(config.families.stills).toMatchObject({ kind: 'image', model: 'acme/pixels' })
+  expect(() => definitionRuns({ family: 'visual' }, config)).toThrow(
+    "visual is an image family, which only models.generateImages uses: run the agent on a chat family (fast, default…) and have it call models.generateImages('visual', …)",
+  )
+  expect(() => parseFamilies({ families: { clips: { kind: 'video', model: 'a/b' } } })).toThrow(
+    'kind must be "image"',
+  )
+})

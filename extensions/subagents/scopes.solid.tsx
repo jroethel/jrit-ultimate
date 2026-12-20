@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { cn, useExtensionUiState } from '@/sdk/solid'
+import { IMAGE_FAMILY_NOTE } from '../../lib/families.shared.ts'
 import type { FamilyView } from '../models/refs.ts'
 import { Tag } from './definitions.solid.tsx'
 import type { Definition, Discovery } from './refs.ts'
@@ -59,6 +60,18 @@ export function LayerMarks(props: { family: FamilyView }) {
         </span>
       </Show>
     </>
+  )
+}
+
+export function KindMark(props: { family: FamilyView }) {
+  return (
+    <Show when={props.family.kind}>
+      {(kind) => (
+        <span class={markClass} title={IMAGE_FAMILY_NOTE}>
+          {kind()}
+        </span>
+      )}
+    </Show>
   )
 }
 

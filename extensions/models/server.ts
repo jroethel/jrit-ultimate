@@ -19,6 +19,7 @@ import {
   AnswerAction,
   CancelAction,
   FamiliesAction,
+  ImageModelsAction,
   LoginAction,
   LoginDoc,
   LogoutAction,
@@ -104,6 +105,24 @@ const recordLoginChangeBestEffort = async (host: ActionContext['host'], provider
 
 export const actions = {
   families: implementAction(FamiliesAction, (_args, { host }) => familiesView(host)),
+  imageModels: implementAction(ImageModelsAction, async (_args, { host }) => {
+    const available = new Set(
+      (await host.modelRuntime.getAvailableOfType('image')).map(
+        (model) => `${model.provider}/${model.id}`,
+      ),
+    )
+    return host.modelRuntime.getModelsOfType('image').map(({ provider, id, name, cost }) => ({
+      provider,
+      id,
+      name,
+      contextWindow: 0,
+      maxTokens: 0,
+      reasoning: false,
+      thinkingLevels: [],
+      cost,
+      available: available.has(`${provider}/${id}`),
+    }))
+  }),
   saveFamilies: implementAction(SaveFamiliesAction, (args, { host }) => {
     if (!args || typeof args !== 'object' || Array.isArray(args))
       throw new Error('Expected families')

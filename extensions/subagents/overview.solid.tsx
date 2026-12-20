@@ -51,6 +51,7 @@ import { ScopeMove } from './scope-move.solid.tsx'
 import {
   AgentScopeTags,
   familyScope,
+  KindMark,
   LayerMarks,
   layerNote,
   LayersHelp,
@@ -285,6 +286,7 @@ function FamilyGroup(props: {
                 <span class="shrink-0 font-medium" style={{ color: familyColor(family().color) }}>
                   {familyTitle(family().name)}
                 </span>
+                <KindMark family={family()} />
                 <LayerMarks family={family()} />
                 <span class="min-w-0 truncate text-muted-foreground">
                   <Show
@@ -394,7 +396,9 @@ function FamilyGroup(props: {
         </For>
         <Show when={!props.agents.length && !props.features.length}>
           <p class="py-1 pl-2.5 font-mono text-[0.6563rem] text-muted-foreground/50">
-            nothing runs on it
+            {props.family?.kind
+              ? 'models.generateImages uses it, and the agents that call it'
+              : 'nothing runs on it'}
           </p>
         </Show>
       </div>
@@ -561,7 +565,9 @@ function MoveMenu(props: {
           <DropdownMenuLabel class="section-label">Run {props.label} on</DropdownMenuLabel>
           <For
             each={props.view.families.filter(
-              (item) => item.name === props.current || (!item.alias && !hidden()?.has(item.name)),
+              (item) =>
+                item.name === props.current ||
+                (!item.alias && !item.kind && !hidden()?.has(item.name)),
             )}
             keyed={(item) => item.name}
           >

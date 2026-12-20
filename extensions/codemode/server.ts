@@ -66,7 +66,9 @@ import {
   summaryInput,
 } from './summary.ts'
 import type { Call } from './summary.ts'
-import { MAX_MODEL_CALLS, modelCallLimits } from './models.ts'
+import { IMAGE_FAMILY } from '../../lib/families.shared.ts'
+import { imageFamilies, MAX_MODEL_CALLS, modelCallLimits } from './models.ts'
+import { readFamilies } from '../../lib/families-settings.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import type { SQLInputValue } from 'node:sqlite'
 
@@ -673,6 +675,7 @@ export default function codemode(host: ExtensionHost) {
     ],
     hooks: [
       modelCallLimits(() => host.harness()),
+      imageFamilies(() => readFamilies(host.userHome, host.projectRoot)),
       hook(ToolTask, {
         beforeTool: async (call, api, context) => {
           if (!topLevelCodemode(call)) return undefined
@@ -726,7 +729,7 @@ export default function codemode(host: ExtensionHost) {
             ' Only text(), image() and return values enter context; filter to concise findings.' +
             ' Discover extension contracts with await ultimate.apis() and read one with await ultimate.api(name); act on them through await tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',
-          `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
+          `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. \`models.generateImages(null, …)\` uses the ${IMAGE_FAMILY} family's first logged-in model, \`models.generateImages('<family>', …)\` another image family's. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
           `Globals over the whole harness (all return promises; each result is journaled):\n${reference}\nTo change any of it: \`tools.action\` calls every action the UI calls, \`tools.setDoc\` replaces a document and \`tools.sql\` runs SQL on the live database.\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
           sameTools,
           scriptOnly,

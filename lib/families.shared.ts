@@ -4,7 +4,10 @@ export type ModelRef = { provider: string; modelId: string }
 
 export type FamilyEntry = { model: string; thinking?: ModelThinkingLevel }
 
+export type FamilyKind = 'image'
+
 export type FamilySpec = {
+  kind?: FamilyKind
   model?: string
   thinking?: ModelThinkingLevel
   color?: string
@@ -46,7 +49,23 @@ export const BUILTIN_FAMILIES: Record<string, FamilySpec & { color: FamilyColor 
   fast: { model: 'openai-codex/gpt-6.1-sol', color: 'amber' },
   tiny: { model: 'openai-codex/gpt-6-luna', thinking: 'low', color: 'emerald' },
   design: { model: 'claude-code/claude-opus-5-5', color: 'pink' },
+  visual: {
+    kind: 'image',
+    order: [
+      { model: 'openrouter/google/gemini-nano-banana-3' },
+      { model: 'openrouter/google/gemini-3-pro-image' },
+    ],
+    color: 'teal',
+  },
 }
+
+export const IMAGE_FAMILY = 'visual'
+
+export const IMAGE_FAMILY_NOTE =
+  'For image and video work: models.generateImages and the agents that call it use its order; no agent runs on it, and no video model exists yet'
+
+const imageFamilyProblem = (name: string) =>
+  `${name} is an image family, which only models.generateImages uses: run the agent on a chat family (fast, default…) and have it call models.generateImages('${name}', …)`
 
 export const FEATURES = {
   summaries: {
@@ -88,7 +107,9 @@ export function parseFamilies(value: unknown): {
   for (const [name, spec] of Object.entries(value.families ?? {})) {
     if (!isFamilyName(name)) throw new Error(`modelFamilies.families.${name}: ${nameRule}`)
     if (!isObject(spec)) throw new Error(`modelFamilies.families.${name} must be an object`)
-    const { model, thinking, color, fast, order, aliases } = spec
+    const { kind, model, thinking, color, fast, order, aliases } = spec
+    if (kind !== undefined && kind !== 'image')
+      throw new Error(`modelFamilies.families.${name}.kind must be "image" or left out (chat)`)
     if ('alias' in spec)
       throw new Error(
         `modelFamilies.families.${name}.alias: a family now carries the names it stands in for; move it to aliases on the family it pointed at`,
@@ -132,6 +153,7 @@ export function parseFamilies(value: unknown): {
         `modelFamilies.families.${name}.color must be one of ${Object.keys(FAMILY_COLORS).join(', ')}`,
       )
     families[name] = {
+      ...(kind ? { kind } : {}),
       ...(model ? { model } : {}),
       ...(thinking ? { thinking: thinking as ModelThinkingLevel } : {}),
       ...(color ? { color } : {}),
@@ -248,6 +270,7 @@ export function definitionRuns(
   const wanted = definition.family ?? DEFAULT_FAMILY
   const family = Object.hasOwn(config.families, wanted) ? wanted : DEFAULT_FAMILY
   const spec = config.families[family]
+  if (spec.kind) throw new Error(imageFamilyProblem(family))
   const defaultFamilyInheritsParentModel = family === DEFAULT_FAMILY
   const model = defaultFamilyInheritsParentModel ? undefined : refOf(spec.model)
   const thinking = definition.thinking ?? spec.thinking

@@ -235,6 +235,7 @@ function Options(props: {
       (family) =>
         runsOn(family) &&
         !family.alias &&
+        !family.kind &&
         (!hidden()?.has(family.name) || family.name === props.family),
     ),
   )

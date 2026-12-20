@@ -13,7 +13,7 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { api, errorMessage, Provided, useModels, writingAs } from '@/sdk/solid'
+import { api, errorMessage, Provided, ROOT, useAction, useModels, writingAs } from '@/sdk/solid'
 import {
   BUILTIN_FAMILIES,
   FAMILY_COLORS,
@@ -26,7 +26,12 @@ import { refreshFamilies } from './families.solid.tsx'
 import { modelIdOf } from './family-state.web.ts'
 import { ModelSelect } from './model-select.solid.tsx'
 import { FastMode } from './options.web.ts'
-import { MoveFamilyAction, RenameFamilyAction, SaveFamiliesAction } from './refs.ts'
+import {
+  ImageModelsAction,
+  MoveFamilyAction,
+  RenameFamilyAction,
+  SaveFamiliesAction,
+} from './refs.ts'
 import type { FamiliesView, FamilyView, SaveFamilies } from './refs.ts'
 
 const colors = Object.keys(FAMILY_COLORS)
@@ -34,8 +39,8 @@ const control =
   'h-7 w-full min-w-0 rounded-md border border-border/80 bg-background px-2 font-mono text-[0.7188rem] outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40'
 type Spec = SaveFamilies['families'][string]
 type Entry = NonNullable<Spec['order']>[number]
-const specOf = ({ model, thinking, order, aliases, color, fast }: FamilyView): Spec =>
-  order ? { order, aliases, color, fast } : { model, thinking, aliases, color, fast }
+const specOf = ({ kind, model, thinking, order, aliases, color, fast }: FamilyView): Spec =>
+  order ? { kind, order, aliases, color, fast } : { kind, model, thinking, aliases, color, fast }
 const specsOf = (view: FamiliesView) =>
   Object.fromEntries(
     view.families.filter((family) => !family.alias).map((family) => [family.name, specOf(family)]),
@@ -156,11 +161,18 @@ function EntryThinking(props: { entry: Entry; label: string; onChange: (entry: E
   )
 }
 
-function OrderField(props: { name: string; order: Entry[]; onChange: (order: Entry[]) => void }) {
-  const models = useModels()
+function OrderField(props: {
+  name: string
+  order: Entry[]
+  kind?: FamilyView['kind']
+  onChange: (order: Entry[]) => void
+}) {
+  const chat = useModels()
+  const images = useAction(ImageModelsAction, null, { conversation: ROOT })
+  const catalog = () => (props.kind ? images.data() : chat()?.models)
   const [adding, setAdding] = createSignal(false)
   const missing = (model: string) =>
-    !models()?.models.some((item) => `${item.provider}/${item.id}` === model && item.available)
+    !catalog()?.some((item) => `${item.provider}/${item.id}` === model && item.available)
   const move = (from: number, to: number) => {
     const next = [...props.order]
     const [entry] = next.splice(from, 1)
@@ -250,7 +262,9 @@ function OrderField(props: { name: string; order: Entry[]; onChange: (order: Ent
           }
         >
           <ModelSelect
+            catalog={props.kind ? (images.data() ?? []) : undefined}
             class={control}
+            compact={!!props.kind}
             name={`the next model of ${props.name}`}
             onChange={(model) => {
               setAdding(false)
@@ -263,8 +277,18 @@ function OrderField(props: { name: string; order: Entry[]; onChange: (order: Ent
         </Show>
       </ol>
       <p class="text-[0.6563rem] leading-snug text-muted-foreground">
-        Every agent on {props.name} starts on the first one that can run here, and moves down on no
-        login, a switch turned off or a usage limit.
+        <Show
+          when={props.kind}
+          fallback={
+            <>
+              Every agent on {props.name} starts on the first one that can run here, and moves down
+              on no login, a switch turned off or a usage limit.
+            </>
+          }
+        >
+          Image generation uses the first one with a login here. No agent runs on {props.name}; the
+          images agent and scripts call it. No video model exists yet.
+        </Show>
       </p>
     </div>
   )
@@ -357,6 +381,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
         <p class="text-[0.6875rem] text-error">{nameProblem()}</p>
       </Show>
       <OrderField
+        kind={props.family.kind}
         name={original()}
         onChange={(order) => set({ order })}
         order={draft().order ?? []}
