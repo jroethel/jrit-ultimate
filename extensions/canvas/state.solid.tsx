@@ -1,0 +1,45 @@
+import { Show, createRoot, createSignal } from 'solid-js'
+import { Button } from '@/components/ui/button.solid.tsx'
+import { ROOT, cn, useDocOf, useUiState } from '@/sdk/solid'
+import { PAGE } from './page.web.ts'
+import { CanvasDoc } from './refs.ts'
+import { openOnCanvas } from './ui.solid.tsx'
+
+const [focused, setFocused] = createRoot(() => createSignal<{ n: number; at: number } | null>(null))
+
+export const useCanvasPage = () => useUiState<string | null>(PAGE, null)
+
+export const focusedPin = focused
+
+export const focusPin = (n: number | null) => setFocused(n === null ? null : { n, at: Date.now() })
+
+export function PinChip(props: { n: number; path?: string }) {
+  const [shown] = useCanvasPage()
+  const doc = useDocOf(() => ROOT, CanvasDoc)
+  const path = () => props.path ?? shown()
+  const pin = () => doc()?.pages[path() ?? '']?.pins.find((found) => found.n === props.n)
+  return (
+    <Button
+      aria-label={`Show pin ${props.n} on the canvas`}
+      class={cn(
+        'inline-flex h-[1.15rem] items-center rounded-full px-1.5 align-baseline font-mono text-[0.6875rem] leading-none font-semibold text-white',
+        pin()?.by === 'agent' ? 'bg-[#2f9e8f]' : 'bg-brand',
+        !pin() && 'opacity-60',
+      )}
+      onClick={() => {
+        const target = path()
+        if (target) openOnCanvas(target)
+        focusPin(props.n)
+      }}
+      size={null}
+      title={
+        pin()
+          ? `${pin()!.by === 'agent' ? 'Agent pin' : 'Your pin'}: ${pin()!.note}`
+          : `Pin ${props.n} (not on the page shown)`
+      }
+      variant={null}
+    >
+      <Show when={pin()?.by === 'agent'}>↳ </Show>pin {props.n}
+    </Button>
+  )
+}
