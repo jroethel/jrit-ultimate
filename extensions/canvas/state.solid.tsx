@@ -27,7 +27,7 @@ export function PinChip(props: { n: number; path?: string }) {
       aria-label={`Show pin ${props.n} on the canvas`}
       class={cn(
         'inline-flex h-[1.15rem] items-center rounded-full px-1.5 align-baseline font-mono text-[0.6875rem] leading-none font-semibold text-white',
-        pin()?.by === 'agent' ? 'bg-[#2f9e8f]' : 'bg-brand',
+        pin()?.by === 'agent' ? 'bg-teal-500' : 'bg-violet-500',
         !pin() && 'opacity-60',
       )}
       onClick={() => {

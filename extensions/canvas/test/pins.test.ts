@@ -26,6 +26,7 @@ it('tells the agent each pin by number, with where it is and how to answer and p
         {
           n: 2,
           by: 'you',
+          type: 'question',
           note: 'Why is the cache before the retriever?',
           at: 1,
           anchor: anchorOf({ kind: 'element', selector: '#node-cache', label: 'Semantic Cache' }),
@@ -33,6 +34,7 @@ it('tells the agent each pin by number, with where it is and how to answer and p
         {
           n: 3,
           by: 'you',
+          type: 'design',
           note: 'Too vague.',
           at: 1,
           anchor: anchorOf({
@@ -49,8 +51,11 @@ it('tells the agent each pin by number, with where it is and how to answer and p
   expect(text).toContain(
     'Pins on the canvas page "RAG Pipeline" (/rag/rag.html, source /tmp/rag.json):',
   )
-  expect(text).toContain('pin 2 · "Semantic Cache"\n  selector: #node-cache\n  Why is the cache')
-  expect(text).toContain('pin 3 · text "hybrid search", source line 12')
+  expect(text).toContain(
+    'pin 2 · question · "Semantic Cache"\n  selector: #node-cache\n  Why is the cache',
+  )
+  expect(text).toContain('pin 3 · design · text "hybrid search", source line 12')
+  expect(text).toContain('group them by what they are about')
   expect(text).toContain("action: 'pin', args: {path: '/rag/rag.html'")
 })
 
@@ -70,11 +75,13 @@ it('numbers pins across pages and keeps the document plain JSON', async () => {
   } as unknown as ExtensionHost
   const ctx = { host } as never
   const anchor = { kind: 'element', selector: 'h1' }
-  expect(await actions.draft({ path: '/a/a.html', anchor, note: '' }, ctx)).toEqual({ n: 1 })
+  expect(
+    await actions.draft({ path: '/a/a.html', anchor, type: 'explain', note: '' }, ctx),
+  ).toEqual({ n: 1 })
   expect(await actions.pin({ path: '/b/b.html', label: 'Cache', note: 'Here.' }, ctx)).toEqual({
     n: 2,
   })
-  await actions.edit({ path: '/a/a.html', n: 1 }, ctx)
+  await actions.edit({ path: '/a/a.html', n: 1, remove: true }, ctx)
   expect(JSON.parse(JSON.stringify(state))).toEqual(state)
   expect(state.pages['/a/a.html'].pins).toEqual([])
   expect(state.pages['/b/b.html'].pins[0]).toMatchObject({ n: 2, by: 'agent', note: 'Here.' })

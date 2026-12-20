@@ -8,7 +8,7 @@ import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { UserInputEvent } from '../../shared/events.ts'
 import type { ArtifactPage } from '../artifacts/api.ts'
 import { picker } from './picker.shared.ts'
-import { anchorOf, framed, noteOf, pageOf, pinsText } from './pins.shared.ts'
+import { anchorOf, framed, noteOf, pageOf, pinsText, typeOf } from './pins.shared.ts'
 import { CanvasDoc, DraftAction, EditAction, PageAction, PinAction, SendAction } from './refs.ts'
 import type { CanvasState, Pin, SentPins } from './refs.ts'
 
@@ -71,12 +71,14 @@ export const actions = {
     const path = pageOf(args)
     const anchor = anchorOf((args as { anchor?: unknown }).anchor)
     const note = noteOf((args as { note?: unknown }).note, true)
+    const type = typeOf((args as { type?: unknown }).type)
     return host.harness().commit(async (tx) => {
       const page = await pageAt(tx, path)
       const n = page.number()
       page.pins.push({
         n,
         by: 'you',
+        type,
         anchor,
         note,
         at: Date.now(),
@@ -86,13 +88,14 @@ export const actions = {
   }),
   edit: implementAction(EditAction, (args, { host }) => {
     const path = pageOf(args)
-    const { n, note } = args as { n?: unknown; note?: unknown }
+    const { n, note, type, remove } = args as Record<string, unknown>
     return host.harness().commit(async (tx) => {
       const page = await pageAt(tx, path)
       const pin = page.pins.find((found) => found.n === n && !found.sent && found.by === 'you')
-      if (!pin) throw new Error(`No draft pin ${String(n)} on ${path}; sent pins stay as sent.`)
-      if (note === undefined) page.page.pins = page.pins.filter((found) => found !== pin)
-      else pin.note = noteOf(note, true)
+      if (!pin) throw new Error(`No queued pin ${String(n)} on ${path}; sent pins stay as sent.`)
+      if (remove === true) page.page.pins = page.pins.filter((found) => found !== pin)
+      if (note !== undefined) pin.note = noteOf(note, true)
+      if (type !== undefined) pin.type = typeOf(type)
       return null
     }, context)
   }),
@@ -109,13 +112,13 @@ export const actions = {
     const page = await published(host, path, AbortSignal.timeout(10_000))
     const drafts = await host.harness().commit(async (tx) => {
       const pins = (await pageAt(tx, path)).pins.filter((pin) => pin.by === 'you' && !pin.sent)
-      if (!pins.length) throw new Error('No draft pins on this page to send; pin a spot first.')
+      if (!pins.length) throw new Error('Nothing is queued on this page; pin a spot first.')
       if (pins.some((pin) => !pin.note.trim()))
         throw new Error(
           `Write a note on ${pins
             .filter((pin) => !pin.note.trim())
             .map((pin) => `pin ${pin.n}`)
-            .join(', ')} before sending, or delete it.`,
+            .join(', ')} before processing, or remove it.`,
         )
       for (const pin of pins) pin.sent = Date.now()
       return pins.map((pin): Pin => ({ ...pin, anchor: { ...pin.anchor } }))
@@ -133,7 +136,7 @@ export const actions = {
       {
         type: 'input',
         content,
-        whenBusy: 'steer',
+        whenBusy: 'followUp',
         entry: { kind: 'pi.user', data: { ...writer, canvas: sent } },
       },
       context,
