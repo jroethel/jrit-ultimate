@@ -1,7 +1,7 @@
 ---
 name: reviewer
 addTools: [diff_scan]
-family: claude-code.opus
+family: review
 thinking: high
 ---
 

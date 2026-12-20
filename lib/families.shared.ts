@@ -218,7 +218,12 @@ export const aliasProblem = (families: Record<string, FamilySpec>, name: string)
   const carriers = Object.entries(families).filter(([, spec]) => spec.aliases?.includes(name))
   if (carriers.length > 1)
     return `${name} is carried by ${carriers.map(([each]) => each).join(' and ')}: keep it in one family's aliases`
-  if (carriers.length && Object.hasOwn(families, name) && !Object.hasOwn(BUILTIN_FAMILIES, name))
+  if (
+    carriers.length &&
+    Object.hasOwn(families, name) &&
+    !families[name].alias &&
+    !Object.hasOwn(BUILTIN_FAMILIES, name)
+  )
     return `${name} is a family and an alias of ${carriers[0][0]}: rename the family or drop the alias`
   return undefined
 }

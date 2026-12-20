@@ -79,7 +79,7 @@ export function FamilyPopover(props: {
       >
         {props.children}
       </PopoverTrigger>
-      <PopoverContent align="start" class="w-80 p-0">
+      <PopoverContent align="start" class="w-[27rem] max-w-[95vw] p-0">
         <Show when={open()}>
           <Show
             when={props.family.alias}
@@ -448,7 +448,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
           class="h-7 px-3 text-[0.75rem]"
           disabled={!changed() || !!nameProblem() || pending()}
           onClick={() => apply(draft())}
-          title="Writes your families. New runs take it; a running one keeps its model until its next first input"
+          title="Writes this project's families in ~/.ultimate/model-families.json, only for you. New runs take it; a running one keeps its model until its next first input"
           size="sm"
           type="submit"
         >
@@ -570,7 +570,10 @@ export function AddFamily(props: { view: FamiliesView }) {
       await saveFamilies(view, {
         families: {
           ...specsOf(view),
-          [name()]: { order: order(), color: colors[view.families.length % colors.length] },
+          [name()]: {
+            order: order(),
+            color: colors[view.families.filter((family) => !family.alias).length % colors.length],
+          },
         },
       })
       reset()
