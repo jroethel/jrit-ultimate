@@ -8,8 +8,8 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
 - **To-dos, notices and failed runs** are inbox items in the `todos` document on conversation 1 (conversation scope,
   latest history, initial on fork). The document holds
   `{ next, items: [{ id, kind: 'todo' | 'notice' | 'failure', text, owner: 'user' | 'ultimate', at, conversation?, done? }] }`,
-  oldest first. Version 2 added `kind`; a stored version 1 list reads as to-dos. Text is trimmed, nonempty and at most
-  300 characters. Ticking keeps the newest 50 done items and drops older ones; open items are never dropped.
+  oldest first. Version 2 added `kind`; a stored version 1 list reads as to-dos. Text is trimmed and nonempty; a to-do's is at
+  most `inbox.todoChars` characters (settings, default 300), notices and failures keep theirs whole. Ticking keeps the newest 50 done items and drops older ones; open items are never dropped.
   - A **to-do** is an item without a card: `todo` adds it, and the user adds one in the inbox's field.
   - A **notice** is a server notice (an `ultimate.notice` event: an extension's `host.notice`, a failed build or
     cleanup). One stays open per text until it is dismissed. Toasts still flash for what answers the user's own

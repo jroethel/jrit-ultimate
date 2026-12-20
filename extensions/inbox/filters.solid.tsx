@@ -76,7 +76,6 @@ export function AddTodo() {
           aria-label="To-do text"
           class="h-8 flex-1 border-0 bg-transparent px-1 font-sans text-[0.8125rem] focus-visible:ring-0"
           disabled={sending()}
-          maxlength={300}
           onValueChange={setText}
           placeholder="Add a to-do…"
           value={text()}

@@ -39,6 +39,10 @@ function fakeTx() {
   }
 }
 const list = async (tx: Tx) => (await tx.doc(Inbox, 1 as ConversationId)).items
+const settings = (project: object) => ({
+  userHome: '/nonexistent',
+  projectSettings: async () => project,
+})
 
 it('adds to-dos by owner and refuses empty text or an unknown owner', async () => {
   const { tx } = fakeTx()
@@ -148,8 +152,9 @@ it('tells @ultimate the open list only when it changed', async () => {
 
 it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async () => {
   const { tx } = fakeTx()
-  const extension = inboxExtension(
+  const extension = await inboxExtension(
     createTestExtensionHost({
+      ...settings({}),
       doc: () => undefined,
       implement: () => {},
       onOpen: () => {},
@@ -188,8 +193,9 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
 
 it('keeps each reported failed run as a failure item', async () => {
   const reactors: { handler: (tx: Tx, event: { data: unknown }) => Promise<void> }[] = []
-  inboxExtension(
+  await inboxExtension(
     createTestExtensionHost({
+      ...settings({}),
       onOpen: () => {},
       react: (_name: string, events: readonly unknown[], handler: never) => {
         if (events.includes(RunFailed)) reactors.push({ handler })
@@ -203,4 +209,29 @@ it('keeps each reported failed run as a failure item', async () => {
   expect(await list(tx)).toMatchObject([
     { id: 1, kind: 'failure', owner: 'user', conversation: 4, text: '#4 "Fix" failed: no model' },
   ])
+})
+
+it('takes the to-do limit from inbox.todoChars and keeps notices whole', async () => {
+  const { tx } = fakeTx()
+  const extension = await inboxExtension(
+    createTestExtensionHost({
+      ...settings({ inbox: { todoChars: 500 } }),
+      onOpen: () => {},
+      react: () => {},
+    }),
+  )
+  const tool = extension.tools!.find((candidate) => candidate.name === 'todo')!
+  expect(tool.parameters).toMatchObject({ properties: { text: { maxLength: 500 } } })
+  const run = (text: string) =>
+    tool.execute(
+      { action: 'add', text, owner: 'user' } as never,
+      { conversationId: ULTIMATE, commit: (fn: (tx: Tx) => unknown) => fn(tx) } as never,
+      undefined as never,
+    )
+  await run('x'.repeat(400))
+  await expect(run('x'.repeat(501))).rejects.toThrow('at most 500 characters; inbox.todoChars')
+  // A 330-character Tailscale notice was stored cut at 300, mid-sentence.
+  const long = `${'n'.repeat(320)} shows only once`
+  await notice(tx, long)
+  expect((await list(tx)).map((item) => item.text.length)).toEqual([400, long.length])
 })
