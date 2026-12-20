@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   Columns3,
+  Crosshair,
   ExternalLink,
   FolderGit2,
   Globe,
@@ -33,6 +34,7 @@ import {
   showSurface,
   switchConversation,
   useAction,
+  useEnabled,
   useNow,
   usePageVisible,
   useUiState,
@@ -41,6 +43,7 @@ import {
 } from '@/sdk/solid'
 import type { Scope } from '../artifacts/refs.ts'
 import { ListAction, MoveAction, RefreshAction } from '../artifacts/refs.ts'
+import { openOnCanvas } from '../canvas/ui.solid.tsx'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import {
   ART_GROUP,
@@ -316,6 +319,7 @@ function Reading(props: {
   onClose?: () => void
 }) {
   const [moving, setMoving] = createSignal(false)
+  const canvas = useEnabled('canvas')
   const other = () => (props.page.scope === 'local' ? 'global' : 'local')
   return (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-artifact-open={keyOf(props.page)}>
@@ -391,6 +395,18 @@ function Reading(props: {
                   size="sm"
                 />
               )}
+            </Show>
+            <Show when={canvas()}>
+              <Button
+                aria-label={`Open ${props.page.title} on the canvas`}
+                onClick={() => openOnCanvas(`${props.page.path}${props.page.pages[0] ?? ''}`)}
+                size="sm"
+                title="Show the page beside the conversation, to point at spots and talk about them"
+                variant="outline"
+              >
+                <Crosshair class="size-3.5" />
+                Open on canvas
+              </Button>
             </Show>
             <Show when={props.page.conversation}>
               {(id) => (
