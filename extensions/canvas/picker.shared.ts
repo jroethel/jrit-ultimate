@@ -1,18 +1,33 @@
-import type { Anchor, FramePin, FromFrame, ToFrame } from './refs.ts'
+import type { Anchor, Box, FramePin, FromFrame, ToFrame } from './refs.ts'
 
 export function picker() {
   const send = (message: FromFrame) => parent.postMessage(message, '*')
-  let point = true
+  const YOU = '#8b5cf6'
+  const AGENT = '#14b8a6'
   let pins: FramePin[] = []
   let focus: number | null = null
+  let active: Anchor | null = null
+  let lastActive = ''
   const layer = document.createElement('div')
   layer.setAttribute('data-canvas-layer', '')
   layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647'
-  const hover = document.createElement('div')
-  hover.style.cssText =
-    'position:fixed;display:none;border:2px solid #a371f7;background:#a371f71a;border-radius:3px;pointer-events:none'
-  layer.append(hover)
+  const style = document.createElement('style')
+  style.textContent = `
+[data-canvas-mark]{outline:2px solid var(--canvas-mark);outline-offset:3px;border-radius:2px}
+[data-canvas-mark][data-canvas-focus]{outline-width:3px;box-shadow:0 0 0 6px color-mix(in srgb,var(--canvas-mark) 22%,transparent)}
+[data-canvas-hover]{outline:2px dashed ${YOU};outline-offset:3px;cursor:copy}
+svg [data-canvas-mark],svg [data-canvas-hover]{outline:none;filter:drop-shadow(0 0 1.5px var(--canvas-mark,${YOU})) drop-shadow(0 0 3px var(--canvas-mark,${YOU}))}
+::highlight(canvas-you){background:color-mix(in srgb,${YOU} 30%,transparent)}
+::highlight(canvas-agent){background:color-mix(in srgb,${AGENT} 32%,transparent)}
+::highlight(canvas-focus){background:color-mix(in srgb,${YOU} 55%,transparent)}`
 
+  const words = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
+  const boxOf = (rect: DOMRect): Box => ({
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+  })
   const cssPath = (start: Element) => {
     const parts: string[] = []
     for (let node: Element | null = start; node && node !== document.documentElement;) {
@@ -29,37 +44,36 @@ export function picker() {
     }
     return parts.join(' > ')
   }
-  const labelOf = (element: Element) =>
-    element
-      .closest('[data-node-label]:not([data-node-label=""])')
-      ?.getAttribute('data-node-label') ?? undefined
+  const NODE = '[data-node-label]:not([data-node-label=""])'
   const target = (element: Element) =>
-    element.closest('[data-node-label]:not([data-node-label=""])') ??
-    element.closest('[data-source-line]') ??
+    element.closest(NODE) ??
+    element.closest('img,svg,figure,table,pre,button,a,li,h1,h2,h3,h4,h5,h6,p,blockquote') ??
     element
   const lineOf = (element: Element) => {
     const line = Number(element.closest('[data-source-line]')?.getAttribute('data-source-line'))
     return Number.isSafeInteger(line) && line > 0 ? line : undefined
   }
-  const words = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
   const anchorOf = (element: Element, quote?: string): Anchor => ({
     kind: quote ? 'text' : 'element',
     selector: cssPath(element),
     quote: quote ?? (words(element.textContent).slice(0, 200) || undefined),
-    label: labelOf(element),
+    label: element.closest(NODE)?.getAttribute('data-node-label') ?? undefined,
     line: lineOf(element),
     tag: element.tagName.toLowerCase(),
   })
 
+  const ours = (node: Node) =>
+    !!(node instanceof Element ? node : node.parentElement)?.closest(
+      '[data-canvas-layer],script,style',
+    )
   const findText = (quote: string) => {
     const needle = words(quote).slice(0, 80)
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT)
     let found: Element | null = null
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const element = node as Element
-      if (found && !found.contains(element)) break
-      if (element.closest('[data-canvas-layer]') || element.matches('script,style')) continue
-      if (words(element.textContent).includes(needle)) found = element
+      if (found && !found.contains(node)) break
+      if (ours(node)) continue
+      if (words(node.textContent).includes(needle)) found = node as Element
     }
     return found
   }
@@ -80,50 +94,89 @@ export function picker() {
     if (anchor.line) return document.querySelector(`[data-source-line="${anchor.line}"]`)
     return null
   }
+  const rangeIn = (element: Element, quote: string) => {
+    const spots: [Text, number][] = []
+    let flat = ''
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null)
+      for (let i = 0; i < node.data.length; i++) {
+        const space = /\s/.test(node.data[i])
+        if (space && (flat.endsWith(' ') || !flat)) continue
+        flat += space ? ' ' : node.data[i]
+        spots.push([node, i])
+      }
+    const at = flat.indexOf(words(quote))
+    if (at < 0) return null
+    const end = spots[at + words(quote).length - 1]
+    const range = document.createRange()
+    range.setStart(spots[at][0], spots[at][1])
+    range.setEnd(end[0], end[1] + 1)
+    return range
+  }
+  const spotOf = (pin: { anchor: Anchor }) => {
+    const element = locate(pin.anchor)
+    if (!element) return null
+    const range =
+      pin.anchor.kind === 'text' && pin.anchor.quote ? rangeIn(element, pin.anchor.quote) : null
+    return { element, range }
+  }
 
-  const markers = new Map<number, { badge: HTMLElement; ring: HTMLElement }>()
+  const badges = new Map<number, HTMLElement>()
   const draw = () => {
-    for (const { badge, ring } of markers.values()) {
-      badge.remove()
-      ring.remove()
+    for (const badge of badges.values()) badge.remove()
+    badges.clear()
+    for (const marked of document.querySelectorAll('[data-canvas-mark]')) {
+      marked.removeAttribute('data-canvas-mark')
+      marked.removeAttribute('data-canvas-focus')
+      ;(marked as HTMLElement).style?.removeProperty('--canvas-mark')
     }
-    markers.clear()
+    const highlights = { you: new Highlight(), agent: new Highlight(), focus: new Highlight() }
     for (const pin of pins) {
-      const color = pin.by === 'agent' ? '#2f9e8f' : '#a371f7'
+      if (pin.anchor.kind === 'page') continue
+      const spot = spotOf(pin)
+      if (!spot) continue
+      const color = pin.by === 'agent' ? AGENT : YOU
+      if (spot.range)
+        highlights[focus === pin.n ? 'focus' : pin.by === 'agent' ? 'agent' : 'you'].add(spot.range)
+      else {
+        spot.element.setAttribute('data-canvas-mark', pin.by)
+        ;(spot.element as HTMLElement).style.setProperty('--canvas-mark', color)
+        if (focus === pin.n) spot.element.setAttribute('data-canvas-focus', '')
+      }
       const badge = document.createElement('button')
       badge.textContent = String(pin.n)
-      badge.title = `Pin ${pin.n}${pin.by === 'agent' ? ' (agent)' : ''}`
-      badge.style.cssText = `position:fixed;pointer-events:auto;cursor:pointer;min-width:22px;height:22px;padding:0 6px;border-radius:11px 11px 11px 3px;border:2px solid #fff;background:${color};color:#fff;font:600 12px/18px ui-monospace,monospace;box-shadow:0 1px 4px #0006;${pin.draft ? 'border-style:dashed;' : ''}`
+      badge.title = `Pin ${pin.n}${pin.type ? ` · ${pin.type}` : ''}${pin.by === 'agent' ? ' · from the agent' : ''}`
+      badge.style.cssText = `position:fixed;pointer-events:auto;cursor:pointer;min-width:18px;height:18px;padding:0 5px;border-radius:9px;border:0;background:${color};color:#fff;font:600 11px/18px ui-sans-serif,system-ui,sans-serif;box-shadow:0 1px 3px #0005;${pin.queued ? `background:#fff;color:${color};box-shadow:inset 0 0 0 1.5px ${color},0 1px 3px #0003;` : ''}`
       badge.addEventListener('click', (event) => {
         event.stopPropagation()
         event.preventDefault()
-        send({ canvas: 'select', n: pin.n })
+        send({ canvas: 'select', n: pin.n, box: boxOf(badge.getBoundingClientRect()) })
       })
-      const ring = document.createElement('div')
-      ring.style.cssText = `position:fixed;pointer-events:none;border:2px solid ${color};border-radius:4px;background:${color}14`
-      layer.append(ring, badge)
-      markers.set(pin.n, { badge, ring })
+      layer.append(badge)
+      badges.set(pin.n, badge)
     }
+    CSS.highlights.set('canvas-you', highlights.you)
+    CSS.highlights.set('canvas-agent', highlights.agent)
+    CSS.highlights.set('canvas-focus', highlights.focus)
   }
   const place = () => {
     for (const pin of pins) {
-      const marker = markers.get(pin.n)
-      if (!marker) continue
-      const element = locate(pin.anchor)
-      const rect = element?.getBoundingClientRect()
+      const badge = badges.get(pin.n)
+      if (!badge) continue
+      const spot = spotOf(pin)
+      const rect = (spot?.range ?? spot?.element)?.getBoundingClientRect()
       const shown = !!rect && rect.bottom > 0 && rect.top < innerHeight
-      marker.badge.style.display = shown ? '' : 'none'
-      marker.ring.style.display = shown && (focus === pin.n || pin.draft) ? '' : 'none'
-      marker.ring.style.opacity = focus === pin.n ? '1' : '0.45'
+      badge.style.display = shown ? '' : 'none'
       if (!rect) continue
-      marker.badge.style.left = `${Math.max(2, rect.left - 12)}px`
-      marker.badge.style.top = `${Math.max(2, rect.top - 12)}px`
-      Object.assign(marker.ring.style, {
-        left: `${rect.left - 3}px`,
-        top: `${rect.top - 3}px`,
-        width: `${rect.width + 6}px`,
-        height: `${rect.height + 6}px`,
-      })
+      badge.style.left = `${Math.max(2, rect.right - 9)}px`
+      badge.style.top = `${Math.max(2, rect.top - 11)}px`
+    }
+    const at = active && spotOf({ anchor: active })
+    const box = at ? boxOf((at.range ?? at.element).getBoundingClientRect()) : null
+    const key = JSON.stringify(box)
+    if (key !== lastActive) {
+      lastActive = key
+      send({ canvas: 'active', box })
     }
     requestAnimationFrame(place)
   }
@@ -131,80 +184,77 @@ export function picker() {
   addEventListener('message', (event: MessageEvent<ToFrame>) => {
     if (event.source !== parent || !event.data || typeof event.data !== 'object') return
     const data = event.data
-    if (data.canvas === 'point') {
-      point = data.on
-      hover.style.display = 'none'
-      document.documentElement.style.cursor = point ? 'crosshair' : ''
-    }
     if (data.canvas === 'pins') {
       pins = data.pins
       draw()
     }
     if (data.canvas === 'focus') {
       focus = data.n
+      draw()
       const pin = pins.find((found) => found.n === data.n)
-      if (pin && data.scroll)
-        locate(pin.anchor)?.scrollIntoView({
-          block: 'center',
-          behavior: 'smooth',
-        })
+      const spot = pin && data.scroll ? spotOf(pin) : null
+      spot?.element.scrollIntoView({ block: 'center' })
+    }
+    if (data.canvas === 'active') {
+      active = data.anchor
+      lastActive = ''
     }
   })
+
+  let hovered: Element | null = null
+  const unhover = () => {
+    hovered?.removeAttribute('data-canvas-hover')
+    hovered = null
+  }
   document.addEventListener(
     'mousemove',
     (event) => {
-      if (!point) return
+      if (!event.altKey) return unhover()
       const element = document.elementFromPoint(event.clientX, event.clientY)
-      if (!element || element.closest('[data-canvas-layer]')) return
-      const rect = target(element).getBoundingClientRect()
-      Object.assign(hover.style, {
-        display: 'block',
-        left: `${rect.left - 2}px`,
-        top: `${rect.top - 2}px`,
-        width: `${rect.width + 4}px`,
-        height: `${rect.height + 4}px`,
+      if (!element || ours(element)) return unhover()
+      const next = target(element)
+      if (next === hovered) return
+      unhover()
+      hovered = next
+      hovered.setAttribute('data-canvas-hover', '')
+    },
+    true,
+  )
+  addEventListener('keyup', (event) => event.key === 'Alt' && unhover())
+  const pick = (event: MouseEvent) => {
+    const element = document.elementFromPoint(event.clientX, event.clientY)
+    if (!element || ours(element)) return
+    event.preventDefault()
+    event.stopPropagation()
+    unhover()
+    const spot = target(element)
+    send({ canvas: 'pick', anchor: anchorOf(spot), box: boxOf(spot.getBoundingClientRect()) })
+  }
+  document.addEventListener('click', (event) => event.altKey && pick(event), true)
+  document.addEventListener('contextmenu', pick, true)
+  document.addEventListener('mousedown', () => send({ canvas: 'selection', anchor: null }), true)
+  document.addEventListener(
+    'mouseup',
+    (event) => {
+      if (event.altKey || event.button !== 0) return
+      const selection = getSelection()
+      const quote = selection && !selection.isCollapsed ? words(selection.toString()) : ''
+      if (!quote || !selection) return
+      const range = selection.getRangeAt(0)
+      const node = range.commonAncestorContainer
+      const element = node instanceof Element ? node : node.parentElement
+      if (!element || ours(element)) return
+      send({
+        canvas: 'selection',
+        anchor: anchorOf(element, quote.slice(0, 400)),
+        box: boxOf(range.getBoundingClientRect()),
       })
     },
     true,
   )
-  let selected = false
-  document.addEventListener('mousedown', () => (selected = false), true)
-  document.addEventListener(
-    'mouseup',
-    () => {
-      const selection = getSelection()
-      const quote = selection && !selection.isCollapsed ? words(selection.toString()) : ''
-      if (!point || !quote || !selection) return
-      const node = selection.getRangeAt(0).commonAncestorContainer
-      const element = node instanceof Element ? node : node.parentElement
-      if (element)
-        send({
-          canvas: 'pick',
-          anchor: anchorOf(element, quote.slice(0, 400)),
-        })
-      selection.removeAllRanges()
-      selected = true
-    },
-    true,
-  )
-  document.addEventListener(
-    'click',
-    (event) => {
-      if (!point || (event.target as Element).closest?.('[data-canvas-layer]')) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (selected) {
-        selected = false
-        return
-      }
-      const element = document.elementFromPoint(event.clientX, event.clientY)
-      if (element) send({ canvas: 'pick', anchor: anchorOf(target(element)) })
-    },
-    true,
-  )
   addEventListener('DOMContentLoaded', () => {
+    document.head.append(style)
     document.body.append(layer)
-    document.documentElement.style.cursor = 'crosshair'
     requestAnimationFrame(place)
   })
 }

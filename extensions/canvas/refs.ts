@@ -3,12 +3,12 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 
 /**
- * Where a pin points on a page, in words the agent can find again: `selector` a CSS path, `quote` the selected or
+ * Where a pin points on a page, in words the agent can find again (`page` for a note about the whole page): `selector` a CSS path, `quote` the selected or
  * clicked text, `label` the element's own name (an Archify node's `data-node-label`, an `id`), `line` the Markdown
  * source line published pages carry on each block (`data-source-line`).
  */
 export type Anchor = {
-  kind: 'element' | 'text'
+  kind: 'element' | 'text' | 'page'
   selector: string
   quote?: string
   label?: string
@@ -16,13 +16,18 @@ export type Anchor = {
   tag?: string
 }
 
+/** What a pin of the user's asks for. */
+export type PinType = 'follow-up' | 'explain' | 'design' | 'question'
+
 /**
- * One pin: `n` its number on the canvas, shown and cited as `pin n`; `by` who dropped it (`you` or `agent`); `note` what
- * was said about the spot; `sent` once the user's pin went out in a message (the entry id), and drafts have none.
+ * One pin: `n` its number on the canvas, shown and cited as `pin n`; `by` who dropped it (`you` or `agent`); `type` what
+ * the user's pin asks for; `note` what was said about the spot; `sent` (epoch ms) once it went to the agent, and a
+ * queued pin has none.
  */
 export type Pin = {
   n: number
   by: 'you' | 'agent'
+  type?: PinType
   anchor: Anchor
   note: string
   at: number
@@ -47,21 +52,22 @@ export const PageAction = actionRef<{ path: string }, { html: string; title: str
   'page',
 )
 
-/** `{ path, anchor, note }` → `{ n }`: a draft pin by the user on that page. */
-export const DraftAction = actionRef<{ path: string; anchor: Anchor; note: string }, { n: number }>(
-  'canvas',
-  'draft',
-)
+/** `{ path, anchor, type, note }` → `{ n }`: queue a pin by the user on that page. */
+export const DraftAction = actionRef<
+  { path: string; anchor: Anchor; type: PinType; note: string },
+  { n: number }
+>('canvas', 'draft')
 
-/** `{ path, n, note? }`: change a draft's note, or with no note delete the draft. */
-export const EditAction = actionRef<{ path: string; n: number; note?: string }, null>(
-  'canvas',
-  'edit',
-)
+/** `{ path, n, note?, type?, remove? }`: change a queued pin's note or type, or remove it. */
+export const EditAction = actionRef<
+  { path: string; n: number; note?: string; type?: PinType; remove?: true },
+  null
+>('canvas', 'edit')
 
 /**
- * `{ path, conversation, note? }` → `{ count }`: send every draft pin on the page to `conversation` as one message from
- * the user, and mark them sent.
+ * `{ path, conversation, note? }` → `{ count }`: process the queue: send every queued pin on the page to `conversation`
+ * as one message from the user, asking the agent to group them and work through one group at a time, and mark them
+ * sent.
  */
 export const SendAction = actionRef<
   { path: string; conversation: ConversationId; note?: string },
@@ -91,22 +97,33 @@ export type SentPins = {
   pins: Pin[]
 }
 
-/** A pin as the frame draws it: its number, who dropped it, where, and whether it is still a draft. */
+/** A pin as the frame draws it: its number, who dropped it, its type, where, and whether it is still queued. */
 export type FramePin = {
   n: number
   by: 'you' | 'agent'
+  type?: PinType
   anchor: Anchor
-  draft: boolean
+  queued: boolean
 }
 
+/** A box in the frame's viewport, in CSS pixels. */
+export type Box = { left: number; top: number; width: number; height: number }
+
 /**
- * What the surface sends the framed page: whether clicks pin (`point`), the pins to draw, and the one to bring into
- * view and ring (`focus`, null for none).
+ * What the surface sends the framed page: the pins to draw, the one to bring into view and ring (`focus`, null for
+ * none), and the spot the open popup is about (`active`), whose box the frame then reports as it moves.
  */
 export type ToFrame =
-  | { canvas: 'point'; on: boolean }
   | { canvas: 'pins'; pins: FramePin[] }
   | { canvas: 'focus'; n: number | null; scroll: boolean }
+  | { canvas: 'active'; anchor: Anchor | null }
 
-/** What the framed page sends the surface: a spot the user pointed at, or a pin marker they clicked. */
-export type FromFrame = { canvas: 'pick'; anchor: Anchor } | { canvas: 'select'; n: number }
+/**
+ * What the framed page sends the surface: a spot the user pinned (⌥-click or right-click), a text selection that may
+ * become a note (null when it collapses), a pin marker they clicked, and where the active spot is now.
+ */
+export type FromFrame =
+  | { canvas: 'pick'; anchor: Anchor; box: Box }
+  | { canvas: 'selection'; anchor: Anchor | null; box?: Box }
+  | { canvas: 'select'; n: number; box: Box }
+  | { canvas: 'active'; box: Box | null }

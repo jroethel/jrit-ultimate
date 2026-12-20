@@ -1,4 +1,5 @@
-import type { Anchor, SentPins } from './refs.ts'
+import { PIN_TYPES } from './types.shared.ts'
+import type { Anchor, PinType, SentPins } from './refs.ts'
 
 const NOTE = 4000
 const QUOTE = 400
@@ -23,7 +24,7 @@ const text = (value: unknown, name: string, max: number) => {
 export function anchorOf(value: unknown): Anchor {
   if (!value || typeof value !== 'object') throw new Error('anchor must be an object')
   const raw = value as Record<string, unknown>
-  const kind = raw.kind === 'text' ? 'text' : 'element'
+  const kind = raw.kind === 'text' || raw.kind === 'page' ? raw.kind : 'element'
   const line = raw.line
   return {
     kind,
@@ -39,6 +40,12 @@ export function anchorOf(value: unknown): Anchor {
   }
 }
 
+export function typeOf(value: unknown): PinType {
+  const found = PIN_TYPES.find((type) => type === value)
+  if (!found) throw new Error(`type must be one of ${PIN_TYPES.join(', ')}`)
+  return found
+}
+
 export function noteOf(value: unknown, blankAllowed: boolean) {
   if (value === undefined && blankAllowed) return ''
   if (typeof value !== 'string') throw new Error('note must be text')
@@ -50,6 +57,7 @@ export function noteOf(value: unknown, blankAllowed: boolean) {
 const quoted = (quote: string) => `"${quote.replace(/\s+/g, ' ')}"`
 
 export function where(anchor: Anchor) {
+  if (anchor.kind === 'page') return 'the whole page'
   const parts = [
     anchor.label && `"${anchor.label}"`,
     anchor.kind === 'text' && anchor.quote ? `text ${quoted(anchor.quote)}` : undefined,
@@ -68,9 +76,9 @@ export function pinsText(sent: SentPins, source?: string) {
   ].filter(Boolean)
   const pins = sent.pins.map(
     (pin) =>
-      `pin ${pin.n} · ${where(pin.anchor)}\n  selector: ${pin.anchor.selector || '(none)'}\n  ${pin.note}`,
+      `pin ${pin.n} · ${pin.type ?? 'note'} · ${where(pin.anchor)}${pin.anchor.kind === 'page' ? '' : `\n  selector: ${pin.anchor.selector || '(none)'}`}\n  ${pin.note}`,
   )
-  const how = `Answer each pin by number, writing \`pin N\` in backticks so it shows as a chip that points at the spot. To point at a spot yourself, call canvas/pin in codemode: tools.action({extension: 'canvas', action: 'pin', args: {path: '${sent.path}', quote or selector or label, note}}), then cite the number it returns.`
+  const how = `Process these pins: group them by what they are about, then show the groups (name each, list its pins as \`pin N\` in backticks so they show as chips that point at the spot) and work through one group at a time, starting with the first; ask before moving to the next. A pin's type says what the user wants: question (answer it), explain (explain that part further), follow-up (a task to do), design (a change to how it looks or reads). To point at a spot yourself, call canvas/pin in codemode: tools.action({extension: 'canvas', action: 'pin', args: {path: '${sent.path}', quote or selector or label, note}}), then cite the number it returns.`
   return [...head, '', ...pins, '', how].join('\n')
 }
 

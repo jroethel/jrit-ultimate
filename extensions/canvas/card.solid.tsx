@@ -1,8 +1,10 @@
 import { Crosshair } from '@lucide/solid'
+import { Dynamic } from '@solidjs/web'
 import { For, Show } from 'solid-js'
 import { Message } from '@/components/ai/message.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import type { SolidEntryProps } from '@/sdk/solid'
+import { kinds } from './kinds.solid.tsx'
 import { where } from './pins.shared.ts'
 import type { SentPins } from './refs.ts'
 import { PinChip } from './state.solid.tsx'
@@ -19,7 +21,7 @@ export function SentPinsCard(props: SolidEntryProps) {
             <div class="flex h-8 min-w-0 items-center gap-1.5 px-3.5 font-mono text-[0.6875rem] text-muted-foreground">
               <Crosshair class="size-3.5 shrink-0 text-brand" />
               <span class="shrink-0">
-                {sent().pins.length} {sent().pins.length === 1 ? 'pin' : 'pins'} on
+                Processing {sent().pins.length} {sent().pins.length === 1 ? 'pin' : 'pins'} on
               </span>
               <Button
                 aria-label={`Open ${sent().title} on the canvas`}
@@ -41,6 +43,14 @@ export function SentPinsCard(props: SolidEntryProps) {
                 <div class="space-y-1 px-3.5 py-2">
                   <div class="flex min-w-0 items-center gap-1.5">
                     <PinChip n={pin.n} path={sent().path} />
+                    <Show when={pin.type}>
+                      {(type) => (
+                        <span class="flex shrink-0 items-center gap-1 font-mono text-[0.6875rem] text-muted-foreground">
+                          <Dynamic class="size-3" component={kinds[type()].icon} />
+                          {kinds[type()].label}
+                        </span>
+                      )}
+                    </Show>
                     <span class="min-w-0 truncate font-mono text-[0.6875rem] text-muted-foreground">
                       {where(pin.anchor)}
                     </span>

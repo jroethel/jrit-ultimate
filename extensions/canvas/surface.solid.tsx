@@ -1,5 +1,6 @@
-import { ChevronDown, Crosshair, Library, MousePointer2, Send, Trash2 } from '@lucide/solid'
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
+import { ChevronDown, Library, Play, Trash2, X } from '@lucide/solid'
+import { Dynamic } from '@solidjs/web'
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   DropdownMenu,
@@ -9,14 +10,16 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.solid.tsx'
+import { Form } from '@/components/ui/form.solid.tsx'
 import { Textarea } from '@/components/ui/input.solid.tsx'
-import { Toggle } from '@/components/ui/toggle.solid.tsx'
+import { Kbd } from '@/components/ui/kbd.solid.tsx'
+import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import {
   Conversation,
   Dock,
   Header,
   ROOT,
-  Sidebar,
   StatusLine,
   api,
   cn,
@@ -24,22 +27,33 @@ import {
   keepLast,
   showSurface,
   useAction,
+  useConversation,
   useConversationId,
   useDocOf,
+  useStore,
   useViewport,
   writingAs,
 } from '@/sdk/solid'
-import { debounce } from '../../lib/timers.shared.ts'
 import { ListAction } from '../artifacts/refs.ts'
 import type { ArtifactPage } from '../artifacts/refs.ts'
+import { kinds } from './kinds.solid.tsx'
 import { where } from './pins.shared.ts'
 import { CanvasDoc, DraftAction, EditAction, PageAction, SendAction } from './refs.ts'
-import type { FromFrame, Pin, ToFrame } from './refs.ts'
+import { PIN_TYPES } from './types.shared.ts'
+import type { Anchor, Box, FromFrame, Pin, PinType, ToFrame } from './refs.ts'
 import { focusPin, focusedPin, useCanvasPage } from './state.solid.tsx'
+import { Steer } from './steer.solid.tsx'
 
 const meta = 'font-mono text-[0.6875rem] text-muted-foreground'
-
 const fileOf = (page: ArtifactPage) => `${page.path}${page.pages[0] ?? ''}`
+const frameWindow = () =>
+  document.querySelector<HTMLIFrameElement>('iframe[data-canvas-frame]')?.contentWindow
+const post = (message: ToFrame) => frameWindow()?.postMessage(message, '*')
+
+type Popup =
+  | { mode: 'new'; anchor: Anchor; box: Box }
+  | { mode: 'selection'; anchor: Anchor; box: Box }
+  | { mode: 'pin'; n: number; box: Box }
 
 function PagePicker(props: { path: string | null; onPick: (path: string) => void }) {
   const list = useAction(ListAction, null, { conversation: ROOT })
@@ -72,29 +86,199 @@ function PagePicker(props: { path: string | null; onPick: (path: string) => void
   )
 }
 
-const frameWindow = () =>
-  document.querySelector<HTMLIFrameElement>('iframe[data-canvas-frame]')?.contentWindow
+function TypeChoice(props: { value: PinType; onChange: (type: PinType) => void }) {
+  return (
+    <SegmentedControl
+      aria-label="What this pin asks for"
+      bind={[() => props.value, (value) => props.onChange(value)]}
+      class="w-full"
+    >
+      <For each={PIN_TYPES}>
+        {(type) => (
+          <SegmentedControlItem
+            class="flex-1 justify-center font-sans text-[0.75rem]"
+            title={kinds[type].hint}
+            value={type}
+          >
+            <Dynamic class="size-3.5" component={kinds[type].icon} />
+            {kinds[type].label}
+          </SegmentedControlItem>
+        )}
+      </For>
+    </SegmentedControl>
+  )
+}
 
-function Frame(props: { path: string; pins: Pin[]; point: boolean }) {
+function PinPopup(props: {
+  path: string
+  popup: Popup
+  pin?: Pin
+  box: Box
+  frame: DOMRect
+  onClose: () => void
+}) {
+  const fresh = () => props.popup.mode !== 'pin'
+  const [type, setType] = createSignal<PinType>(() => props.pin?.type ?? 'question')
+  const [note, setNote] = createSignal(() => props.pin?.note ?? '')
+  const [error, setError] = createSignal<string>()
+  const queued = () => !props.pin || (props.pin.by === 'you' && !props.pin.sent)
+  const spot = () =>
+    props.popup.mode === 'pin' ? props.pin?.anchor : (props.popup as { anchor: Anchor }).anchor
+  const anchor = () => ({
+    getBoundingClientRect: () =>
+      new DOMRect(
+        props.frame.left + props.box.left,
+        props.frame.top + props.box.top,
+        props.box.width,
+        props.box.height,
+      ),
+  })
+  const save = async () => {
+    setError(undefined)
+    try {
+      if (props.popup.mode === 'pin')
+        await api.action(EditAction, {
+          path: props.path,
+          n: props.popup.n,
+          note: note(),
+          type: type(),
+        })
+      else {
+        const { n } = await api.action(DraftAction, {
+          path: props.path,
+          anchor: (props.popup as { anchor: Anchor }).anchor,
+          type: type(),
+          note: note(),
+        })
+        focusPin(n)
+      }
+      props.onClose()
+    } catch (failed) {
+      setError(errorMessage(failed))
+    }
+  }
+  return (
+    <Popover onOpenChange={(open) => !open && props.onClose()} open>
+      <PopoverContent
+        align="start"
+        anchor={anchor()}
+        class="flex w-[22rem] flex-col gap-2 p-2.5"
+        data-canvas-popup={props.popup.mode}
+        initialFocus={queued() ? 'textarea' : undefined}
+        sideOffset={10}
+      >
+        <div class="flex min-w-0 items-center gap-1.5">
+          <Show when={props.pin}>
+            {(pin) => (
+              <span
+                class={cn(
+                  'shrink-0 rounded-full px-1.5 text-[0.6875rem] leading-4 font-semibold text-white',
+                  pin().by === 'agent' ? 'bg-teal-500' : 'bg-violet-500',
+                )}
+              >
+                {pin().n}
+              </span>
+            )}
+          </Show>
+          <span class={cn(meta, 'min-w-0 truncate')}>{spot() ? where(spot()!) : ''}</span>
+          <Show when={props.pin && !queued()}>
+            <span class={cn(meta, 'shrink-0')}>
+              {props.pin!.by === 'agent' ? '· from the agent' : '· sent'}
+            </span>
+          </Show>
+          <Button
+            aria-label="Close the note"
+            class="ml-auto shrink-0"
+            onClick={() => props.onClose()}
+            size="icon"
+            variant="ghost"
+          >
+            <X class="size-3.5" />
+          </Button>
+        </div>
+        <Show
+          when={queued()}
+          fallback={
+            <p class="px-0.5 pb-1 text-[0.8125rem] leading-relaxed whitespace-pre-wrap">
+              {props.pin?.note}
+            </p>
+          }
+        >
+          <Form class="flex flex-col gap-2">
+            <TypeChoice onChange={setType} value={type()} />
+            <Textarea
+              aria-label="Note on this spot"
+              autoResize
+              autofocus
+              class="max-h-40 min-h-16 text-[0.8125rem]"
+              onValueChange={setNote}
+              placeholder={kinds[type()].hint + '…'}
+              submitShortcut="enter"
+              value={note()}
+            />
+            <Show when={error()}>
+              <p class="font-mono text-[0.6875rem] text-error" role="alert">
+                {error()}
+              </p>
+            </Show>
+            <div class="flex items-center gap-2">
+              <Show when={!fresh()}>
+                <Button
+                  aria-label={`Remove pin ${props.pin?.n}`}
+                  class="text-muted-foreground hover:text-error"
+                  onClick={() =>
+                    api
+                      .action(EditAction, { path: props.path, n: props.pin!.n, remove: true })
+                      .then(() => props.onClose())
+                  }
+                  size="xs"
+                  variant="ghost"
+                >
+                  <Trash2 class="size-3" />
+                  Remove
+                </Button>
+              </Show>
+              <span class={cn(meta, 'ml-auto')}>
+                <Kbd>↵</Kbd> {fresh() ? 'add to queue' : 'save'}
+              </span>
+              <Button disabled={!note().trim()} onClick={save} size="xs" type="submit">
+                {fresh() ? 'Queue' : 'Save'}
+              </Button>
+            </div>
+          </Form>
+        </Show>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function Frame(props: { path: string; pins: Pin[]; onMessage: (message: FromFrame) => void }) {
   const page = useAction(PageAction, () => ({ path: props.path }), { onError: keepLast })
-  let frame: HTMLIFrameElement | undefined
+  const theme = useStore((state) => state.ui.theme)
   const [loaded, setLoaded] = createSignal(0)
-  const post = (message: ToFrame) => frame?.contentWindow?.postMessage(message, '*')
+  onSettled(() => {
+    const deliver = props.onMessage
+    const listen = (event: MessageEvent<FromFrame>) => {
+      if (event.source !== frameWindow() || !event.data || typeof event.data !== 'object') return
+      const data = event.data
+      writingAs('person', () => deliver(data))
+    }
+    addEventListener('message', listen)
+    return () => removeEventListener('message', listen)
+  })
   createEffect(
     () => ({
       loaded: loaded(),
-      point: props.point,
       pins: props.pins.map((pin) => ({
         n: pin.n,
         by: pin.by,
+        type: pin.type,
         anchor: { ...pin.anchor },
-        draft: !pin.sent,
+        queued: pin.by === 'you' && !pin.sent,
       })),
     }),
     (state) => {
-      if (!state.loaded) return
-      post({ canvas: 'point', on: state.point })
-      post({ canvas: 'pins', pins: state.pins })
+      if (state.loaded) post({ canvas: 'pins', pins: state.pins })
     },
   )
   createEffect(
@@ -114,12 +298,12 @@ function Frame(props: { path: string; pins: Pin[]; point: boolean }) {
     >
       {(data) => (
         <iframe
-          class="min-h-0 w-full flex-1 border-0 bg-white"
+          class="min-h-0 w-full flex-1 border-0"
           data-canvas-frame={props.path}
           onLoad={() => setLoaded((count) => count + 1)}
-          ref={(element) => (frame = element)}
           sandbox="allow-scripts"
           srcdoc={data().html}
+          style={{ 'color-scheme': theme() }}
           title={data().title}
         />
       )}
@@ -127,133 +311,62 @@ function Frame(props: { path: string; pins: Pin[]; point: boolean }) {
   )
 }
 
-function PinRow(props: { pin: Pin; path: string; selected: boolean }) {
-  const [note, setNote] = createSignal(() => props.pin.note)
-  const write = (path: string, n: number, text: string) =>
-    void api.action(EditAction, { path, n, note: text })
-  let pending: [string, number, string] | undefined
-  const save = debounce(600, () => pending && write(...pending))
-  onCleanup(() => save.flush())
-  const draft = () => !props.pin.sent && props.pin.by === 'you'
+function QueueRow(props: { pin: Pin; onOpen: () => void }) {
   return (
-    <li
-      class={cn(
-        'rounded-md border border-border/70 bg-secondary/60 px-2.5 py-2',
-        props.selected && 'border-ring',
-      )}
-      data-canvas-pin={props.pin.n}
-    >
+    <li>
       <Button
-        aria-label={`Show pin ${props.pin.n} on the page`}
-        class="flex h-auto w-full items-center gap-1.5 text-left font-normal"
-        onClick={() => focusPin(props.pin.n)}
+        aria-label={`Open pin ${props.pin.n}: ${props.pin.note}`}
+        class="flex h-auto w-full items-start gap-2 rounded-md px-2 py-1.5 text-left font-normal hover:bg-accent/60"
+        onClick={() => props.onOpen()}
         size={null}
         variant={null}
       >
-        <span
-          class={cn(
-            'shrink-0 rounded-full px-1.5 font-mono text-[0.6875rem] leading-4 font-semibold text-white',
-            props.pin.by === 'agent' ? 'bg-[#2f9e8f]' : 'bg-brand',
-          )}
-        >
+        <span class="mt-0.5 shrink-0 rounded-full bg-violet-500 px-1.5 text-[0.6875rem] leading-4 font-semibold text-white">
           {props.pin.n}
         </span>
-        <span class={cn(meta, 'min-w-0 truncate')}>{where(props.pin.anchor)}</span>
-        <span class={cn(meta, 'ml-auto shrink-0 text-muted-foreground/70')}>
-          {props.pin.by === 'agent' ? 'agent' : draft() ? 'draft' : 'sent'}
+        <Dynamic
+          class="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+          component={kinds[props.pin.type ?? 'question'].icon}
+        />
+        <span class="line-clamp-2 min-w-0 flex-1 text-[0.8125rem] leading-snug">
+          {props.pin.note}
         </span>
       </Button>
-      <Show
-        when={draft()}
-        fallback={
-          <p class="mt-1 text-[0.8125rem] leading-relaxed break-words whitespace-pre-wrap">
-            {props.pin.note}
-          </p>
-        }
-      >
-        <div class="mt-1.5 flex items-start gap-1">
-          <Textarea
-            aria-label={`Note on pin ${props.pin.n}`}
-            autoResize
-            autofocus={props.selected}
-            class="max-h-32 min-h-9 flex-1 text-[0.8125rem]"
-            onBlur={() => save.flush()}
-            onValueChange={(value) => {
-              setNote(value)
-              pending = [props.path, props.pin.n, value]
-              save()
-            }}
-            placeholder="What about this spot?"
-            value={note()}
-          />
-          <Button
-            aria-label={`Delete pin ${props.pin.n}`}
-            class="text-muted-foreground hover:text-error"
-            onClick={() => api.action(EditAction, { path: props.path, n: props.pin.n })}
-            size="icon"
-            variant="ghost"
-          >
-            <Trash2 class="size-3.5" />
-          </Button>
-        </div>
-      </Show>
     </li>
   )
 }
 
-function Pins(props: { path: string; pins: Pin[]; selected: number | undefined }) {
+function Queue(props: { path: string; pins: Pin[]; onOpen: (pin: Pin) => void }) {
   const conversation = useConversationId()
-  const drafts = () => props.pins.filter((pin) => pin.by === 'you' && !pin.sent)
+  const queued = () => props.pins.filter((pin) => pin.by === 'you' && !pin.sent)
   const [error, setError] = createSignal<string>()
-  const [open, setOpen] = createSignal(true)
-  const send = async () => {
+  const process = async () => {
     setError(undefined)
-    const active = document.activeElement
-    if (active instanceof HTMLElement) active.blur()
     const id = conversation()
     if (id === undefined) {
-      setError('No conversation is shown to send to.')
+      setError('No conversation is shown to process the pins in.')
       return
     }
     try {
-      for (const pin of drafts()) {
-        const box = document.querySelector<HTMLTextAreaElement>(
-          `[data-canvas-pin="${pin.n}"] textarea`,
-        )
-        if (box && box.value !== pin.note)
-          await api.action(EditAction, {
-            path: props.path,
-            n: pin.n,
-            note: box.value,
-          })
-      }
       await api.action(SendAction, { path: props.path, conversation: id })
     } catch (failed) {
       setError(errorMessage(failed))
     }
   }
   return (
-    <section class="flex max-h-[45%] shrink-0 flex-col border-b border-border/70">
-      <div class="flex h-9 shrink-0 items-center gap-2 pr-1 pl-3">
-        <Button
-          aria-label={open() ? 'Hide pins' : 'Show pins'}
-          class={cn(meta, 'flex items-center gap-1 font-normal')}
-          onClick={() => setOpen(!open())}
-          size={null}
-          variant={null}
-        >
-          <ChevronDown class={cn('size-3 transition-transform', !open() && '-rotate-90')} />
-          pins · {props.pins.length}
-        </Button>
+    <section class="flex max-h-[40%] shrink-0 flex-col border-b border-border/70">
+      <div class="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3">
+        <span class="text-[0.8125rem] font-medium">Queue</span>
+        <span class={meta}>{queued().length || ''}</span>
         <Button
           class="ml-auto"
-          disabled={!drafts().length}
-          onClick={send}
+          disabled={!queued().length}
+          onClick={process}
           size="xs"
-          title="Send your draft pins to the conversation below as one message"
+          title="Send the queued pins to the agent, which groups them and works through one group at a time"
         >
-          <Send class="size-3" />
-          Send {drafts().length || ''}
+          <Play class="size-3" />
+          Process {queued().length || ''}
         </Button>
       </div>
       <Show when={error()}>
@@ -261,23 +374,20 @@ function Pins(props: { path: string; pins: Pin[]; selected: number | undefined }
           {error()}
         </p>
       </Show>
-      <Show when={open()}>
-        <Show
-          when={props.pins.length}
-          fallback={
-            <p class={cn(meta, 'px-3 pb-3')}>
-              Click anything on the page, or select some text, to pin it.
-            </p>
-          }
-        >
-          <ol class="flex min-h-0 flex-col gap-1.5 overflow-y-auto px-2 pb-2">
-            <For each={props.pins.toReversed()} keyed={(pin) => pin.n}>
-              {(pin) => (
-                <PinRow path={props.path} pin={pin()} selected={props.selected === pin().n} />
-              )}
-            </For>
-          </ol>
-        </Show>
+      <Show
+        when={queued().length}
+        fallback={
+          <p class="px-3 pb-3 text-[0.8125rem] leading-relaxed text-muted-foreground">
+            <Kbd>⌥</Kbd> click or right-click anything on the page to pin it, or select text. Pins
+            wait here until you process them.
+          </p>
+        }
+      >
+        <ol class="min-h-0 overflow-y-auto px-1.5 pb-2">
+          <For each={queued()} keyed={(pin) => pin.n}>
+            {(pin) => <QueueRow onOpen={() => props.onOpen(pin())} pin={pin()} />}
+          </For>
+        </ol>
       </Show>
     </section>
   )
@@ -287,12 +397,11 @@ function Empty() {
   return (
     <div class="m-auto flex max-w-md flex-col items-center px-6 text-center">
       <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
-        <Crosshair class="size-5 text-muted-foreground" />
+        <Library class="size-5 text-muted-foreground" />
       </span>
-      <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em]">Point at a page</h2>
+      <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em]">Review a page</h2>
       <p class="mt-1 text-[0.875rem] text-muted-foreground">
-        Pick a published page above, or open one from Artifacts. Click a spot or select text to pin
-        it, write what you think, and send your pins to the conversation beside it.
+        Pick a published page above, or open one from Artifacts.
       </p>
       <Button class="mt-4" onClick={() => showSurface('artifacts')} size="xs" variant="outline">
         Open Artifacts
@@ -305,84 +414,104 @@ export function CanvasSurface() {
   const [path, setPath] = useCanvasPage()
   const doc = useDocOf(() => ROOT, CanvasDoc)
   const pins = createMemo(() => doc()?.pages[path() ?? '']?.pins ?? [])
-  const [point, setPoint] = createSignal(true)
   const viewport = useViewport()
+  const conversation = useConversation()
+  const [popup, setPopup] = createSignal<Popup | null>(null)
+  const [box, setBox] = createSignal<Box | null>(null)
+  const [frame, setFrame] = createSignal<DOMRect | null>(null)
+  let area: HTMLDivElement | undefined
+  const measure = () => {
+    const rect = area?.getBoundingClientRect()
+    if (rect) setFrame(rect)
+  }
   onSettled(() => {
-    const listen = (event: MessageEvent<FromFrame>) => {
-      if (event.source !== frameWindow() || !event.data || typeof event.data !== 'object') return
-      const data = event.data
-      if (data.canvas === 'pick' || data.canvas === 'select')
-        writingAs('person', () => void pick(data))
-    }
-    addEventListener('message', listen)
-    return () => removeEventListener('message', listen)
+    const observer = new ResizeObserver(measure)
+    if (area) observer.observe(area)
+    return () => observer.disconnect()
   })
-  const pick = async (message: FromFrame) => {
-    const shown = path()
-    if (!shown) return
+  const open = (next: Popup | null) => {
+    setPopup(next)
+    setBox(next?.box ?? null)
+    measure()
+    const pin = next?.mode === 'pin' ? pins().find((found) => found.n === next.n) : undefined
+    post({
+      canvas: 'active',
+      anchor: next?.mode === 'pin' ? (pin?.anchor ?? null) : (next?.anchor ?? null),
+    })
+  }
+  const onMessage = (message: FromFrame) => {
+    if (message.canvas === 'active') return setBox(message.box)
+    if (message.canvas === 'selection') {
+      if (!message.anchor) return popup()?.mode === 'selection' && open(null)
+      return open({ mode: 'selection', anchor: message.anchor, box: message.box! })
+    }
     if (message.canvas === 'select') {
       focusPin(message.n)
-      return
+      return open({ mode: 'pin', n: message.n, box: message.box })
     }
     const same = pins().find(
-      (pin) =>
-        pin.anchor.selector === message.anchor.selector &&
-        pin.anchor.kind === message.anchor.kind &&
-        pin.anchor.quote === message.anchor.quote,
+      (pin) => pin.anchor.kind === 'element' && pin.anchor.selector === message.anchor.selector,
     )
     if (same) {
       focusPin(same.n)
-      return
+      return open({ mode: 'pin', n: same.n, box: message.box })
     }
-    const { n } = await api.action(DraftAction, {
-      path: shown,
-      anchor: message.anchor,
-      note: '',
-    })
-    focusPin(n)
+    open({ mode: 'new', anchor: message.anchor, box: message.box })
+  }
+  const openPin = (pin: Pin) => {
+    focusPin(pin.n)
+    open({ mode: 'pin', n: pin.n, box: { left: 16, top: 16, width: 0, height: 0 } })
   }
   return (
     <div class="flex min-h-0 flex-1">
-      <Sidebar />
       <main class="flex min-w-0 flex-1 flex-col">
         <Header>
           <PagePicker
             onPick={(next) => {
+              open(null)
               setPath(next)
               focusPin(null)
             }}
             path={path()}
           />
-          <Show when={path()}>
-            <Toggle
-              aria-label="Point to pin"
-              bind={[point, setPoint]}
-              class="h-7 gap-1.5 px-2 font-mono text-[0.6875rem]"
-              size={null}
-              title="On: a click or a text selection on the page drops a pin. Off: use the page as usual."
-            >
-              <MousePointer2 class="size-3.5" />
-              {point() ? 'pointing' : 'browsing'}
-            </Toggle>
+          <Show when={path() && viewport() !== 'phone'}>
+            <span class={cn(meta, 'hidden items-center gap-1 lg:flex')}>
+              <Kbd>⌥</Kbd> click or right-click to pin · select text to quote it
+            </span>
           </Show>
         </Header>
         <div class="flex min-h-0 flex-1">
-          <div class="flex min-w-0 flex-1 flex-col bg-muted/30">
+          <div class="relative flex min-w-0 flex-1 flex-col" ref={(element) => (area = element)}>
             <Show when={path()} fallback={<Empty />}>
-              {(shown) => <Frame path={shown()} pins={pins()} point={point()} />}
+              {(shown) => <Frame onMessage={onMessage} path={shown()} pins={pins()} />}
             </Show>
           </div>
           <Show when={viewport() !== 'phone'}>
-            <Dock title="pins and conversation">
+            <Dock title={conversation().busy ? 'agent · working' : 'agent'}>
               <Show when={path()}>
-                {(shown) => <Pins path={shown()} pins={pins()} selected={focusedPin()?.n} />}
+                {(shown) => <Queue onOpen={openPin} path={shown()} pins={pins()} />}
               </Show>
-              <Conversation variant="dock" />
+              <Steer>
+                <Conversation variant="dock" />
+              </Steer>
             </Dock>
           </Show>
         </div>
         <StatusLine />
       </main>
+      <Show when={path() && popup() && box() && frame()}>
+        <PinPopup
+          box={box()!}
+          frame={frame()!}
+          onClose={() => open(null)}
+          path={path()!}
+          pin={(() => {
+            const shown = popup()
+            return shown?.mode === 'pin' ? pins().find((pin) => pin.n === shown.n) : undefined
+          })()}
+          popup={popup()!}
+        />
+      </Show>
     </div>
   )
 }
