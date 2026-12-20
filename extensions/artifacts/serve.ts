@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { acquireLock } from '../../lib/lock.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
-import { published, readMeta, resolveFile } from './files.ts'
+import { published, resolveFile } from './files.ts'
+import type { Meta } from './files.ts'
 
 export type Stored = { port?: number; tailnet?: string; tailnetError?: string }
 export type Tailnet = {
@@ -45,11 +46,15 @@ async function firstFree(listen: (port: number) => Promise<void>) {
     }
 }
 
-export type Roots = (prefix: string) => Promise<string[]>
+export type Located =
+  | { folder: string; meta: Meta }
+  | { unavailable: string; title: string }
+  | { movedTo: string }
+export type Locate = (address: string) => Promise<Located | undefined>
 
 const PREFIXED = /^\/(_global|_project\/[a-z0-9-]+)(\/.*)?$/
 
-export function artifactServer(root: string, roots: Roots = async () => []) {
+export function artifactServer(root: string, locate: Locate) {
   let lock: Awaited<ReturnType<typeof acquireLock>> | undefined
   let server: Server | undefined
   let port: number | undefined
@@ -94,19 +99,14 @@ export function artifactServer(root: string, roots: Roots = async () => []) {
     const base = prefixed ? `/${prefixed[1]}` : ''
     const [, slug, rest] =
       /^\/([a-z0-9][a-z0-9-]*)(\/.*)?$/.exec(prefixed ? (prefixed[2] ?? '') : pathname) ?? []
-    let scopeRoot: string | undefined
-    let meta: Awaited<ReturnType<typeof readMeta>>
-    for (const candidate of slug ? (prefixed ? await roots(prefixed[1]) : [root]) : []) {
-      const found = await readMeta(join(candidate, slug))
-      if (found && (!meta || (found.updated ?? 0) > (meta.updated ?? 0))) {
-        meta = found
-        scopeRoot = candidate
-      }
-    }
-    if (!meta || !scopeRoot) return send(404, 'Not published.')
-    if (meta.movedTo) return send(301, '', { Location: `${meta.movedTo}${rest?.slice(1) ?? ''}` })
+    const located = slug ? await locate(`${base}/${slug}/`) : undefined
+    if (!located) return send(404, 'Not published.')
+    if ('movedTo' in located)
+      return send(301, '', { Location: `${located.movedTo}${rest?.slice(1) ?? ''}` })
+    if ('unavailable' in located) return send(404, `${located.title}: ${located.unavailable}`)
+    const { folder, meta } = located
     if (!rest) return send(301, '', { Location: `${base}/${slug}/` })
-    const found = await resolveFile(join(scopeRoot, slug), rest)
+    const found = await resolveFile(folder, rest)
     if ('file' in found) {
       response.writeHead(200, { ...HEADERS, 'Content-Type': found.type })
       if (request.method === 'HEAD') return response.end()

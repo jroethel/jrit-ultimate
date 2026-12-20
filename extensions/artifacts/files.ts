@@ -14,7 +14,7 @@ import {
 import { basename, extname, join, sep } from 'node:path'
 import { ignoring, isMissing, settled } from '../../lib/errors.shared.ts'
 import { asPage, isMarkdown, renderMarkdown } from './markdown.ts'
-import type { Scope } from './refs.ts'
+import type { Ref, Scope } from './refs.ts'
 
 export const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -53,8 +53,10 @@ export type Meta = {
   source?: string
   stamp?: string
   movedTo?: string
+  repo?: string
+  ref?: Ref
 }
-export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo'>
+export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo' | 'ref'>
 
 export const readMeta = async (folder: string) => {
   const raw = await readFile(join(folder, '.artifact.json'), 'utf8').catch(ignoring(isMissing))
@@ -243,7 +245,7 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
   }
 }
 
-export async function published(root: string) {
+export async function folders(root: string) {
   const entries = await readdir(root, { withFileTypes: true }).catch(ignoring(isMissing))
   const list: (Meta & { slug: string })[] = []
   for (const entry of entries ?? []) {
@@ -254,19 +256,22 @@ export async function published(root: string) {
   return list.toSorted((a, b) => a.title.localeCompare(b.title))
 }
 
-export async function leaveRedirect(root: string, slug: string, to: string) {
+export const published = async (root: string) => (await folders(root)).filter((meta) => !meta.ref)
+
+export async function writeStub(root: string, slug: string, meta: Meta) {
   const target = join(root, slug)
-  const meta = await readMeta(target)
-  if (!meta || meta.movedTo)
-    throw new Error(`${slug} is not published in ${root}; list the pages to see where it is.`)
   const stub = join(root, `.staging-${slug}-${randomUUID()}`)
   const retired = join(root, `.retired-${slug}-${randomUUID()}`)
-  await mkdir(stub)
-  await writeFile(
-    join(stub, '.artifact.json'),
-    JSON.stringify({ title: meta.title, pages: [], movedTo: to } satisfies Meta),
-  )
-  await rename(target, retired)
+  await mkdir(stub, { recursive: true })
+  await writeFile(join(stub, '.artifact.json'), JSON.stringify(meta))
+  const replaced = await rename(target, retired).then(() => true, ignoring(isMissing))
   await rename(stub, target)
-  await rm(retired, { recursive: true, force: true })
+  if (replaced) await rm(retired, { recursive: true, force: true })
+}
+
+export async function leaveRedirect(root: string, slug: string, to: string) {
+  const meta = await readMeta(join(root, slug))
+  if (!meta || meta.movedTo)
+    throw new Error(`${slug} is not published in ${root}; list the pages to see where it is.`)
+  await writeStub(root, slug, { title: meta.title, pages: [], movedTo: to })
 }
