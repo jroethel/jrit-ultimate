@@ -1,4 +1,8 @@
+import type { Tx } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
+import type { ExtensionHost } from '../../../server/extensions.ts'
+import type { CanvasState } from '../refs.ts'
+import { Canvas, actions } from '../server.ts'
 import { anchorOf, framed, pageOf, pinsText } from '../pins.shared.ts'
 
 it('frames a Markdown page with the picker after its head and without its script-blocking CSP', () => {
@@ -54,4 +58,24 @@ it('refuses a page path that is not an address on the pages server', () => {
   for (const path of ['../etc/passwd', 'http://evil/', '/a/../b', '/a b'])
     expect(() => pageOf({ path })).toThrow('path must be')
   expect(pageOf({ path: '/_global/plan/plan.html' })).toBe('/_global/plan/plan.html')
+})
+
+it('numbers pins across pages and keeps the document plain JSON', async () => {
+  const state = (
+    Canvas as unknown as { definition: { initial: () => CanvasState } }
+  ).definition.initial()
+  const tx = { doc: async () => state } as unknown as Tx
+  const host = {
+    harness: () => ({ commit: (fn: (tx: Tx) => unknown) => fn(tx) }),
+  } as unknown as ExtensionHost
+  const ctx = { host } as never
+  const anchor = { kind: 'element', selector: 'h1' }
+  expect(await actions.draft({ path: '/a/a.html', anchor, note: '' }, ctx)).toEqual({ n: 1 })
+  expect(await actions.pin({ path: '/b/b.html', label: 'Cache', note: 'Here.' }, ctx)).toEqual({
+    n: 2,
+  })
+  await actions.edit({ path: '/a/a.html', n: 1 }, ctx)
+  expect(JSON.parse(JSON.stringify(state))).toEqual(state)
+  expect(state.pages['/a/a.html'].pins).toEqual([])
+  expect(state.pages['/b/b.html'].pins[0]).toMatchObject({ n: 2, by: 'agent', note: 'Here.' })
 })
