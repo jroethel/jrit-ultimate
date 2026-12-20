@@ -18,7 +18,7 @@ import type { EventRecord } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
-import { Answered } from '../conversations/api.ts'
+import { Answered, ConversationsApi } from '../conversations/api.ts'
 import { AutomationsApi } from './api.ts'
 import {
   CreateAction,
@@ -198,7 +198,7 @@ function backend(host: ExtensionHost) {
   async function prepare(
     args: Args,
     caller?: ConversationId,
-    createdBy: Automation['createdBy'] = caller,
+    by: Automation['createdBy'] = caller,
   ) {
     await validate(args, caller)
     const condition =
@@ -216,7 +216,8 @@ function backend(host: ExtensionHost) {
     return {
       subscribers: listed && [...new Set(await Promise.all(listed.map(subscriber)))],
       target: condition ? await trigger.resolve(condition.of) : undefined,
-      createdBy,
+      by,
+      caller,
     }
   }
   async function eventActivationCursor(tx: Tx) {
@@ -301,13 +302,15 @@ function backend(host: ExtensionHost) {
         updatedAt: now,
         subscribers: prepared.subscribers!,
         fires: 0,
-        ...(prepared.createdBy !== undefined ? { createdBy: prepared.createdBy } : {}),
+        ...(prepared.by !== undefined ? { createdBy: prepared.by } : {}),
       }
     const a = state.automations[id]
     if (!a) throw new Error(`Unknown automation: ${id}`)
     if (args.action === 'run') return { result: await schedule.fire(tx, a, now) }
+    const before = json(a)
     if (args.action === 'delete') {
       delete state.automations[id]
+      for (const note of await notes(tx, before, undefined, args, prepared)) await note()
       return { result: { id }, ...(a.scheduler ? { abort: a.scheduler } : {}) }
     }
     if (args.action === 'resume' && a.schedule?.kind === 'at' && Date.parse(a.schedule.time) <= now)
@@ -326,8 +329,53 @@ function backend(host: ExtensionHost) {
     if (args.action === 'create' || args.action === 'resume')
       await trigger.evaluate(tx, a, prepared.target)
     a.updatedAt = now
+    const told = args.action === 'create' ? [] : await notes(tx, before, a, args, prepared)
     const abort = await plan(tx, a, oldSchedule, wasOn)
+    for (const note of told) await note()
     return { result: json(a), ...(abort ? { abort } : {}) }
+  }
+  async function notes(
+    tx: Tx,
+    before: Automation,
+    after: Automation | undefined,
+    args: Args,
+    { by, caller }: { by: Automation['createdBy']; caller?: ConversationId },
+  ) {
+    const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
+    const ids = (a?: Automation) =>
+      new Set(a?.subscribers.map((s) => (typeof s === 'number' ? s : standing[s.slice(1)])))
+    const [was, is] = [ids(before), ids(after)]
+    const name = typeof by === 'number' && Object.keys(standing).find((n) => standing[n] === by)
+    const who = by === 'user' ? 'The user' : by ? `#${by}${name ? ` (@${name})` : ''}` : 'The app'
+    const what = `automation ${before.id} "${before.name}"`
+    const changed = [
+      args.name !== undefined && 'name',
+      (args.schedule ?? args.event ?? args.condition) !== undefined && 'trigger',
+      args.subscribers !== undefined && 'subscribers',
+      args.prompt !== undefined && 'prompt',
+    ].filter(Boolean)
+    const told = []
+    for (const to of new Set([...was, ...is])) {
+      if (to === undefined || to === by || to === caller || !(await tx.conversation(to))) continue
+      const text = !after
+        ? `${who} deleted ${what}, which woke you; it will not fire again.`
+        : !is.has(to)
+          ? `${who} removed you from ${what}; it no longer wakes you.`
+          : args.action === 'update'
+            ? `${who} changed ${what}${changed.length ? ` (${changed.join(', ')})` : ''}, which wakes you: now "${after.name}", ${describeTrigger(after)}.`
+            : `${who} ${args.action}d ${what}, which wakes you.`
+      const draft = {
+        type: 'write' as const,
+        requestId: `automations.changed:${before.id}:${before.updatedAt}:${args.action}`,
+        entry: {
+          kind: 'automations.changed',
+          data: { id: before.id, action: args.action, by: by ?? null },
+          model: [{ role: 'user' as const, content: `Note: ${text}`, timestamp: Date.now() }],
+        },
+      }
+      told.push(() => host.need(ConversationsApi).submitAfter(tx, to, draft))
+    }
+    return told
   }
   async function apply(receipt: Partial<Change>) {
     if (receipt.abort) await host.harness().abortTask(receipt.abort, BACKGROUND_CONTEXT)
@@ -429,6 +477,8 @@ const input = (args: unknown, action: string): Args => ({
   ...(args as Omit<Args, 'action'>),
   action,
 })
+const actor = (by: { source: string }, conversationId?: ConversationId) =>
+  by.source === 'person' ? ('user' as const) : conversationId
 export const actions = {
   events: (_args: JsonValue, { host }: { host: ExtensionHost }) =>
     backends.get(host)!.trigger.list(),
@@ -441,26 +491,28 @@ export const actions = {
     async (args, { host, conversationId, by }) =>
       (await backends
         .get(host)!
-        .operate(
-          input(args, 'create'),
-          conversationId,
-          by.source === 'person' ? 'user' : conversationId,
-        )) as Automation,
+        .operate(input(args, 'create'), conversationId, actor(by, conversationId))) as Automation,
   ),
   update: implementAction(
     UpdateAction,
-    async (args, { host }) =>
-      (await backends.get(host)!.operate(input(args, 'update'))) as Automation,
+    async (args, { host, conversationId, by }) =>
+      (await backends
+        .get(host)!
+        .operate(input(args, 'update'), conversationId, actor(by, conversationId))) as Automation,
   ),
   pause: implementAction(
     PauseAction,
-    async (args, { host }) =>
-      (await backends.get(host)!.operate(input(args, 'pause'))) as Automation,
+    async (args, { host, conversationId, by }) =>
+      (await backends
+        .get(host)!
+        .operate(input(args, 'pause'), conversationId, actor(by, conversationId))) as Automation,
   ),
   resume: implementAction(
     ResumeAction,
-    async (args, { host }) =>
-      (await backends.get(host)!.operate(input(args, 'resume'))) as Automation,
+    async (args, { host, conversationId, by }) =>
+      (await backends
+        .get(host)!
+        .operate(input(args, 'resume'), conversationId, actor(by, conversationId))) as Automation,
   ),
   run: implementAction(
     RunAction,
@@ -479,8 +531,12 @@ export const actions = {
   }),
   delete: implementAction(
     DeleteAction,
-    async (args, { host }) =>
-      (await backends.get(host)!.operate(input(args, 'delete'))) as { id: string },
+    async (args, { host, conversationId, by }) =>
+      (await backends
+        .get(host)!
+        .operate(input(args, 'delete'), conversationId, actor(by, conversationId))) as {
+        id: string
+      },
   ),
 }
 export const pollActions = ['list']

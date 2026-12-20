@@ -35,7 +35,7 @@ export default defineWebExtension({
     },
   ],
   tools: { automation: AutomationCall },
-  entries: { 'automations.fired': Fired },
+  entries: { 'automations.fired': Fired, 'automations.changed': () => null },
   commands: [
     {
       id: 'automations.open',
