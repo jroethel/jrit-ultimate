@@ -1,14 +1,19 @@
 import type { Agent } from '@earendil-works/pi-durable'
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import {
   defaultAgent,
   defaultModel,
   definitionAgent,
+  definitionFallback,
   definitionFamily,
   onFamily,
 } from '../lib/agents.ts'
-import { mergeFamilies } from '../lib/families.shared.ts'
+import { definitionRuns, mergeFamilies } from '../lib/families.shared.ts'
+import { readFamilies } from '../lib/families-settings.ts'
+import { temp } from './helpers.ts'
 
 const opus = { provider: 'claude-code', modelId: 'claude-opus-5-5' }
 
@@ -87,4 +92,53 @@ it('answers the default model and its thinking level together', () => {
   expect(
     defaultAgent(available, pi, { model: 'claude-code/claude-opus-5-5', color: 'sky' }),
   ).toEqual({ model: opus, thinkingLevel: 'low' })
+})
+
+it("skips a model that is off on this host for agents, and fails loudly when a family's every model is off", async () => {
+  // deploy-kit, 2026-12-20: ovh-vps has a Claude Code login but no Fable, and listed Fable as off there; core ignored
+  // that list, so a subagent whose family led with Fable still started on it.
+  const userHome = await temp('ultimate-off-')
+  await mkdir(join(userHome, '.ultimate'))
+  await writeFile(
+    join(userHome, '.ultimate/model-families.json'),
+    JSON.stringify({
+      off: ['claude-code/claude-fable-5-2'],
+      recent: {
+        families: {
+          design: {
+            order: [
+              { model: 'claude-code/claude-fable-5-2' },
+              { model: 'claude-code/claude-opus-5-5', thinking: 'high' },
+            ],
+          },
+          lead: { order: [{ model: 'claude-code/claude-fable-5-2' }] },
+        },
+      },
+    }),
+  )
+  const families = await readFamilies(userHome, userHome, {})
+  const available = [
+    { provider: 'claude-code', id: 'claude-fable-5-2' },
+    { provider: 'claude-code', id: 'claude-opus-5-5' },
+  ]
+  const runtime = {
+    getAvailableSnapshot: () => available,
+    getModel: () => undefined,
+  } as unknown as ModelRuntime
+  const parent = { tools: [], deferred: [], extensions: [], model: opus } as unknown as Agent
+  const designer = { name: 'designer', description: '', path: 'designer.md', instructions: '' }
+  const runs = definitionRuns({ family: 'design' }, families)
+  expect(definitionAgent({ ...designer, runs }, parent, runtime)).toMatchObject({
+    model: opus,
+    thinkingLevel: 'high',
+  })
+  expect(() => onFamily(designer, 'lead', families, available)).toThrow(
+    'every model of family lead is off on this host',
+  )
+  expect(
+    definitionFallback(
+      { ...designer, runs: definitionRuns({ family: 'lead' }, families) },
+      available,
+    ),
+  ).toContain('every model of family lead is off')
 })
