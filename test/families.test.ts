@@ -51,7 +51,11 @@ it('merges the project over the user over the built-ins, field by field', () => 
     { families: { tiny: { model: 'acme/mini' }, local: { model: 'vllm/current' } } },
     { families: { tiny: { thinking: 'high' } } },
   )
-  expect(config.families.tiny).toEqual({ model: 'acme/mini', thinking: 'high', color: 'emerald' })
+  expect(config.families.tiny).toMatchObject({
+    model: 'acme/mini',
+    thinking: 'high',
+    color: 'emerald',
+  })
   expect(config.families.local.model).toBe('vllm/current')
   expect(config.families.local.color).toBeTruthy()
   expect(() => parseFamilies({ families: { Bad: {} } })).toThrow('lowercase')
@@ -132,31 +136,41 @@ it('names the layers that set a family, in the order they apply', async () => {
   expect(await setIn(fresh, 'lab')).toEqual(['team'])
 })
 
-it('names a family provider.model and lets a built-in point at one as a read-only alias', () => {
+it('runs a family on its order and resolves the names it carries, upstream ones included', () => {
+  const order = [
+    { model: 'claude-code/claude-opus-5-5', thinking: 'high' },
+    { model: 'zai/glm-5.3' },
+  ]
   const config = families({
     families: {
-      'claude-code.opus': { model: 'claude-code/claude-opus-5-5', thinking: 'high' },
-      tiny: { alias: 'claude-code.opus' },
-      design: { alias: 'claude-code.opus' },
+      flash: { order: [{ model: 'claude-code/claude-sonnet-5-5' }], aliases: ['fast'] },
+      lead: { order, aliases: ['claude-code.opus'] },
     },
   })
   expect(familyTitle('claude-code.opus')).toBe('claude-code · opus')
-  expect(config.families.tiny).toEqual({
-    alias: 'claude-code.opus',
-    color: 'emerald',
+  expect(config.families.lead).toMatchObject({
     model: 'claude-code/claude-opus-5-5',
-    thinking: 'low',
+    thinking: 'high',
+    order,
   })
-  expect(config.families.design.thinking).toBe('high')
-  expect(definitionRuns({ family: 'tiny' }, config).model?.modelId).toBe('claude-opus-5-5')
-  expect(() => parseFamilies({ families: { 'my-own': { alias: 'claude-code.opus' } } })).toThrow(
-    'only a built-in family',
+  expect(config.families.fast).toMatchObject({
+    alias: 'flash',
+    model: 'claude-code/claude-sonnet-5-5',
+  })
+  expect(definitionRuns({ family: 'claude-code.opus' }, config)).toMatchObject({
+    family: 'claude-code.opus',
+    model: { provider: 'claude-code', modelId: 'claude-opus-5-5' },
+    thinking: 'high',
+  })
+  expect(() => parseFamilies({ families: { tiny: { alias: 'lead' } } })).toThrow(
+    'move it to aliases',
   )
-  expect(parseFamilies({ families: { 'zai.glm-5.3-flash': {} } }).families).toHaveProperty([
-    'zai.glm-5.3-flash',
-  ])
+  expect(() =>
+    parseFamilies({ families: { lead: { model: 'a/b', order: [{ model: 'a/b' }] } } }),
+  ).toThrow('not both')
+  expect(() => parseFamilies({ families: { lead: { order: [] } } })).toThrow('best first')
   expect(() => parseFamilies({ families: { 'zai.': {} } })).toThrow('then . and the model family')
-  expect(
-    aliasProblem(families({ families: { tiny: { alias: 'zai.glm' } } }).families, 'tiny'),
-  ).toMatch("zai.glm, which doesn't exist")
+  expect(aliasProblem({ a: { aliases: ['fast'] }, b: { aliases: ['fast'] } }, 'fast')).toMatch(
+    'carried by a and b',
+  )
 })
