@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { expect, it } from 'vitest'
-import { isConfigPath } from '../config-paths.ts'
+import { configPathRefusal, isConfigPath } from '../config-paths.ts'
 
 const roots = { cwd: '/work/my-app', project: '/work/my-app', userHome: homedir() }
 const scratch = { ...roots, userHome: '/tmp/scratch-home' }
@@ -29,4 +29,16 @@ it("lets @ultimate write an extension's settings.json and nothing else in extens
   expect(allowed('~/.ultimate/extensions/settings.json')).toBe(false)
   expect(allowed('.ultimate/extensions/routes/../deploys/server.ts')).toBe(false)
   expect(allowed('~/.ultimate/projects/my-app/settings.json')).toBe(false)
+})
+
+it('states the rule as trees with two exceptions, so an operations file reads as configuration', () => {
+  expect(allowed('.ultimate/ops/ultimate.service')).toBe(true)
+  const refusal = configPathRefusal('/work/my-app/src/index.ts', roots)
+  expect(refusal).toContain('/work/my-app/.gitignore')
+  expect(refusal).toContain('/work/my-app/.ultimate/')
+  expect(refusal).toContain(`${homedir()}/.ultimate/`)
+  expect(refusal).toContain(
+    'except their extensions/ (only extensions/<name>/settings.json there) and projects/',
+  )
+  expect(refusal).toContain('a systemd unit')
 })

@@ -218,7 +218,7 @@ export function OpenSurface() {
                       <ErrorCard
                         class="max-w-80 min-w-44 flex-1 basis-0 self-start"
                         error={String(error())}
-                        extension="open"
+                        extension="open-board"
                         title="Goals could not be shown"
                       />
                     )}

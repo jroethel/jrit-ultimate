@@ -3,6 +3,7 @@ name: coordinator
 description: Coordinates one feature for @ultimate
 addTools: []
 skills:
+  - assess-outside-pr
   - cross-project-e2e
   - pi-harness
   - preview-demo

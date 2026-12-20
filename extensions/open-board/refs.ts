@@ -10,4 +10,4 @@ export type GoalSummary = Omit<Goal, 'decisions'> & { decisions: number }
 export type GoalsOf = { conversation: ConversationId; goals: GoalSummary[] }
 
 /** No arguments → every conversation that has kept a goal, with its goals. Fails while the goal extension is off. */
-export const GoalsAction = actionRef<null, GoalsOf[]>('open', 'goals')
+export const GoalsAction = actionRef<null, GoalsOf[]>('open-board', 'goals')
