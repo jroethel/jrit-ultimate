@@ -1,6 +1,24 @@
 import type { Anchor, Box, FramePin, FromFrame, ToFrame } from './refs.ts'
 
-export function picker() {
+export function picker(scheme: 'dark' | 'light') {
+  const themed = (query: string) =>
+    query.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/g, (_, want: string) =>
+      want === scheme ? '(min-width: 0px)' : '(max-width: -1px)',
+    )
+  const nativeMatch = matchMedia.bind(window)
+  window.matchMedia = (query: string) => nativeMatch(themed(query))
+  const theme = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule && rule.media.mediaText.includes('prefers-color-scheme'))
+        rule.media.mediaText = themed(rule.media.mediaText)
+      if (rule instanceof CSSGroupingRule) theme(rule.cssRules)
+    }
+  }
+  const themeAll = () => {
+    document.documentElement.style.colorScheme = scheme
+    for (const sheet of document.styleSheets)
+      if (!sheet.href || sheet.href.startsWith(location.origin)) theme(sheet.cssRules)
+  }
   const send = (message: FromFrame) => parent.postMessage(message, '*')
   const YOU = '#8b5cf6'
   const AGENT = '#14b8a6'
@@ -252,7 +270,9 @@ svg [data-canvas-mark],svg [data-canvas-hover]{outline:none;filter:drop-shadow(0
     },
     true,
   )
+  addEventListener('load', themeAll)
   addEventListener('DOMContentLoaded', () => {
+    themeAll()
     document.head.append(style)
     document.body.append(layer)
     requestAnimationFrame(place)
