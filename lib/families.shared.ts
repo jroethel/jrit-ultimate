@@ -12,6 +12,7 @@ export type FamilySpec = {
   order?: FamilyEntry[]
   aliases?: string[]
   alias?: string
+  off?: true
 }
 
 export type Families = {
@@ -242,12 +243,14 @@ export function definitionRuns(
   thinking?: ModelThinkingLevel
   order?: FamilyEntry[]
   via: 'pin' | 'family'
+  off?: true
 } {
   if (definition.model)
     return { model: definition.model, thinking: definition.thinking, via: 'pin' }
   const wanted = definition.family ?? DEFAULT_FAMILY
   const family = Object.hasOwn(config.families, wanted) ? wanted : DEFAULT_FAMILY
   const spec = config.families[family]
+  if (spec.off) return { family, via: 'family', off: true }
   const defaultFamilyInheritsParentModel = family === DEFAULT_FAMILY
   const model = defaultFamilyInheritsParentModel ? undefined : refOf(spec.model)
   const thinking = definition.thinking ?? spec.thinking
@@ -261,6 +264,9 @@ export function definitionRuns(
     via: 'family',
   }
 }
+
+export const allOff = (family: string) =>
+  `every model of family ${family} is off on this host: take one off "off" in ~/.ultimate/model-families.json or add a model to the family`
 
 export function firstRunnable(
   runs: { model?: ModelRef; thinking?: ModelThinkingLevel; order?: FamilyEntry[] },
