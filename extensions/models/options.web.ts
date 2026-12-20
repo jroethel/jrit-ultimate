@@ -14,3 +14,5 @@ export const FastMode = definePoint<FastModeProps, JSX.Element>('models.fast-mod
 export type PickerNoteProps = { conversation: ConversationId; family: string | undefined }
 
 export const PickerNote = definePoint<PickerNoteProps, JSX.Element>('models.picker-note')
+
+export const HiddenFamilies = definePoint<null, ReadonlySet<string>>('models.hidden-families')

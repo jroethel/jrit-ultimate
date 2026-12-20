@@ -27,7 +27,7 @@ import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
 import { RunFailed } from '../inbox/api.ts'
-import { WatchdogApi } from './api.ts'
+import { Recover, WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
 import { FailureEntry, LeftOutEntry, StandingFailureEntry } from './entries.shared.ts'
@@ -122,7 +122,11 @@ async function lastErrorBeforeNextGeneration(tx: Tx, task: Generation, next?: Ge
 const ZAI_USAGE_LIMIT = /"code":"1308".*reset at (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/
 const ZAI_UTC_OFFSET_HOURS = 8
 
+const CLAUDE_USAGE_LIMIT = /^Claude Code usage limit reached.*, resets at (\S+): quota exceeded/
+
 export function usageLimitReset(error: string) {
+  const claude = CLAUDE_USAGE_LIMIT.exec(error)
+  if (claude) return new Date(claude[1])
   const match = ZAI_USAGE_LIMIT.exec(error)
   if (!match) return undefined
   const [year, month, day, hour, minute, second] = match.slice(1).map(Number)
@@ -528,10 +532,14 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       const cutOffBySleep =
         providerError &&
         wake.asleep(Math.max(task.startedAt ?? end, end - SLEEP_CUTS_OFF_WITHIN_MS), end)
-      const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
-      const { hint, temporary }: { hint?: string; temporary: boolean } = cutOffBySleep
-        ? { temporary: true }
-        : (repeatedStall(error, previous) ?? diagnose(error, info.assistant, end))
+      const recovered = await host.want(Recover)?.recover(tx, child.id, error)
+      const { retries, previous } = recovered
+        ? { retries: 0, previous: undefined }
+        : await continuedFrom(tx, recipient, runInputs)
+      const { hint, temporary }: { hint?: string; temporary: boolean } =
+        recovered || cutOffBySleep
+          ? { temporary: true }
+          : (repeatedStall(error, previous) ?? diagnose(error, info.assistant, end))
       await tx.createTask(
         Watchdog,
         {
@@ -545,7 +553,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           retried: retries > 0,
           retries,
           temporary,
-          until: end + retryDelay(retries),
+          until: recovered ? end : end + retryDelay(retries),
           ...(cutOffBySleep ? { cutOffBySleep: true as const } : {}),
         },
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },

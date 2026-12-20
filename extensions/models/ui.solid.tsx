@@ -11,6 +11,8 @@ export type { FastModeProps } from './options.web.ts'
 /** A short note at the top of the composer's model popover, for the conversation it configures and its recorded family. */
 export { PickerNote } from './options.web.ts'
 export type { PickerNoteProps } from './options.web.ts'
+/** Family names an extension switched off: the model picker and an agent's family menu leave them out, unless current. */
+export { HiddenFamilies } from './options.web.ts'
 export { FamilyDot, useFamilies } from './readers.solid.tsx'
 /** The family the shown conversation runs on, undefined when its model is no family's (a pick by id) or its family now runs another model. */
 export { useConversationFamily } from './readers.solid.tsx'
