@@ -78,7 +78,7 @@ export function pinsText(sent: SentPins, source?: string) {
     (pin) =>
       `pin ${pin.n} · ${pin.type ?? 'note'} · ${where(pin.anchor)}${pin.anchor.kind === 'page' ? '' : `\n  selector: ${pin.anchor.selector || '(none)'}`}\n  ${pin.note}`,
   )
-  const how = `Process these pins: group them by what they are about, then show the groups (name each, list its pins as \`pin N\` in backticks so they show as chips that point at the spot) and work through one group at a time, starting with the first; ask before moving to the next. A pin's type says what the user wants: question (answer it), explain (explain that part further), follow-up (a task to do), design (a change to how it looks or reads). To point at a spot yourself, call canvas/pin in codemode: tools.action({extension: 'canvas', action: 'pin', args: {path: '${sent.path}', quote or selector or label, note}}), then cite the number it returns.`
+  const how = `Process these pins: group them by what they are about, then show the groups (name each, list its pins as \`pin N\` in backticks so they show as chips that point at the spot) and work through one group at a time, starting with the first; ask before moving to the next. A pin's type says what the user wants: question (answer it), explain (explain that part further), follow-up (a task to do), design (a change to how it looks or reads: apply it to every element of the same kind on the page, such as all its tables, unless the note says only this one). To point at a spot yourself, call canvas/pin in codemode: tools.action({extension: 'canvas', action: 'pin', args: {path: '${sent.path}', quote or selector or label, note}}), then cite the number it returns.`
   return [...head, '', ...pins, '', how].join('\n')
 }
 

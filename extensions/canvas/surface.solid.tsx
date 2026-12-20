@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.solid.tsx'
 import { Form } from '@/components/ui/form.solid.tsx'
-import { Textarea } from '@/components/ui/input.solid.tsx'
+import { Input, Textarea } from '@/components/ui/input.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
@@ -30,10 +30,12 @@ import {
   useConversation,
   useConversationId,
   useDocOf,
+  useExtensionUiState,
   useStore,
   useViewport,
   writingAs,
 } from '@/sdk/solid'
+import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { ListAction } from '../artifacts/refs.ts'
 import type { ArtifactPage } from '../artifacts/refs.ts'
 import { kinds } from './kinds.solid.tsx'
@@ -41,7 +43,7 @@ import { where } from './pins.shared.ts'
 import { CanvasDoc, DraftAction, EditAction, PageAction, SendAction } from './refs.ts'
 import { PIN_TYPES } from './types.shared.ts'
 import type { Anchor, Box, FromFrame, Pin, PinType, ToFrame } from './refs.ts'
-import { focusPin, focusedPin, useCanvasPage } from './state.solid.tsx'
+import { focusPin, focusedPin, useAnswer, useCanvasPage } from './state.solid.tsx'
 import { Steer } from './steer.solid.tsx'
 
 const meta = 'font-mono text-[0.6875rem] text-muted-foreground'
@@ -199,9 +201,14 @@ function PinPopup(props: {
         <Show
           when={queued()}
           fallback={
-            <p class="px-0.5 pb-1 text-[0.8125rem] leading-relaxed whitespace-pre-wrap">
-              {props.pin?.note}
-            </p>
+            <div class="flex max-h-[24rem] flex-col gap-2 overflow-y-auto">
+              <p class="px-0.5 text-[0.8125rem] leading-relaxed whitespace-pre-wrap">
+                {props.pin?.note}
+              </p>
+              <Show when={props.pin?.by === 'you'}>
+                <Answer n={props.pin!.n} />
+              </Show>
+            </div>
           }
         >
           <Form class="flex flex-col gap-2">
@@ -255,6 +262,25 @@ function PinPopup(props: {
         </Show>
       </PopoverContent>
     </Popover>
+  )
+}
+
+function Answer(props: { n: number }) {
+  const answer = useAnswer(() => props.n)
+  return (
+    <div class="border-t border-border/70 pt-2" data-canvas-answer={props.n}>
+      <p class={cn(meta, 'pb-1')}>Answer</p>
+      <Show
+        when={answer()}
+        fallback={
+          <p class="text-[0.8125rem] text-muted-foreground">
+            No answer cites this pin yet. It shows here once the agent writes `pin {props.n}`.
+          </p>
+        }
+      >
+        {(text) => <Markdown class="text-[0.8125rem]" text={text()} />}
+      </Show>
+    </div>
   )
 }
 
@@ -319,7 +345,7 @@ function Frame(props: { path: string; pins: Pin[]; onMessage: (message: FromFram
   )
 }
 
-function QueueRow(props: { pin: Pin; onOpen: () => void }) {
+function QueueRow(props: { pin: Pin; page?: string; onOpen: () => void }) {
   return (
     <li>
       <Button
@@ -329,23 +355,92 @@ function QueueRow(props: { pin: Pin; onOpen: () => void }) {
         size={null}
         variant={null}
       >
-        <span class="mt-0.5 shrink-0 rounded-full bg-violet-500 px-1.5 text-[0.6875rem] leading-4 font-semibold text-white">
+        <span
+          class={cn(
+            'mt-0.5 shrink-0 rounded-full px-1.5 text-[0.6875rem] leading-4 font-semibold text-white',
+            props.pin.by === 'agent' ? 'bg-teal-500' : 'bg-violet-500',
+          )}
+        >
           {props.pin.n}
         </span>
         <Dynamic
           class="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
           component={kinds[props.pin.type ?? 'question'].icon}
         />
-        <span class="line-clamp-2 min-w-0 flex-1 text-[0.8125rem] leading-snug">
-          {props.pin.note}
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="line-clamp-2 text-[0.8125rem] leading-snug">{props.pin.note}</span>
+          <Show when={props.page}>
+            <span class={cn(meta, 'truncate')}>
+              {props.page}
+              {props.pin.by === 'agent' ? ' · agent' : props.pin.sent ? ' · sent' : ' · queued'}
+            </span>
+          </Show>
         </span>
       </Button>
     </li>
   )
 }
 
-function Queue(props: { path: string; pins: Pin[]; onOpen: (pin: Pin) => void }) {
+function AllPins(props: { onOpen: (path: string, pin: Pin) => void }) {
+  const doc = useDocOf(() => ROOT, CanvasDoc)
+  const list = useAction(ListAction, null, { conversation: ROOT })
+  const [query, setQuery] = createSignal('')
+  const titleOf = (path: string) =>
+    list.data()?.pages.find((page) => path.startsWith(page.path))?.title ?? path
+  const rows = createMemo(() => {
+    const words = query().toLowerCase().split(/\s+/).filter(Boolean)
+    return Object.entries(doc()?.pages ?? {})
+      .flatMap(([path, page]) => page.pins.map((pin) => ({ path, pin })))
+      .filter(({ path, pin }) => {
+        const text = [
+          pin.note,
+          pin.type,
+          pin.anchor.quote,
+          pin.anchor.label,
+          titleOf(path),
+          `pin ${pin.n}`,
+        ]
+          .join(' ')
+          .toLowerCase()
+        return words.every((word) => text.includes(word))
+      })
+      .toSorted((a, b) => b.pin.n - a.pin.n)
+  })
+  return (
+    <>
+      <div class="px-2 pb-1.5">
+        <Input
+          aria-label="Search pins"
+          onValueChange={setQuery}
+          placeholder="search notes, quotes, pages"
+          value={query()}
+        />
+      </div>
+      <Show when={rows().length} fallback={<p class={cn(meta, 'px-3 pb-3')}>No pins match.</p>}>
+        <ol class="min-h-0 overflow-y-auto px-1.5 pb-2">
+          <For each={rows()} keyed={(row) => row.pin.n}>
+            {(row) => (
+              <QueueRow
+                onOpen={() => props.onOpen(row().path, row().pin)}
+                page={titleOf(row().path)}
+                pin={row().pin}
+              />
+            )}
+          </For>
+        </ol>
+      </Show>
+    </>
+  )
+}
+
+function Queue(props: {
+  path: string
+  pins: Pin[]
+  onOpen: (pin: Pin) => void
+  onOpenAny: (path: string, pin: Pin) => void
+}) {
   const conversation = useConversationId()
+  const [view, setView] = useExtensionUiState<'queue' | 'all'>('dockView', 'queue')
   const queued = () => props.pins.filter((pin) => pin.by === 'you' && !pin.sent)
   const [error, setError] = createSignal<string>()
   const process = async () => {
@@ -362,10 +457,16 @@ function Queue(props: { path: string; pins: Pin[]; onOpen: (pin: Pin) => void })
     }
   }
   return (
-    <section class="flex max-h-[40%] shrink-0 flex-col border-b border-border/70">
-      <div class="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3">
-        <span class="text-[0.8125rem] font-medium">Queue</span>
-        <span class={meta}>{queued().length || ''}</span>
+    <section class="flex max-h-[45%] shrink-0 flex-col border-b border-border/70">
+      <div class="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-2">
+        <SegmentedControl aria-label="Pins shown" bind={[view, setView]}>
+          <SegmentedControlItem class="font-sans text-[0.75rem]" value="queue">
+            Queue {queued().length || ''}
+          </SegmentedControlItem>
+          <SegmentedControlItem class="font-sans text-[0.75rem]" value="all">
+            All pins
+          </SegmentedControlItem>
+        </SegmentedControl>
         <Button
           class="ml-auto"
           disabled={!queued().length}
@@ -382,13 +483,18 @@ function Queue(props: { path: string; pins: Pin[]; onOpen: (pin: Pin) => void })
           {error()}
         </p>
       </Show>
+      <Show when={view() === 'all'}>
+        <AllPins onOpen={props.onOpenAny} />
+      </Show>
       <Show
-        when={queued().length}
+        when={view() === 'queue' && queued().length}
         fallback={
-          <p class="px-3 pb-3 text-[0.8125rem] leading-relaxed text-muted-foreground">
-            <Kbd>⌥</Kbd> click or right-click anything on the page to pin it, or select text. Pins
-            wait here until you process them.
-          </p>
+          <Show when={view() === 'queue'}>
+            <p class="px-3 pb-3 text-[0.8125rem] leading-relaxed text-muted-foreground">
+              <Kbd>⌥</Kbd> click or right-click anything on the page to pin it, or select text. Pins
+              wait here until you process them.
+            </p>
+          </Show>
         }
       >
         <ol class="min-h-0 overflow-y-auto px-1.5 pb-2">
@@ -454,6 +560,8 @@ export function CanvasSurface() {
       return open({ mode: 'selection', anchor: message.anchor, box: message.box! })
     }
     if (message.canvas === 'select') {
+      const shown = popup()
+      if (shown?.mode === 'pin' && shown.n === message.n) return open(null)
       focusPin(message.n)
       return open({ mode: 'pin', n: message.n, box: message.box })
     }
@@ -469,6 +577,13 @@ export function CanvasSurface() {
   const openPin = (pin: Pin) => {
     focusPin(pin.n)
     open({ mode: 'pin', n: pin.n, box: { left: 16, top: 16, width: 0, height: 0 } })
+  }
+  const openAny = (target: string, pin: Pin) => {
+    if (target !== path()) {
+      open(null)
+      setPath(target)
+    }
+    openPin(pin)
   }
   return (
     <div class="flex min-h-0 flex-1">
@@ -497,7 +612,9 @@ export function CanvasSurface() {
           <Show when={viewport() !== 'phone'}>
             <Dock title={conversation().busy ? 'agent · working' : 'agent'}>
               <Show when={path()}>
-                {(shown) => <Queue onOpen={openPin} path={shown()} pins={pins()} />}
+                {(shown) => (
+                  <Queue onOpen={openPin} onOpenAny={openAny} path={shown()} pins={pins()} />
+                )}
               </Show>
               <Steer>
                 <Conversation variant="dock" />

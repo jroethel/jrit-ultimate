@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import type { CanvasState } from '../refs.ts'
 import { Canvas, actions } from '../server.ts'
+import { answerFor } from '../answers.shared.ts'
 import { anchorOf, framed, pageOf, pinsText } from '../pins.shared.ts'
 
 it('frames a Markdown page with the picker after its head and without its script-blocking CSP', () => {
@@ -85,4 +86,19 @@ it('numbers pins across pages and keeps the document plain JSON', async () => {
   expect(JSON.parse(JSON.stringify(state))).toEqual(state)
   expect(state.pages['/a/a.html'].pins).toEqual([])
   expect(state.pages['/b/b.html'].pins[0]).toMatchObject({ n: 2, by: 'agent', note: 'Here.' })
+})
+
+it("finds a pin's answer: the latest paragraph that cites only that pin, and what follows until the next pin", () => {
+  const older = 'About `pin 2`: old take.'
+  const latest = [
+    'Group 1: `pin 1`, `pin 2`.',
+    '`pin 2`: the cache sits early so a hit skips retrieval.',
+    '- it also saves cost',
+    '`pin 1`: something else.',
+  ].join('\n\n')
+  expect(answerFor([older, latest], 2)).toBe(
+    '`pin 2`: the cache sits early so a hit skips retrieval.\n\n- it also saves cost',
+  )
+  expect(answerFor([older], 2)).toBe(older)
+  expect(answerFor([latest], 3)).toBeUndefined()
 })

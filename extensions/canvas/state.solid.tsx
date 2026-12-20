@@ -1,11 +1,27 @@
-import { Show, createRoot, createSignal } from 'solid-js'
+import { Show, createMemo, createRoot, createSignal } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { ROOT, cn, useDocOf, useUiState } from '@/sdk/solid'
+import { ROOT, cn, useDocOf, useTranscript, useUiState } from '@/sdk/solid'
+import { answerFor } from './answers.shared.ts'
 import { PAGE } from './page.web.ts'
 import { CanvasDoc } from './refs.ts'
 import { openOnCanvas } from './ui.solid.tsx'
 
 const [focused, setFocused] = createRoot(() => createSignal<{ n: number; at: number } | null>(null))
+
+export function useAnswer(n: () => number) {
+  const transcript = useTranscript()
+  const texts = createMemo(() =>
+    transcript().flatMap((entry) => {
+      const message = entry.model?.[0]
+      if (entry.kind !== 'pi.assistant' || message?.role !== 'assistant') return []
+      const text = message.content
+        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+        .join('\n\n')
+      return text ? [text] : []
+    }),
+  )
+  return () => answerFor(texts(), n())
+}
 
 export const useCanvasPage = () => useUiState<string | null>(PAGE, null)
 
