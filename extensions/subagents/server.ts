@@ -80,7 +80,7 @@ import {
   SubagentsApi,
 } from './api.ts'
 import type { ChildFailuresService, SubagentsService } from './api.ts'
-import { definitionRuns, refName, refOf } from '../../lib/families.shared.ts'
+import { definitionRuns, firstRunnable, refName, refOf } from '../../lib/families.shared.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
 import {
   DefinitionAction,
@@ -786,7 +786,8 @@ export default function subagents(
     const runs = definitionRuns(definition, families)
     if (explicitSelectionRequiresLogin && runs.model && !previewModel()) {
       const available = host.modelRuntime.getAvailableSnapshot()
-      if (!hasLogin(available, runs.model)) {
+      const runnable = firstRunnable(runs, definition.thinking, (each) => hasLogin(available, each))
+      if (!hasLogin(available, runnable.model)) {
         const usable = Object.entries(families.families).flatMap(([name, spec]) => {
           const ref = refOf(spec.model)
           return !ref || hasLogin(available, ref)

@@ -11,7 +11,14 @@ import type { Source } from './project-paths.ts'
 import { writeTextAtomically } from './json-file.ts'
 import { isIconName, isMarkTint, markTints } from './marks.shared.ts'
 import type { MarkTint } from './marks.shared.ts'
-import { DEFAULT_FAMILY, definitionRuns, isFamilyName, refName, refOf } from './families.shared.ts'
+import {
+  DEFAULT_FAMILY,
+  definitionRuns,
+  firstRunnable,
+  isFamilyName,
+  refName,
+  refOf,
+} from './families.shared.ts'
 import type { Families } from './families.shared.ts'
 import { familiesPath, readFamilies } from './families-settings.ts'
 import { projectDecision, readDecision, useProjectSetup } from './project-setup.ts'
@@ -153,8 +160,10 @@ export function definitionFamily(
   if (runs?.via !== 'family' || !runs.family) return null
   if (!runs.model || previewModel()) return runs.family
   const model = change.model
-  const stillOnAssignedFamilyModel =
-    model?.provider === runs.model.provider && model.modelId === runs.model.modelId
+  const stillOnAssignedFamilyModel = [
+    refName(runs.model),
+    ...(runs.order ?? []).map((entry) => entry.model),
+  ].includes(model ? refName(model) : '')
   return stillOnAssignedFamilyModel ? runs.family : null
 }
 
@@ -175,16 +184,18 @@ export function definitionAgent(
   } = {},
 ): AgentChange {
   const excludeTools = [...excluded, ...(definition?.denyTools ?? [])]
-  const familyResolvedModelOrOwnPin = definition?.runs ? definition.runs.model : definition?.model
-  const loggedInPin = hasLogin(modelRuntime.getAvailableSnapshot(), familyResolvedModelOrOwnPin)
+  const available = modelRuntime.getAvailableSnapshot()
+  const runs =
+    definition?.runs &&
+    firstRunnable(definition.runs, definition.thinking, (each) => hasLogin(available, each))
+  const familyResolvedModelOrOwnPin = runs ? runs.model : definition?.model
+  const loggedInPin = hasLogin(available, familyResolvedModelOrOwnPin)
     ? familyResolvedModelOrOwnPin
     : undefined
   const ref = previewModel() ?? overrideModel ?? loggedInPin ?? parent.model
   const model = ref && modelRuntime.getModel(ref.provider, ref.modelId)
   const thinking =
-    overrideThinking ??
-    (definition?.runs ? definition.runs.thinking : definition?.thinking) ??
-    parent.thinkingLevel
+    overrideThinking ?? (runs ? runs.thinking : definition?.thinking) ?? parent.thinkingLevel
   const tools = [
     ...new Map([...parent.tools, ...parent.deferred].map((tool) => [tool.name, tool])).values(),
   ]
