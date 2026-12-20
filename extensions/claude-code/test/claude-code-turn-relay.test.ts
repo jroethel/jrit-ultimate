@@ -1,7 +1,9 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, it } from 'vitest'
-import { TurnRelay } from '@earendil-works/pi-claude-code/src/turn-relay.ts'
+import type { AssistantMessage } from '@earendil-works/pi-ai'
+import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
+import { TurnRelay, usageLimitError } from '@earendil-works/pi-claude-code/src/turn-relay.ts'
 
 // Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/turn-relay.ts — one TLS "bad record mac" from a flaky network
 // ended the turn as an incomplete response. The pnpm patch retries a transport failure before any response byte
@@ -45,6 +47,49 @@ it('retries a request whose connection broke before the response', async () => {
     expect(relay.failure).toBeUndefined()
     expect(relay.capture.complete).toBe(true)
     expect(bodies).toEqual(['{"turn":1}', '{"turn":1}'])
+  } finally {
+    await relay.close()
+    upstream.close()
+  }
+})
+
+// Pi upstream: the pnpm patch reads Anthropic's unified rate-limit headers on a refused request. A plan's usage limit
+// (429, status rejected) becomes a non-retryable error that names its reset, so the run fails at once and the routes
+// extension can move it, instead of pausing Claude Code for Play rounds that only hit the limit again.
+it('names a usage limit from the headers of a refused request, and keeps other 429s retryable', async () => {
+  const limit = {
+    'anthropic-ratelimit-unified-status': 'rejected',
+    'anthropic-ratelimit-unified-reset': '1797735000',
+    'anthropic-ratelimit-unified-representative-claim': 'five_hour',
+  }
+  const upstream = createServer((_request, response) =>
+    response
+      .writeHead(429, { 'content-type': 'application/json', ...limit })
+      .end('{"error":{"message":"This request would exceed your account\'s rate limit."}}'),
+  )
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+  const relay = new TurnRelay(`http://127.0.0.1:${(upstream.address() as AddressInfo).port}`, 1_000)
+  const url = await relay.start()
+  relay.beginTurn()
+  try {
+    await (await fetch(`${url}/v1/messages`, { method: 'POST', body: '{}' })).text()
+    await relay.settled()
+    expect(relay.limitHeaders).toEqual({
+      status: 'rejected',
+      reset: '1797735000',
+      'representative-claim': 'five_hour',
+    })
+    const error = usageLimitError(relay.status, relay.limitHeaders)!
+    expect(error.message).toBe(
+      'Claude Code usage limit reached (five_hour), resets at 2026-12-20T02:50:00.000Z: quota exceeded',
+    )
+    const retryable = (errorMessage: string) =>
+      isRetryableAssistantError({ stopReason: 'error', errorMessage } as AssistantMessage)
+    expect(retryable(error.message)).toBe(false)
+    expect(
+      usageLimitError(429, { ...relay.limitHeaders, status: 'allowed_warning' }),
+    ).toBeUndefined()
+    expect(usageLimitError(429, {})).toBeUndefined()
   } finally {
     await relay.close()
     upstream.close()

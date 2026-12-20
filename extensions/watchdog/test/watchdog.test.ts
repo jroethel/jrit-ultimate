@@ -1159,6 +1159,9 @@ it('names a Z.AI usage limit reset in the host time zone, and raises one inbox c
   expect(diagnose('429 Too Many Requests', error('429 Too Many Requests'), before).hint).toBe(
     rateHint,
   )
+  const claude =
+    'Claude Code usage limit reached (five_hour), resets at 2026-12-19T20:15:00.000Z: quota exceeded'
+  expect(diagnose(claude, error(claude), before).hint).toContain('resets at 15:15 today')
 
   const f = await fixture((transcript) =>
     inputText(transcript) === 'fail' ? error(usageLimit) : fauxAssistantMessage('ok'),
