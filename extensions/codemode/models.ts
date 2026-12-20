@@ -2,6 +2,8 @@ import { defineDoc, hook, ToolTask } from '@earendil-works/pi-durable'
 import type { Harness } from '@earendil-works/pi-durable'
 import { CODEMODE_TOOL_NAME } from '@earendil-works/pi-durable/codemode'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import { IMAGE_FAMILY, refOf } from '../../lib/families.shared.ts'
+import type { Families } from '../../lib/families.shared.ts'
 
 export const MAX_MODEL_CALLS = 1_000
 const MODEL_TOOL_PREFIX = 'pi.codemode.models.'
@@ -66,5 +68,65 @@ export const modelCallLimits = (harness: () => Harness) =>
       const cost = usage.reduce((sum, item) => sum + item.cost, 0)
       const text = `models: ${calls} ${calls === 1 ? 'call' : 'calls'}, ${compact.format(tokens).toLowerCase()} input tokens, ≈${dollars.format(cost)}`
       return { ...result, output: [...(result.output ?? []), { type: 'text', text }] }
+    },
+  })
+
+const GENERATE_IMAGES = `${MODEL_TOOL_PREFIX}generateImages`
+
+const familyCall = (call: { name: string; arguments: Record<string, unknown> }) => {
+  const named = call.arguments.model
+  return call.name !== GENERATE_IMAGES || (named !== null && typeof named !== 'string')
+    ? undefined
+    : (named ?? IMAGE_FAMILY)
+}
+
+export const imageFamilies = (families: () => Promise<Families>) =>
+  hook(ToolTask, {
+    async beforeTool(call, api) {
+      const name = familyCall(call)
+      if (!name) return undefined
+      const all = (await families()).families
+      const spec = Object.hasOwn(all, name) ? all[name] : undefined
+      const named = Object.keys(all).filter((each) => all[each].kind)
+      if (!spec?.kind)
+        return {
+          block: `${name} is not an image family. Name one of ${named.join(', ')}, or pass a model from models.getAvailableOfType("image")`,
+        }
+      const available = await api.models.getAvailableOfType('image')
+      const entry = spec.order?.find(({ model }) =>
+        available.some((each) => `${each.provider}/${each.id}` === model),
+      )
+      if (!entry)
+        return {
+          block: `No model of the ${name} family has a login here (${(spec.order ?? []).map(({ model }) => model).join(', ')}): log in to its provider, or add a logged-in image model to ${name} in Settings`,
+        }
+      const ref = refOf(entry.model)!
+      return {
+        arguments: { ...call.arguments, model: { provider: ref.provider, id: ref.modelId } },
+      }
+    },
+    async afterTool(call, result) {
+      const name = familyCall(call)
+      const output = result.structuredOutput
+      if (
+        !name ||
+        !result.isError ||
+        !output ||
+        typeof output !== 'object' ||
+        Array.isArray(output)
+      )
+        return undefined
+      const order = (await families()).families[name]?.order ?? []
+      const failed = result.output?.[0]?.type === 'text' ? result.output[0].text : ''
+      const at = order.findIndex(({ model }) => failed.includes(` ${model} `))
+      const next = order[at + 1]?.model
+      const note = `The ${name} family's ${order[at]?.model ?? 'model'} failed${next ? `; its next entry is ${next}: move it up in Settings › Agents & model families, or name it in the call` : '; it has no next entry'}.`
+      return {
+        ...result,
+        structuredOutput: {
+          ...output,
+          errorMessage: `${typeof output.errorMessage === 'string' ? `${output.errorMessage} ` : ''}${note}`,
+        },
+      }
     },
   })

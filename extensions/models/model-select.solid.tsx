@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn, useModels } from '@/sdk/solid'
 import { modelIdOf } from './family-state.web.ts'
 import { matchesEveryQueryTerm, modelKey, termsOf } from './state.web.ts'
+import type { ModelInfo } from './state.web.ts'
 import { ModelRow } from './model-row.solid.tsx'
 
 const LIMIT = 150
@@ -26,8 +27,10 @@ export function ModelSelect(props: {
   onChange: (value: string | undefined) => void
   compact?: boolean
   provider?: string
+  catalog?: ModelInfo[]
 }) {
-  const models = useModels()
+  const chat = useModels()
+  const models = () => (props.catalog ? { models: props.catalog } : chat())
   const [open, setOpen] = createSignal(false)
   const [query, setQuery] = createSignal('')
   const [highlight, setHighlight] = createSignal<string | null>()

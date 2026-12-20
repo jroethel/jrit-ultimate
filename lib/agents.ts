@@ -143,7 +143,9 @@ export function onFamily(
   families: Families,
   available: readonly Listed[],
 ): AgentDefinition {
-  const names = Object.keys(families.families).join(', ')
+  const names = Object.keys(families.families)
+    .filter((each) => !families.families[each].kind)
+    .join(', ')
   if (!Object.hasOwn(families.families, name))
     throw new Error(`Unknown family: ${name}. Families: ${names}`)
   const runs = definitionRuns({ family: name }, families)
@@ -607,10 +609,15 @@ export async function discoverAgents(
   const families = await readFamilies(userHome, projectRoot)
   return {
     families: families.families,
-    definitions: [...definitions.values()].map((definition) => ({
-      ...definition,
-      runs: definitionRuns(definition, families),
-    })),
+    definitions: [...definitions.values()].flatMap((definition) => {
+      try {
+        return [{ ...definition, runs: definitionRuns(definition, families) }]
+      } catch (error) {
+        const { name, path, source } = definition
+        errors.push({ name, path, source, error: String(error) })
+        return []
+      }
+    }),
     errors,
     replaced,
     inactive,
