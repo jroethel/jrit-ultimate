@@ -4,12 +4,20 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { cn, errorMessage, Provided, useDialog, useModels, writingAs } from '@/sdk/solid'
+import {
+  cn,
+  errorMessage,
+  Provided,
+  useDialog,
+  useModels,
+  useProvided,
+  writingAs,
+} from '@/sdk/solid'
 import { DEFAULT_FAMILY, familyTitle } from '../../lib/families.shared.ts'
 import type { FamiliesView, FamilyView } from './refs.ts'
 import { familyOf, keptModel, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
 import { FamilyDot, PickContext, useCurrentModel, useFamilies } from './readers.solid.tsx'
-import { FastMode, PickerNote } from './options.web.ts'
+import { FastMode, HiddenFamilies, PickerNote } from './options.web.ts'
 import { conversationOf, dialogs, modelKey, pickerTarget } from './state.web.ts'
 import type { ModelInfo, ModelPick, ThinkingLevel } from './state.web.ts'
 
@@ -221,8 +229,14 @@ function Options(props: {
   const models = useModels()
   const [, setPicker] = useDialog(dialogs.picker)
   const pending = () => props.writes.pending()
+  const hidden = useProvided(HiddenFamilies, () => null)
   const shown = createMemo(() =>
-    (props.families?.families ?? []).filter((family) => runsOn(family) && !family.alias),
+    (props.families?.families ?? []).filter(
+      (family) =>
+        runsOn(family) &&
+        !family.alias &&
+        (!hidden()?.has(family.name) || family.name === props.family),
+    ),
   )
 
   function openPicker(source: string) {

@@ -20,6 +20,7 @@ import {
   shortenPath,
   useAction,
   useDialog,
+  useProvided,
   useSystem,
   writerNow,
   writingAs,
@@ -29,6 +30,7 @@ import {
   AddFamily,
   FamilyDot,
   FamilyPopover,
+  HiddenFamilies,
   modelIdOf,
   moveFeature,
   runsOn,
@@ -43,7 +45,7 @@ import {
   useOpenDefinition,
 } from './definitions.solid.tsx'
 import { DefinitionsAction } from './refs.ts'
-import { AgentRowNote } from './row-note.web.ts'
+import { AgentRowNote, AgentsTop } from './row-note.web.ts'
 import type { Definition, Discovery } from './refs.ts'
 import { ScopeMove } from './scope-move.solid.tsx'
 import {
@@ -130,6 +132,7 @@ export function Agents() {
     <Show when={data() && families()}>
       {(view) => (
         <div class="py-2" data-agents-overview>
+          <Provided point={AgentsTop} input={{}} />
           <div class="flex items-center gap-2 px-3 pb-2 section-label">
             <span>
               {definitions().length} {definitions().length === 1 ? 'agent' : 'agents'}
@@ -501,6 +504,7 @@ function MoveMenu(props: {
   onMove: (family: string) => Promise<void>
 }) {
   const family = () => props.view.families.find((item) => item.name === props.current)
+  const hidden = useProvided(HiddenFamilies, () => null)
   return (
     <DropdownMenu onAction={(value) => (value === props.current ? undefined : props.onMove(value))}>
       <DropdownMenuTrigger
@@ -518,7 +522,9 @@ function MoveMenu(props: {
         <DropdownMenuGroup>
           <DropdownMenuLabel class="section-label">Run {props.label} on</DropdownMenuLabel>
           <For
-            each={props.view.families.filter((item) => !item.alias || item.name === props.current)}
+            each={props.view.families.filter(
+              (item) => item.name === props.current || (!item.alias && !hidden()?.has(item.name)),
+            )}
             keyed={(item) => item.name}
           >
             {(item) => (

@@ -23,11 +23,13 @@ import {
   useDialog,
   useExternal,
   useModels,
+  useProvided,
   writingAs,
 } from '@/sdk/solid'
 import { familyTitle } from '../../lib/families.shared.ts'
 import { familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
 import { FamilyDot, PickContext, useCurrentModel, useFamilies } from './readers.solid.tsx'
+import { HiddenFamilies } from './options.web.ts'
 import type { FamilyView } from './refs.ts'
 import {
   authLabel,
@@ -110,6 +112,7 @@ function Picker(props: { close: () => void }) {
   } = useCurrentModel()
   const models = useModels()
   const families = useFamilies()
+  const hidden = useProvided(HiddenFamilies, () => null)
   const [, setLogin] = useDialog(dialogs.login)
   const [query, setQuery] = createSignal('')
   const [error, setError] = createSignal<string>()
@@ -129,7 +132,8 @@ function Picker(props: { close: () => void }) {
     (families()?.families ?? []).filter((family) => {
       const target = runsOn(family)
       const haystack = `${family.name} ${target ?? ''} ${thinkingOf(family) ?? ''}`.toLowerCase()
-      return target && !family.alias && terms().every((term) => haystack.includes(term))
+      const shown = !hidden()?.has(family.name) || family.name === current()
+      return target && !family.alias && shown && terms().every((term) => haystack.includes(term))
     }),
   )
   const currentModel = () => ref() && `${ref()!.provider}/${ref()!.modelId}`
