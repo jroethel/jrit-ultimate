@@ -90,6 +90,9 @@ it('names a usage limit from the headers of a refused request, and keeps other 4
       usageLimitError(429, { ...relay.limitHeaders, status: 'allowed_warning' }),
     ).toBeUndefined()
     expect(usageLimitError(429, {})).toBeUndefined()
+    expect(usageLimitError(429, { status: 'rejected', reset: '1e20' })?.message).toBe(
+      'Claude Code usage limit reached: quota exceeded',
+    )
   } finally {
     await relay.close()
     upstream.close()
