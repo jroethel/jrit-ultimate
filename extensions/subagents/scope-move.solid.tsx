@@ -225,4 +225,4 @@ export function ScopeMove(props: {
 const order = (source: Source) => ({ builtin: 0, user: 1, project: 2 })[source]
 
 const rowAction =
-  'flex h-5 items-center gap-1 rounded px-1 font-mono text-[0.6563rem] text-muted-foreground/0 transition-colors group-hover/row:text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-muted-foreground disabled:pointer-events-none data-open:bg-accent data-open:text-foreground pointer-coarse:text-muted-foreground'
+  'flex h-5 items-center gap-1 rounded px-1 font-mono text-[0.6563rem] text-muted-foreground/35 transition-colors group-hover/row:text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-muted-foreground disabled:pointer-events-none data-open:bg-accent data-open:text-foreground pointer-coarse:text-muted-foreground'

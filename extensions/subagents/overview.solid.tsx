@@ -279,7 +279,6 @@ function FamilyGroup(props: {
               <FamilyPopover
                 class="group/family flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[0.7188rem] transition-colors hover:bg-accent/50 data-open:bg-accent/50"
                 family={family()}
-                title={`${model() ?? 'No model'}${thinking() ? ` · thinking ${thinking()}` : ''}${family().name === DEFAULT_FAMILY && family().follows ? " (Pi's default)" : ''} · click to change`}
                 view={props.view}
               >
                 <FamilyDot color={family().color} />
@@ -375,8 +374,20 @@ function FamilyGroup(props: {
                   view={props.view}
                 />
               }
-              title={
-                feature().project ? "The project's settings decide its family" : feature().pinnedIn
+              note={
+                <Show
+                  when={
+                    feature().project
+                      ? "The project's settings decide its family"
+                      : feature().pinnedIn
+                  }
+                >
+                  {(why) => (
+                    <p class="truncate pl-4.5 font-mono text-[0.6563rem] text-muted-foreground/60">
+                      {why()}
+                    </p>
+                  )}
+                </Show>
               }
             />
           )}
@@ -450,6 +461,13 @@ function AgentRow(props: {
         </span>
       }
       onOpen={props.onOpen}
+      openTitle={[
+        definition().path,
+        definition().model && `pins ${definition().model?.provider}/${definition().model?.modelId}`,
+        `tools: ${definition().tools?.join(', ') ?? 'inherited'}`,
+      ]
+        .filter(Boolean)
+        .join('\n')}
       tags={
         <>
           <AgentScopeTags definition={definition()} discovery={props.discovery} />
@@ -458,13 +476,6 @@ function AgentRow(props: {
           </Show>
         </>
       }
-      title={[
-        definition().path,
-        definition().model && `pins ${definition().model?.provider}/${definition().model?.modelId}`,
-        `tools: ${definition().tools?.join(', ') ?? 'inherited'}`,
-      ]
-        .filter(Boolean)
-        .join('\n')}
     />
   )
 }
@@ -477,8 +488,8 @@ function Row(props: {
   tags?: JSX.Element
   meta?: JSX.Element
   move: JSX.Element
-  title?: string
   onOpen?: () => void
+  openTitle?: string
 }) {
   const body = (
     <>
@@ -499,16 +510,14 @@ function Row(props: {
     </>
   )
   return (
-    <div
-      class="group/row flex min-w-0 items-start transition-colors hover:bg-accent/40"
-      title={props.title}
-    >
+    <div class="group/row flex min-w-0 items-start transition-colors hover:bg-accent/40">
       <Show when={props.onOpen} fallback={<div class="min-w-0 flex-1 py-1 pl-2.5">{body}</div>}>
         {(open) => (
           <Button
             aria-label={`Configure ${props.label} agent definition`}
             class="block min-w-0 flex-1 py-1 pl-2.5 text-left font-normal"
             onClick={() => open()()}
+            title={props.openTitle}
             size={null}
             variant={null}
           >
@@ -522,7 +531,7 @@ function Row(props: {
 }
 
 const rowAction =
-  'flex h-5 items-center gap-1 rounded px-1 font-mono text-[0.6563rem] text-muted-foreground/0 transition-colors group-hover/row:text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-muted-foreground disabled:pointer-events-none data-open:bg-accent data-open:text-foreground pointer-coarse:text-muted-foreground'
+  'flex h-5 items-center gap-1 rounded px-1 font-mono text-[0.6563rem] text-muted-foreground/35 transition-colors group-hover/row:text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-muted-foreground disabled:pointer-events-none data-open:bg-accent data-open:text-foreground pointer-coarse:text-muted-foreground'
 
 function MoveMenu(props: {
   current?: string
