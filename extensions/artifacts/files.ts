@@ -55,8 +55,9 @@ export type Meta = {
   movedTo?: string
   repo?: string
   ref?: Ref
+  broken?: boolean
 }
-export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo' | 'ref'>
+export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo' | 'ref' | 'broken'>
 
 export const readMeta = async (folder: string) => {
   const raw = await readFile(join(folder, '.artifact.json'), 'utf8').catch(ignoring(isMissing))
@@ -223,7 +224,7 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
       pages: pages.toSorted(),
       published: fields.published ?? (before?.movedTo ? now : (before?.published ?? now)),
       updated: now,
-      ...(fields.source === source && { stamp }),
+      ...(fields.source === source ? { stamp } : fields.stamp && { stamp: fields.stamp }),
     }
     await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
     if (!before && (await lstat(target).catch(ignoring(isMissing))))
@@ -251,12 +252,32 @@ export async function folders(root: string) {
   for (const entry of entries ?? []) {
     if (!entry.isDirectory() || !SLUG.test(entry.name)) continue
     const meta = await readMeta(join(root, entry.name))
-    if (meta && !meta.movedTo) list.push({ ...meta, slug: entry.name })
+    if (meta && !meta.movedTo)
+      list.push({
+        ...meta,
+        slug: entry.name,
+        ...(meta.ref !== undefined && !validRef(meta.ref) && { ref: undefined, broken: true }),
+      })
   }
   return list.toSorted((a, b) => a.title.localeCompare(b.title))
 }
 
-export const published = async (root: string) => (await folders(root)).filter((meta) => !meta.ref)
+const validRef = (ref: unknown): ref is Ref => {
+  const value = ref as Partial<Record<string, unknown>> | null
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    typeof value.slug !== 'string' ||
+    !SLUG.test(value.slug)
+  )
+    return false
+  if (value.scope === 'global') return true
+  if (value.scope === 'project') return typeof value.repo === 'string' && value.repo.length > 0
+  return value.scope === 'local' && typeof value.machine === 'string' && value.machine.length > 0
+}
+
+export const published = async (root: string) =>
+  (await folders(root)).filter((meta) => !meta.ref && !meta.broken)
 
 export async function writeStub(root: string, slug: string, meta: Meta) {
   const target = join(root, slug)
@@ -267,11 +288,4 @@ export async function writeStub(root: string, slug: string, meta: Meta) {
   const replaced = await rename(target, retired).then(() => true, ignoring(isMissing))
   await rename(stub, target)
   if (replaced) await rm(retired, { recursive: true, force: true })
-}
-
-export async function leaveRedirect(root: string, slug: string, to: string) {
-  const meta = await readMeta(join(root, slug))
-  if (!meta || meta.movedTo)
-    throw new Error(`${slug} is not published in ${root}; list the pages to see where it is.`)
-  await writeStub(root, slug, { title: meta.title, pages: [], movedTo: to })
 }

@@ -136,7 +136,7 @@ export async function allPages(
   const pages = new Map<string, Page>()
   for (const entry of found) {
     if (entry.ref) continue
-    const { root, key, ...meta } = entry
+    const { root, key, broken, ...meta } = entry
     pages.set(placeKey(entry), {
       ...meta,
       folder: join(root, entry.slug),
@@ -146,6 +146,9 @@ export async function allPages(
       places: { [entry.scope]: root },
       served: [address(entry)],
       ...(key && { projectKey: key }),
+      ...(broken && {
+        unavailable: `Its reference is malformed; publish it again, or fix or delete ${join(root, entry.slug, '.artifact.json')}.`,
+      }),
     })
   }
   for (const entry of found) {
