@@ -25,6 +25,7 @@ import {
 import { refreshFamilies } from './families.solid.tsx'
 import { modelIdOf } from './family-state.web.ts'
 import { ModelSelect } from './model-select.solid.tsx'
+import type { ModelInfo } from './state.web.ts'
 import { FastMode } from './options.web.ts'
 import {
   ImageModelsAction,
@@ -161,15 +162,34 @@ function EntryThinking(props: { entry: Entry; label: string; onChange: (entry: E
   )
 }
 
-function OrderField(props: {
+type OrderProps = {
   name: string
   order: Entry[]
   kind?: FamilyView['kind']
   onChange: (order: Entry[]) => void
-}) {
+}
+
+function OrderField(props: OrderProps) {
   const chat = useModels()
+  return (
+    <Show
+      when={props.kind}
+      fallback={<OrderList {...props} catalog={chat()?.models} images={undefined} />}
+    >
+      <ImageOrderList {...props} />
+    </Show>
+  )
+}
+
+function ImageOrderList(props: OrderProps) {
   const images = useAction(ImageModelsAction, null, { conversation: ROOT })
-  const catalog = () => (props.kind ? images.data() : chat()?.models)
+  return <OrderList {...props} catalog={images.data()} images={images.data() ?? []} />
+}
+
+function OrderList(
+  props: OrderProps & { catalog: ModelInfo[] | undefined; images: ModelInfo[] | undefined },
+) {
+  const catalog = () => props.catalog
   const [adding, setAdding] = createSignal(false)
   const missing = (model: string) =>
     !catalog()?.some((item) => `${item.provider}/${item.id}` === model && item.available)
@@ -262,7 +282,7 @@ function OrderField(props: {
           }
         >
           <ModelSelect
-            catalog={props.kind ? (images.data() ?? []) : undefined}
+            catalog={props.images}
             class={control}
             compact={!!props.kind}
             name={`the next model of ${props.name}`}
