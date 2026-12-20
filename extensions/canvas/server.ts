@@ -49,11 +49,12 @@ async function published(host: ExtensionHost, path: string, signal: AbortSignal)
   return page
 }
 
-const script = `(${picker.toString()})()`
+const script = (scheme: 'dark' | 'light') => `(${picker.toString()})(${JSON.stringify(scheme)})`
 
 export const actions = {
   page: implementAction(PageAction, async (args, { host, signal }) => {
     const path = pageOf(args)
+    const scheme = (args as { scheme?: unknown }).scheme === 'light' ? 'light' : 'dark'
     const page = await published(host, path, signal)
     const file = path.endsWith('/') ? `${path}${page.pages[0] ?? ''}` : path
     const url = new URL(file, page.desktop)
@@ -65,7 +66,7 @@ export const actions = {
       throw new Error(
         `${file} is ${Math.round(html.length / 1e6)} MB; the canvas frames pages up to 8 MB.`,
       )
-    return { html: framed(html, url.href, script), title: page.title }
+    return { html: framed(html, url.href, script(scheme)), title: page.title }
   }),
   draft: implementAction(DraftAction, (args, { host }) => {
     const path = pageOf(args)

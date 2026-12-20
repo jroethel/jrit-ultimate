@@ -96,7 +96,7 @@ function TypeChoice(props: { value: PinType; onChange: (type: PinType) => void }
       <For each={PIN_TYPES}>
         {(type) => (
           <SegmentedControlItem
-            class="flex-1 justify-center font-sans text-[0.75rem]"
+            class="flex-1 justify-center gap-1 px-1 font-sans text-[0.75rem] whitespace-nowrap"
             title={kinds[type].hint}
             value={type}
           >
@@ -162,7 +162,7 @@ function PinPopup(props: {
       <PopoverContent
         align="start"
         anchor={anchor()}
-        class="flex w-[22rem] flex-col gap-2 p-2.5"
+        class="flex w-[24rem] flex-col gap-2 p-2.5"
         data-canvas-popup={props.popup.mode}
         initialFocus={queued() ? 'textarea' : undefined}
         sideOffset={10}
@@ -253,8 +253,10 @@ function PinPopup(props: {
 }
 
 function Frame(props: { path: string; pins: Pin[]; onMessage: (message: FromFrame) => void }) {
-  const page = useAction(PageAction, () => ({ path: props.path }), { onError: keepLast })
   const theme = useStore((state) => state.ui.theme)
+  const page = useAction(PageAction, () => ({ path: props.path, scheme: theme() }), {
+    onError: keepLast,
+  })
   const [loaded, setLoaded] = createSignal(0)
   onSettled(() => {
     const deliver = props.onMessage

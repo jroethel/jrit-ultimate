@@ -44,13 +44,13 @@ export type CanvasState = { next: number; pages: Record<string, { pins: Pin[] }>
 export const CanvasDoc = docRef<CanvasState>('canvas.pins')
 
 /**
- * `{ path }` (a page's address on the pages server, such as `/my-page/index.html`) → its HTML to frame, with the
- * picker script injected, and its title.
+ * `{ path, scheme? }` (a page's address on the pages server, such as `/my-page/index.html`, and the app's theme) → its
+ * HTML to frame, with the picker script injected and the page's light or dark styles following `scheme`, and its title.
  */
-export const PageAction = actionRef<{ path: string }, { html: string; title: string }>(
-  'canvas',
-  'page',
-)
+export const PageAction = actionRef<
+  { path: string; scheme?: 'dark' | 'light' },
+  { html: string; title: string }
+>('canvas', 'page')
 
 /** `{ path, anchor, type, note }` → `{ n }`: queue a pin by the user on that page. */
 export const DraftAction = actionRef<
