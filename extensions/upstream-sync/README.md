@@ -38,6 +38,12 @@ transport) and only after a successful push fast-forwards the clone. When the pu
 - origin is reachable but refuses the push (a hook, permissions, a branch that moved without the target): `failed`,
   with git's message; Merge again retries.
 
+When another landing moves the clone during the checks (or while a conflict waits), the pass merges the clone's new
+HEAD into the merge in the scratch worktree, keeping a committed conflict resolution, and runs the checks again; the
+panel shows "moved to …; merging it and checking again" and nothing reaches the Inbox. Only a conflict with the new
+HEAD (`conflict`, its files named), a failed check, a clone reset away from the merge's base or a move after three
+re-merges in one pass ends in a state that waits on the user. The merge lands with the clone's latest HEAD as its first parent.
+
 The push sends the merge commit, so a clone ahead of origin is pushed together with the merge, as the lander's own
 push does.
 
