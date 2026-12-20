@@ -1,26 +1,30 @@
 Canvas: a published page beside the conversation, where you point at a spot and talk about it.
 
 The **Canvas** surface frames a page from the pages server (`artifacts`: `.md`, `.html`, Archify diagrams) next to
-the docked conversation. With **pointing** on, a click on the page or a text selection drops a numbered draft pin;
-write a note on it in the pins tray, and **Send** delivers every draft as one message from the user to the
-conversation in the dock, shown as a pin card. The agent answers by number: inline code `pin N` in any message renders
-as a chip that rings the spot on the page.
+the docked conversation, in the app's light or dark theme. A plain click uses the page; ⌥-click or right-click on an
+element, or a text selection, opens a popup at that spot with the pin's type (question, explain, follow-up, design)
+and a note box that has focus. Enter queues the pin. **Process** in the dock sends the whole queue as one message;
+the agent groups the pins and works through one group at a time. While the agent works, the dock's composer queues
+by default, and a switch makes it steer instead. Inline code `pin N` in any message renders as a chip that rings the
+spot on the page.
 
 ## Pins
 
 The `canvas.pins` document on conversation 1 keeps `{ pages: { [path]: { next, pins } } }`, where `path` is the
-page's file on the pages server (`/<slug>/<file>`). A pin is `{ n, by, anchor, note, at, sent? }`; its anchor is
+page's file on the pages server (`/<slug>/<file>`). A pin is `{ n, by, type?, anchor, note, at, sent? }`, numbered across all pages; its anchor is
 `{ kind, selector, quote?, label?, line?, tag? }`: a CSS path, the clicked or selected text, an Archify node's
 `data-node-label`, and the Markdown source line published pages carry (`data-source-line`). On the page, a pin is
 found again by label, then selector (when its text still matches), then quote, then source line.
 
 ## Actions
 
-- `page {path}` → `{html, title}`: the page's HTML with the picker script injected, framed as `srcdoc` in a
+- `page {path, scheme?}` → `{html, title}`: the page's HTML with the picker script injected (which also rewrites the
+  page's `prefers-color-scheme` rules and `matchMedia` to follow `scheme`), framed as `srcdoc` in a
   `sandbox="allow-scripts"` frame (an opaque origin: the page reaches neither Ultimate nor the pages server's
   cookies). Its own CSP meta tag is dropped so the picker runs; pages up to 8 MB.
-- `draft {path, anchor, note}` → `{n}`, `edit {path, n, note?}` (no note deletes the draft).
-- `send {path, conversation, note?}` → `{count}`: every draft as one user message, recorded as the user's input.
+- `draft {path, anchor, type, note}` → `{n}`, `edit {path, n, note?, type?, remove?}`.
+- `send {path, conversation, note?}` → `{count}`: Process; every queued pin as one user message (queued as a follow-up
+  when the agent is busy), recorded as the user's input.
 - `pin {path, selector?, quote?, label?, note}` → `{n}`: the agent points back. In codemode:
   `tools.action({extension: 'canvas', action: 'pin', args: {path, quote: 'text on the page', note}})`.
 

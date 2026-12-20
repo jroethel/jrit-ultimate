@@ -205,7 +205,13 @@ function PinPopup(props: {
           }
         >
           <Form class="flex flex-col gap-2">
-            <TypeChoice onChange={setType} value={type()} />
+            <TypeChoice
+              onChange={(next) => {
+                setType(next)
+                document.querySelector<HTMLTextAreaElement>('[data-canvas-popup] textarea')?.focus()
+              }}
+              value={type()}
+            />
             <Textarea
               aria-label="Note on this spot"
               autoResize
