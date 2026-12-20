@@ -120,6 +120,8 @@ export type FamiliesView = {
   assign: Record<string, string>
   /** Whose families these are: this project's own, the first saved ones (`recent`), or the built-in ones. */
   from: 'project' | 'recent' | 'builtin'
+  /** The project is a git repository with a trusted setup, so its `.ultimate/settings.json` (team) can take a family. */
+  repo: boolean
   /** Settings problems: a `modelFamilies` layer that fails to parse counts as empty. */
   errors: string[]
 }
@@ -151,13 +153,15 @@ export const RenameFamilyAction = actionRef<{ from: string; to: string }, null>(
   'renameFamily',
 )
 /**
- * `{ name, to }` → null: move family `name`'s fields between this project's save (`project`) and `modelFamilies` in the
- * user's settings (`user`, every project), merged over what the target already sets; the source no longer sets it.
+ * `{ name, from, to }` → null: move family `name`'s fields between this project's save (`project`), `modelFamilies` in
+ * the user's settings (`user`, every project) and in the repo's `.ultimate/settings.json` (`team`, written, never
+ * committed); the source no longer sets it. Between user and project it merges over what the target sets; a move to or
+ * from team refuses when the target sets the name already.
  */
-export const MoveFamilyAction = actionRef<{ name: string; to: 'user' | 'project' }, null>(
-  'models',
-  'moveFamily',
-)
+export const MoveFamilyAction = actionRef<
+  { name: string; from: 'user' | 'project' | 'team'; to: 'user' | 'project' | 'team' },
+  null
+>('models', 'moveFamily')
 
 /**
  * `{ model }` (`provider/id`) → null: make it the default family's model, at the recommended thinking level, and run

@@ -2,6 +2,8 @@ import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { AgentDoc, configure } from '@earendil-works/pi-durable'
 import type { JsonObject } from '@earendil-works/pi-durable'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
 import {
@@ -26,6 +28,7 @@ import {
   readFamilyLayers,
   writeFamilies,
 } from '../../lib/families-settings.ts'
+import { useProjectSetup } from '../../lib/project-setup.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { FamiliesView, FamilyUser, SaveFamilies } from './refs.ts'
 import { Family } from './api.ts'
@@ -155,6 +158,7 @@ export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
     users: [...agents, ...features],
     assign: layers.base.assign,
     from: layers.from,
+    repo: repoTakesFamilies(host),
     errors: [
       ...layers.errors,
       ...Object.keys(config.families).flatMap((name) => aliasProblem(config.families, name) ?? []),
@@ -307,7 +311,23 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
   return null
 }
 
-export async function moveFamily(host: ExtensionHost, name: string, to: 'user' | 'project') {
+type MoveLayer = 'user' | 'project' | 'team'
+
+const layerName: Record<MoveLayer, string> = {
+  user: 'Your user settings',
+  project: "This project's save",
+  team: "The repo's .ultimate/settings.json",
+}
+
+export const repoTakesFamilies = (host: ExtensionHost) =>
+  existsSync(join(host.projectRoot, '.git')) && useProjectSetup(host.projectRoot, host.userHome)
+
+export async function moveFamily(
+  host: ExtensionHost,
+  name: string,
+  from: MoveLayer,
+  to: MoveLayer,
+) {
   const layers = await readFamilyLayers(
     host.userHome,
     host.projectRoot,
@@ -318,33 +338,34 @@ export async function moveFamily(host: ExtensionHost, name: string, to: 'user' |
     throw new Error(
       `${name} is an alias of ${alias} that upstream's agents and features need: it stays where it is`,
     )
-  const own = layers.from === 'project' ? layers.base : undefined
-  const spec = (to === 'user' ? own : layers.user)?.families[name]
-  if (!spec)
+  if (from === to) throw new Error(`${name} is in ${to} already`)
+  if (to === 'team' && !repoTakesFamilies(host))
     throw new Error(
-      to === 'user'
-        ? `This project's save doesn't set ${name}: there is nothing to move`
-        : `Your user settings don't set ${name}: there is nothing to move`,
+      "This project isn't a git repository with a trusted setup: choose its setup in the Extensions panel first",
     )
+  const own = layers.from === 'project' ? layers.base : undefined
+  const layer = { user: layers.user, project: own ?? layers.base, team: layers.project }
+  const spec = (from === 'project' ? own : layer[from])?.families[name]
+  if (!spec) throw new Error(`${layerName[from]} doesn't set ${name}: there is nothing to move`)
+  if ((from === 'team' || to === 'team') && Object.hasOwn(layer[to].families, name))
+    throw new Error(`${layerName[to]} sets ${name} already: remove it there first, then move`)
   const before = mergeLayers(layers).families
-  const base = own ?? layers.base
-  const { [name]: _moved, ...rest } = base.families
-  await writeFamilies(
-    host.userHome,
-    host.projectRoot,
-    omitEmptySettings({
-      families: to === 'user' ? rest : { ...rest, [name]: { ...spec, ...base.families[name] } },
-      assign: base.assign,
-    }),
-  )
-  await updateSettings(userSettingsPath(host.userHome), (settings) => {
-    const { families, ...other } = layers.user
-    const { [name]: current, ...others } = families
-    const next = to === 'user' ? { ...others, [name]: { ...current, ...spec } } : others
-    const value = omitEmptySettings({ families: next, assign: other.assign })
-    if (Object.keys(value).length) settings.modelFamilies = value
-    else delete settings.modelFamilies
-  })
+  const settingsIn = (path: string) => (value: JsonObject) =>
+    updateSettings(path, (settings) => {
+      if (Object.keys(value).length) settings.modelFamilies = value
+      else delete settings.modelFamilies
+    })
+  const write = {
+    user: settingsIn(userSettingsPath(host.userHome)),
+    project: (value: JsonObject) => writeFamilies(host.userHome, host.projectRoot, value),
+    team: settingsIn(join(host.projectRoot, '.ultimate/settings.json')),
+  }
+  for (const where of [from, to]) {
+    const { [name]: current, ...rest } = layer[where].families
+    const moved = to === 'user' ? { ...current, ...spec } : { ...spec, ...current }
+    const families = where === to ? { ...rest, [name]: moved } : rest
+    await write[where](omitEmptySettings({ families, assign: layer[where].assign }))
+  }
   await followFamilies(
     host,
     before,
