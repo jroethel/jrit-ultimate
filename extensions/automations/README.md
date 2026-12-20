@@ -36,6 +36,10 @@ so `@ultimate` follows its current conversation; the lander is never woken. A su
 its final answer goes and that an empty answer sends nothing, so a monitor with nothing to report ends its turn
 quietly.
 
+When a conversation or the user updates, pauses, resumes or deletes an automation, each other subscriber (and one an
+update removed) gets an `automations.changed` note, read with its next input without waking it, naming the automation,
+what changed and who did it. The conversation that made the change, or the one the user was in, gets none.
+
 ## Prompt
 
 `prompt: {title, body?, actions: [{label, text}]}` on `create` or `update` turns a fire into a bar above each

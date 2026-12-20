@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import { afterEach, expect, it, vi } from 'vitest'
-import { configure } from '@earendil-works/pi-durable'
+import { configure, defineExtension } from '@earendil-works/pi-durable'
+import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../../../server/harness.ts'
@@ -65,6 +66,8 @@ async function fixture() {
     standing: async () => ROOT_CONVERSATION_ID,
   } satisfies Partial<SubagentsService>)
   provided.set('workspaces', { doc: Workspaces })
+  provided.set('conversations', { submitAfter })
+  prepared.registry.install(defineExtension({ name: 'conversations', tasks: [SubmitAfter] }))
   const extension = automations(host as unknown as Parameters<typeof automations>[0])
   prepared.registry.install(extension)
   const route: FauxResponseFactory = (transcript) => {
@@ -87,11 +90,12 @@ async function fixture() {
     name: keyof typeof actions,
     args: JsonValue = {},
     conversationId?: number,
+    source: 'agent' | 'person' = 'agent',
   ): Promise<unknown> =>
     actions[name](args, {
       host,
       conversationId,
-      by: { source: 'agent' },
+      by: { source },
     } as unknown as ActionContext)
   const records = async () =>
     Object.values((await opened.harness.snapshot(Automations, context))?.automations ?? {})
@@ -101,6 +105,13 @@ async function fixture() {
       await configure(tx, child.id, {})
       return child.id
     }, context)
+  const notes = async (id: ConversationId) =>
+    (await (await opened.harness.conversation(id, context))!.context(context)).entries.flatMap(
+      (e) =>
+        e.conversationId === id && e.kind === 'automations.changed'
+          ? [(e.model![0] as { content: string }).content]
+          : [],
+    )
   const fired = async (id: ConversationId) =>
     (await (await opened.harness.conversation(id, context))!.context(context)).entries.filter(
       (e) => e.conversationId === id && e.kind === 'automations.fired',
@@ -119,6 +130,7 @@ async function fixture() {
     records,
     subscriber,
     fired,
+    notes,
     async reopen() {
       if (hosts.includes(opened)) {
         await opened.close()
@@ -536,4 +548,42 @@ it('keeps compaction-nudge as an editable built-in: 40% by default, the edited p
       1,
     ),
   ).rejects.toThrow("of: '*' belongs to the built-in compaction-nudge")
+})
+
+it('tells the other subscribers who deleted an automation, and not the one that did', async () => {
+  // A thread deleted an automation its main conversation subscribed to; the main one, never told, recreated it.
+  const f = await fixture()
+  const [main, thread] = [await f.subscriber(), await f.subscriber()]
+  const a = (await f.action('create', {
+    name: 'Update watch',
+    schedule: 'every 1d',
+    subscribers: [main, thread],
+  })) as Automation
+  await f.action('delete', { id: a.id }, thread)
+  await until(async () => (await f.notes(main)).length > 0)
+  expect(await f.notes(main)).toEqual([
+    `Note: #${thread} deleted automation ${a.id} "Update watch", which woke you; it will not fire again.`,
+  ])
+  expect(await f.notes(thread)).toEqual([])
+})
+
+it('tells a subscriber an update removed it, and the user changing it in another conversation', async () => {
+  const f = await fixture()
+  const [kept, dropped, caller] = [await f.subscriber(), await f.subscriber(), await f.subscriber()]
+  const a = (await f.action('create', {
+    name: 'Briefing',
+    schedule: 'every 1d',
+    subscribers: [kept, dropped],
+  })) as Automation
+  await f.action('update', { id: a.id, subscribers: [kept] }, caller)
+  await f.action('pause', { id: a.id }, caller, 'person')
+  await f.action('resume', { id: a.id }, kept, 'person')
+  await until(async () => (await f.notes(kept)).length === 2)
+  expect(await f.notes(dropped)).toEqual([
+    `Note: #${caller} removed you from automation ${a.id} "Briefing"; it no longer wakes you.`,
+  ])
+  expect(await f.notes(kept)).toEqual([
+    `Note: #${caller} changed automation ${a.id} "Briefing" (subscribers), which wakes you: now "Briefing", Every 1 day.`,
+    `Note: The user paused automation ${a.id} "Briefing", which wakes you.`,
+  ])
 })
