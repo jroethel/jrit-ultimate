@@ -229,34 +229,40 @@ export const familyColor = (color: string | undefined) =>
     : FAMILY_COLORS.slate
 
 export function definitionRuns(
-  definition: {
-    model?: ModelRef
-    thinking?: ModelThinkingLevel
-    family?: string
-  },
+  definition: { model?: ModelRef; thinking?: ModelThinkingLevel; family?: string },
   config: Families,
 ): {
   family?: string
   model?: ModelRef
   thinking?: ModelThinkingLevel
+  order?: FamilyEntry[]
   via: 'pin' | 'family'
 } {
   if (definition.model)
-    return {
-      model: definition.model,
-      thinking: definition.thinking,
-      via: 'pin',
-    }
+    return { model: definition.model, thinking: definition.thinking, via: 'pin' }
   const wanted = definition.family ?? DEFAULT_FAMILY
   const family = Object.hasOwn(config.families, wanted) ? wanted : DEFAULT_FAMILY
   const spec = config.families[family]
   const defaultFamilyInheritsParentModel = family === DEFAULT_FAMILY
   const model = defaultFamilyInheritsParentModel ? undefined : refOf(spec.model)
   const thinking = definition.thinking ?? spec.thinking
+  const order =
+    !defaultFamilyInheritsParentModel && (spec.order?.length ?? 0) > 1 ? spec.order : undefined
   return {
     family,
     ...(model ? { model } : {}),
     ...(thinking ? { thinking } : {}),
+    ...(order ? { order } : {}),
     via: 'family',
   }
+}
+
+export function firstRunnable(
+  runs: { model?: ModelRef; thinking?: ModelThinkingLevel; order?: FamilyEntry[] },
+  ownThinking: ModelThinkingLevel | undefined,
+  loggedIn: (ref: ModelRef) => boolean,
+): { model?: ModelRef; thinking?: ModelThinkingLevel } {
+  const entry = runs.order?.find((each) => loggedIn(refOf(each.model)!))
+  if (!entry || entry === runs.order?.[0]) return runs
+  return { model: refOf(entry.model), thinking: ownThinking ?? entry.thinking }
 }

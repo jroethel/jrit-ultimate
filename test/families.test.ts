@@ -5,6 +5,7 @@ import {
   aliasProblem,
   definitionRuns,
   familyTitle,
+  firstRunnable,
   mergeFamilies,
   parseFamilies,
 } from '../lib/families.shared.ts'
@@ -161,6 +162,10 @@ it('runs a family on its order and resolves the names it carries, upstream ones 
     family: 'claude-code.opus',
     model: { provider: 'claude-code', modelId: 'claude-opus-5-5' },
     thinking: 'high',
+  })
+  const glmOnly = (ref: { provider: string }) => ref.provider === 'zai'
+  expect(firstRunnable(definitionRuns({ family: 'lead' }, config), undefined, glmOnly)).toEqual({
+    model: { provider: 'zai', modelId: 'glm-5.3' },
   })
   expect(() => parseFamilies({ families: { tiny: { alias: 'lead' } } })).toThrow(
     'move it to aliases',
