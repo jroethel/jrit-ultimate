@@ -324,6 +324,16 @@ export function CanvasSurface() {
       focusPin(message.n)
       return
     }
+    const same = pins().find(
+      (pin) =>
+        pin.anchor.selector === message.anchor.selector &&
+        pin.anchor.kind === message.anchor.kind &&
+        pin.anchor.quote === message.anchor.quote,
+    )
+    if (same) {
+      focusPin(same.n)
+      return
+    }
     const { n } = await api.action(DraftAction, {
       path: shown,
       anchor: message.anchor,

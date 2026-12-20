@@ -57,6 +57,7 @@ export function picker() {
     let found: Element | null = null
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const element = node as Element
+      if (found && !found.contains(element)) break
       if (element.closest('[data-canvas-layer]') || element.matches('script,style')) continue
       if (words(element.textContent).includes(needle)) found = element
     }
