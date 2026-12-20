@@ -130,7 +130,14 @@ it('saves Fast with the family draft, without changing the model for everyone', 
     builtin: true,
     setIn: [],
   }
-  const view = { families: [family], assign: {}, users: [], errors: [], from: 'builtin' as const }
+  const view = {
+    families: [family],
+    assign: {},
+    users: [],
+    errors: [],
+    from: 'builtin' as const,
+    repo: false,
+  }
   const page = renderSolid(() => (
     <FamilyPopover family={family} view={view}>
       Review
