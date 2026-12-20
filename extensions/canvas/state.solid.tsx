@@ -16,8 +16,12 @@ export const focusPin = (n: number | null) => setFocused(n === null ? null : { n
 export function PinChip(props: { n: number; path?: string }) {
   const [shown] = useCanvasPage()
   const doc = useDocOf(() => ROOT, CanvasDoc)
-  const path = () => props.path ?? shown()
-  const pin = () => doc()?.pages[path() ?? '']?.pins.find((found) => found.n === props.n)
+  const found = () =>
+    Object.entries(doc()?.pages ?? {})
+      .map(([path, page]) => ({ path, pin: page.pins.find((pin) => pin.n === props.n) }))
+      .find((entry) => entry.pin)
+  const path = () => found()?.path ?? props.path ?? shown()
+  const pin = () => found()?.pin
   return (
     <Button
       aria-label={`Show pin ${props.n} on the canvas`}
@@ -35,7 +39,7 @@ export function PinChip(props: { n: number; path?: string }) {
       title={
         pin()
           ? `${pin()!.by === 'agent' ? 'Agent pin' : 'Your pin'}: ${pin()!.note}`
-          : `Pin ${props.n} (not on the page shown)`
+          : `Pin ${props.n} is not on the canvas`
       }
       variant={null}
     >

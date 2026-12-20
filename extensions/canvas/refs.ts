@@ -17,7 +17,7 @@ export type Anchor = {
 }
 
 /**
- * One pin: `n` its number on the page, shown and cited as `pin n`; `by` who dropped it (`you` or `agent`); `note` what
+ * One pin: `n` its number on the canvas, shown and cited as `pin n`; `by` who dropped it (`you` or `agent`); `note` what
  * was said about the spot; `sent` once the user's pin went out in a message (the entry id), and drafts have none.
  */
 export type Pin = {
@@ -29,10 +29,11 @@ export type Pin = {
   sent?: number
 }
 
-/** The pins of every page, keyed by the page's path on the pages server (`/<slug>/<file>`). */
-export type CanvasState = {
-  pages: Record<string, { next: number; pins: Pin[] }>
-}
+/**
+ * The pins of every page, keyed by the page's path on the pages server (`/<slug>/<file>`); `next` numbers pins across
+ * all pages, so `pin n` names one pin wherever it is cited.
+ */
+export type CanvasState = { next: number; pages: Record<string, { pins: Pin[] }> }
 
 /** The `canvas.pins` document on conversation 1: every page's pins. */
 export const CanvasDoc = docRef<CanvasState>('canvas.pins')
