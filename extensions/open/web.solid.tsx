@@ -1,26 +1,20 @@
-import { CircleDot } from '@lucide/solid'
-import { defineWebExtension } from '@/sdk/solid'
-import { SURFACE } from './groups.web.ts'
-import { OpenBadge, OpenSurface } from './surface.solid.tsx'
+import { createEffect, createMemo } from 'solid-js'
+import { defineWebExtension, setUiState, useCommands, writingAs } from '@/sdk/solid'
+import { OpenLink } from './link.solid.tsx'
+import { places, PLACES_KEY } from './places.web.ts'
+
+function PublishPlaces() {
+  const commands = useCommands()
+  const list = createMemo(() => places(commands()), {
+    equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  })
+  createEffect(list, (next) => {
+    writingAs('app', () => setUiState(PLACES_KEY, next))
+  })
+  return null
+}
 
 export default defineWebExtension({
-  surfaces: [
-    {
-      id: SURFACE,
-      title: 'Open',
-      icon: CircleDot,
-      description:
-        'Everything open, by who it waits on: you, a working branch, something else, parked',
-      order: 10.5,
-      component: OpenSurface,
-      badge: OpenBadge,
-    },
-  ],
-  commands: [
-    {
-      id: 'open.show',
-      title: 'Open the Open tab',
-      run: (context) => context.showSurface(SURFACE),
-    },
-  ],
+  link: OpenLink,
+  slots: { overlay: [PublishPlaces] },
 })
