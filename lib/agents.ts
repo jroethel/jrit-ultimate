@@ -12,6 +12,7 @@ import { writeTextAtomically } from './json-file.ts'
 import { isIconName, isMarkTint, markTints } from './marks.shared.ts'
 import type { MarkTint } from './marks.shared.ts'
 import {
+  allOff,
   DEFAULT_FAMILY,
   definitionRuns,
   firstRunnable,
@@ -68,6 +69,7 @@ export function definitionFallback(definition: AgentDefinition, available: reado
   const { family, runs } = definition
   if (previewModel()) return undefined
   if (family && runs?.via === 'family' && runs.family !== family) return `unknown family ${family}`
+  if (runs?.off) return allOff(runs.family!)
   const model = runs?.model ?? definition.model
   return model && !hasLogin(available, model) ? `${refName(model)} unavailable` : undefined
 }
@@ -149,6 +151,7 @@ export function onFamily(
   if (!Object.hasOwn(families.families, name))
     throw new Error(`Unknown family: ${name}. Families: ${names}`)
   const runs = definitionRuns({ family: name }, families)
+  if (runs.off && !previewModel()) throw new Error(`${allOff(name)}. Families: ${names}`)
   if (runs.model && !previewModel() && !hasLogin(available, runs.model))
     throw new Error(`No login for ${refName(runs.model)} (family ${name}). Families: ${names}`)
   return { ...definition, runs }

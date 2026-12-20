@@ -8,7 +8,7 @@ import { readSettings, userSettingsPath } from './settings.ts'
 
 export const familiesPath = (userHome: string) => join(userHome, '.ultimate/model-families.json')
 
-type Stored = { recent?: unknown; projects?: Record<string, unknown> }
+type Stored = { recent?: unknown; projects?: Record<string, unknown>; off?: unknown }
 type Layer = ReturnType<typeof parseFamilies>
 type FamilySetIn = 'user' | 'recent' | 'team' | 'project'
 
@@ -34,6 +34,7 @@ export type FamilyLayers = {
   base: Layer
   from: 'project' | 'recent' | 'builtin'
   project: Layer
+  off: string[]
   errors: string[]
 }
 
@@ -65,6 +66,12 @@ export async function readFamilyLayers(
   )
   const own = isObject(stored.projects) ? stored.projects[projectKey(projectRoot)] : undefined
   const from = own !== undefined ? 'project' : stored.recent !== undefined ? 'recent' : 'builtin'
+  const off = stored.off ?? []
+  const offIsNames = Array.isArray(off) && off.every((each) => typeof each === 'string')
+  if (!offIsNames)
+    errors.push(
+      `${familiesPath(userHome)}: off must list "provider/model" entries this host can't use. No model is off until it is fixed.`,
+    )
   return {
     user: parseLayerOrReportEmpty(user.modelFamilies, 'user settings: modelFamilies'),
     base: parseLayerOrReportEmpty(own ?? stored.recent, `${familiesPath(userHome)} (${from})`),
@@ -73,6 +80,7 @@ export async function readFamilyLayers(
       (settings ?? (await projectSettings(projectRoot, userHome))).modelFamilies,
       'project settings: modelFamilies',
     ),
+    off: offIsNames ? off : [],
     errors,
   }
 }
@@ -96,12 +104,29 @@ export function familySetIn({ user, base, from, project }: FamilyLayers, name: s
   return order.filter(([, layer]) => Object.hasOwn(layer.families, name)).map(([where]) => where)
 }
 
+export function withoutOff(config: Families, off: readonly string[]): Families {
+  const families = Object.entries(config.families).map(([name, spec]) => {
+    const order = spec.order?.filter((entry) => !off.includes(entry.model))
+    if (!order || order.length === spec.order?.length) return [name, spec] as const
+    const { model: _model, thinking: _thinking, order: _order, ...rest } = spec
+    if (!order.length) return [name, { ...rest, off: true as const }] as const
+    const familyThinking = spec.order?.[0].thinking === undefined ? spec.thinking : undefined
+    const thinking = order[0].thinking ?? familyThinking
+    return [
+      name,
+      { ...rest, model: order[0].model, ...(thinking ? { thinking } : {}), order },
+    ] as const
+  })
+  return { ...config, families: Object.fromEntries(families) }
+}
+
 export async function readFamilies(
   userHome: string,
   projectRoot: string,
   settings?: JsonObject,
 ): Promise<Families> {
-  return mergeLayers(await readFamilyLayers(userHome, projectRoot, settings))
+  const layers = await readFamilyLayers(userHome, projectRoot, settings)
+  return withoutOff(mergeLayers(layers), layers.off)
 }
 
 export async function writeFamilies(userHome: string, projectRoot: string, value: JsonObject) {
