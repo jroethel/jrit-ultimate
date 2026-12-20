@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
@@ -259,7 +259,7 @@ it("moves a family between this project's save and the user's settings, and grou
       color: 'rose',
     })
 
-    await action('moveFamily', { name: 'lab', to: 'user' })
+    await action('moveFamily', { name: 'lab', from: 'project', to: 'user' })
     expect(await lab()).toMatchObject({
       setIn: ['user'],
       modelIn: 'user',
@@ -271,7 +271,7 @@ it("moves a family between this project's save and the user's settings, and grou
       color: 'rose',
     })
 
-    await action('moveFamily', { name: 'lab', to: 'project' })
+    await action('moveFamily', { name: 'lab', from: 'user', to: 'project' })
     expect(await lab()).toMatchObject({
       setIn: ['project'],
       modelIn: 'project',
@@ -279,6 +279,63 @@ it("moves a family between this project's save and the user's settings, and grou
       model: 'faux/old',
     })
     expect((await settings()).modelFamilies).toBeUndefined()
+  } finally {
+    await server.close()
+    await removeTemp(home)
+  }
+})
+
+it("moves a whole family into the repo's settings and back, and refuses a name the target has", async () => {
+  const home = await temp('ultimate-move-family-repo-')
+  const project = join(home, 'project')
+  await mkdir(join(home, '.ultimate'))
+  await mkdir(join(project, '.git'), { recursive: true })
+  await mkdir(join(project, '.ultimate'))
+  await writeFile(
+    join(home, '.ultimate/trust.json'),
+    JSON.stringify({ [await realpath(project)]: true }),
+  )
+  const lab = {
+    order: [{ model: 'faux/new', thinking: 'high' }, { model: 'faux/old' }],
+    color: 'rose',
+    aliases: ['lab-old'],
+  }
+  await writeFile(
+    join(home, '.ultimate/settings.json'),
+    JSON.stringify({ modelFamilies: { families: { lab } } }),
+  )
+  const server = await fauxServer({
+    ultimateRoot: resolve('.'),
+    projectRoot: project,
+    userHome: home,
+    home: join(home, 'state'),
+    faux: fauxProvider({ models: [{ id: 'old' }, { id: 'new' }] }),
+  })
+  const action = (name: string, args: unknown) =>
+    post(server, `/api/extensions/models/actions/${name}`, { args })
+  const families = async (path: string) =>
+    (JSON.parse(await readFile(path, 'utf8')) as { modelFamilies?: { families: object } })
+      .modelFamilies?.families
+  const user = join(home, '.ultimate/settings.json')
+  const repo = join(project, '.ultimate/settings.json')
+  try {
+    expect((await action('families', null)).data.result.repo).toBe(true)
+    expect((await action('moveFamily', { name: 'lab', from: 'user', to: 'team' })).status).toBe(200)
+    expect(await families(repo)).toEqual({ lab })
+    expect(await families(user)).toBeUndefined()
+
+    await writeFile(
+      user,
+      JSON.stringify({ modelFamilies: { families: { lab: { color: 'sky' } } } }),
+    )
+    const clash = await action('moveFamily', { name: 'lab', from: 'team', to: 'user' })
+    expect(clash.data.error).toContain('Your user settings sets lab already: remove it there first')
+    expect(await families(repo)).toEqual({ lab })
+
+    await writeFile(user, '{}')
+    expect((await action('moveFamily', { name: 'lab', from: 'team', to: 'user' })).status).toBe(200)
+    expect(await families(user)).toEqual({ lab })
+    expect(await families(repo)).toBeUndefined()
   } finally {
     await server.close()
     await removeTemp(home)

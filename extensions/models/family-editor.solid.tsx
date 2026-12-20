@@ -486,21 +486,57 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
 
 const scopeName = { user: 'user', recent: 'user', team: 'team', project: 'this project' } as const
 
+type MoveLayer = 'user' | 'project' | 'team'
+const moveName = { user: 'user', project: 'this project', team: 'the repo' } as const
+const moveEffect = {
+  user: {
+    writes: '~/.ultimate/settings.json modelFamilies (every project)',
+    reaches: 'every project · only you, your Macs after home push',
+  },
+  project: {
+    writes: "this project's entry in ~/.ultimate/model-families.json",
+    reaches: 'only this project · only you, your Macs after home push',
+  },
+  team: {
+    writes: "the repo's .ultimate/settings.json modelFamilies · changed, waits for your commit",
+    reaches: 'everyone who uses this repo, once committed',
+  },
+} as const
+const moveRemoves = {
+  user: '~/.ultimate/settings.json, so other projects go back to theirs or the built-in',
+  project: "this project's entry",
+  team: "the repo's .ultimate/settings.json · changed, waits for your commit",
+} as const
+
 function FamilyScope(props: { family: FamilyView; view: FamiliesView; close: () => void }) {
   const [pending, setPending] = createSignal(false)
   const [error, setError] = createSignal<string>()
-  const own = () => props.view.from === 'project' && props.family.setIn.includes('project')
-  const inUser = () => props.family.setIn.includes('user')
-  const target = () => (own() ? 'user' : inUser() ? 'project' : undefined)
+  const [picked, setPicked] = createSignal<MoveLayer>()
+  const from = (): MoveLayer | undefined =>
+    props.view.from === 'project' && props.family.setIn.includes('project')
+      ? 'project'
+      : props.family.setIn.includes('team')
+        ? 'team'
+        : props.family.setIn.includes('user')
+          ? 'user'
+          : undefined
+  const targets = () =>
+    from()
+      ? (['user', 'project', 'team'] as const).filter(
+          (layer) => layer !== from() && (layer !== 'team' || props.view.repo),
+        )
+      : []
+  const target = () => (targets().includes(picked()!) ? picked() : targets()[0])
   const where = () => props.family.modelIn ?? props.family.setIn.at(-1)
   async function move(writer: string) {
+    const source = from()
     const to = target()
-    if (!to || pending()) return
+    if (!source || !to || pending()) return
     const close = props.close
     setPending(true)
     setError(undefined)
     try {
-      await api.action(MoveFamilyAction, { name: props.family.name, to })
+      await api.action(MoveFamilyAction, { name: props.family.name, from: source, to })
       await refreshFamilies()
       writingAs(writer, close)
     } catch (failure) {
@@ -525,44 +561,57 @@ function FamilyScope(props: { family: FamilyView; view: FamiliesView; close: () 
         <Show when={target()}>
           {(to) => (
             <Button
-              aria-label={`Move ${props.family.name} family to ${to() === 'user' ? 'user' : 'this project'}`}
+              aria-label={`Move ${props.family.name} family to ${moveName[to()]}`}
               class="ml-auto h-6 px-2 text-[0.6875rem]"
-              data-agent-confirm={`Move the ${props.family.name} family to ${to()}?`}
+              data-agent-confirm={`Move the ${props.family.name} family to ${moveName[to()]}?`}
               disabled={pending()}
               onClick={(_, details) => move(details.source)}
               size="sm"
               variant="outline"
             >
-              Move to {to() === 'user' ? 'user' : 'this project'}
+              Move to {moveName[to()]}
             </Button>
           )}
         </Show>
       </div>
+      <Show when={targets().length > 1}>
+        <SegmentedControl
+          aria-label={`Where to move the ${props.family.name} family`}
+          bind={[() => target() ?? '', (layer) => setPicked(layer as MoveLayer)]}
+          class="self-start"
+        >
+          <For each={targets()}>
+            {(layer) => (
+              <SegmentedControlItem
+                aria-label={`Move target ${moveName[layer]} for ${props.family.name}`}
+                class="rounded-[5px] px-2 py-0.5 text-[0.6875rem] data-checked:bg-accent"
+                value={layer}
+              >
+                {moveName[layer]}
+              </SegmentedControlItem>
+            )}
+          </For>
+        </SegmentedControl>
+      </Show>
       <Show when={target()}>
         {(to) => (
           <ul class="grid gap-0.5">
             <li>
-              <span class="text-foreground/80">writes</span>{' '}
-              {to() === 'user'
-                ? '~/.ultimate/settings.json modelFamilies (every project)'
-                : "this project's entry in ~/.ultimate/model-families.json"}
+              <span class="text-foreground/80">writes</span> {moveEffect[to()].writes}
             </li>
             <li>
-              <span class="text-warning">removes</span> it from{' '}
-              {to() === 'user'
-                ? "this project's entry"
-                : '~/.ultimate/settings.json, so other projects go back to theirs or the built-in'}
+              <span class="text-warning">removes</span> it from {moveRemoves[from()!]}
             </li>
             <li>
-              <span class="text-foreground/80">reaches</span>{' '}
-              {to() === 'user' ? 'every project' : 'only this project'} · only you, your Macs after
-              home push
+              <span class="text-foreground/80">reaches</span> {moveEffect[to()].reaches}
             </li>
           </ul>
         )}
       </Show>
       <Show when={props.family.setIn.includes('team')}>
-        <p>The team's value is in the repo's .ultimate/settings.json: change it there.</p>
+        <p>
+          The team's value is in the repo's .ultimate/settings.json: change it there, or move it.
+        </p>
       </Show>
       <Show when={error()}>
         <p class="break-words text-error">{error()}</p>
