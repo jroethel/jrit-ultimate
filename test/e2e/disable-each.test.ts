@@ -55,11 +55,13 @@ async function boot(disable: string[]) {
   }
 }
 
+const stays: Record<string, string> = { system: 'ui', artifacts: 'canvas' }
+
 const cases = optional
   .filter((name) => !defaultOff.includes(name))
   .map((name) => ({
     disable: [name],
-    diagnostics: name === 'system' ? ['ui stays off: it requires system, which is off'] : [],
+    diagnostics: stays[name] ? [`${stays[name]} stays off: it requires ${name}, which is off`] : [],
   }))
 if (defaultOff.length) cases.push({ disable: [...defaultOff], diagnostics: [] })
 
