@@ -110,10 +110,11 @@ export const actions = {
     return saveFamilies(host, args as SaveFamilies)
   }),
   moveFamily: implementAction(MoveFamilyAction, (args, { host }) => {
-    const { name, to } = (args ?? {}) as { name?: unknown; to?: unknown }
+    const { name, from, to } = (args ?? {}) as { name?: unknown; from?: unknown; to?: unknown }
     if (typeof name !== 'string' || !name) throw new Error('name is required')
-    if (to !== 'user' && to !== 'project') throw new Error('to must be user or project')
-    return moveFamily(host, name, to)
+    const layer = (value: unknown) => value === 'user' || value === 'project' || value === 'team'
+    if (!layer(from) || !layer(to)) throw new Error('from and to must be user, project or team')
+    return moveFamily(host, name, from, to)
   }),
   renameFamily: implementAction(RenameFamilyAction, (args, { host }) =>
     renameFamily(host, text(args, 'from'), text(args, 'to')),

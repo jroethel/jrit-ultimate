@@ -53,6 +53,7 @@ const families: FamiliesView = {
   users: [],
   assign: {},
   from: 'builtin',
+  repo: false,
   errors: [],
 }
 const discovery: Discovery = {
