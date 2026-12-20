@@ -150,7 +150,7 @@ it('saves Fast with the family draft, without changing the model for everyone', 
     name: 'saveFamilies',
     source: 'person',
     body: {
-      families: { review: { model: family.model, color: family.color, fast: true } },
+      families: { review: { order: [{ model: family.model }], color: family.color, fast: true } },
       assign: {},
       unpin: [],
     },

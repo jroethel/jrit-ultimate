@@ -182,15 +182,16 @@ it('creates a definition through the agent controls, including the chosen model'
 it('edits a family through its popover, saving the chosen model as the agent', async () => {
   const panel = await openPanel()
   await act('Edit default model family', 'setOpen', true)
-  await act('Choose model for default family', 'setOpen', true)
+  await act('Add a model to default', 'press')
+  await act('Choose model for the next model of default', 'setOpen', true)
   await expectDistinctAgentNames(agent)
-  await act('Search catalog for default family', 'run', 'faux/orion')
+  await act('Search catalog for the next model of default', 'run', 'faux/orion')
   await act('Save changes to default family', 'press')
   expect(writes('saveFamilies')).toEqual([
     {
       args: {
         families: {
-          default: { model: 'faux/orion', color: 'sky' },
+          default: { order: [{ model: 'faux/orion' }], color: 'sky' },
           'default-local': { color: 'violet' },
         },
         assign: {},
