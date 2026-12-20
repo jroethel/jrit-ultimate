@@ -30,7 +30,7 @@ const MAX_HTML = 8 * 1024 * 1024
 async function pageAt(tx: Tx, path: string) {
   const state = await tx.doc(Canvas, ROOT_CONVERSATION_ID)
   state.pages[path] ??= { pins: [] }
-  return Object.assign(state.pages[path], { number: () => state.next++ })
+  return { pins: state.pages[path].pins, number: () => state.next++, page: state.pages[path] }
 }
 
 async function published(host: ExtensionHost, path: string, signal: AbortSignal) {
@@ -91,7 +91,7 @@ export const actions = {
       const page = await pageAt(tx, path)
       const pin = page.pins.find((found) => found.n === n && !found.sent && found.by === 'you')
       if (!pin) throw new Error(`No draft pin ${String(n)} on ${path}; sent pins stay as sent.`)
-      if (note === undefined) page.pins = page.pins.filter((found) => found !== pin)
+      if (note === undefined) page.page.pins = page.pins.filter((found) => found !== pin)
       else pin.note = noteOf(note, true)
       return null
     }, context)
