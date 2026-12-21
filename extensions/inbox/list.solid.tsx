@@ -52,6 +52,16 @@ function InboxRow(props: {
             ·
           </span>
         </Show>
+        <Show when={props.row.todo}>
+          {(todo) => (
+            <>
+              <span class="shrink-0">#{todo()}</span>
+              <span aria-hidden="true" class="text-muted-foreground/50">
+                ·
+              </span>
+            </>
+          )}
+        </Show>
         <span class="shrink-0">{props.row.tag}</span>
         <time
           class={cn(

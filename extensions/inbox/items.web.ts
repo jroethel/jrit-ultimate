@@ -35,6 +35,7 @@ export type Row = Anchor &
     gist?: string
     more?: number
     message?: number
+    todo?: number
     look?: Look
   }
 export type Answered = Sender & { id: number; at: number; title: string }
@@ -226,6 +227,7 @@ export function toRow(entry: Entry): Row {
     gist: gist && readerText(gist),
     more: Math.max(0, (message?.questions?.length ?? 0) - 1),
     message: message?.id,
+    todo: entry.own?.kind === 'todo' ? entry.own.id : undefined,
     look: lookOf(entry),
   }
 }
