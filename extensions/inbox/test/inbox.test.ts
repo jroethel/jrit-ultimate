@@ -1,3 +1,4 @@
+import { validateToolArguments } from '@earendil-works/pi-ai/utils/validation'
 import type { ConversationId, GenerationHooks, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { expect, it } from 'vitest'
@@ -162,8 +163,7 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
     }),
   )
   const tool = extension.tools!.find((candidate) => candidate.name === 'todo')!
-  // Models only learned the 300-character limit from a rejected call.
-  expect(tool.parameters).toMatchObject({ properties: { text: { maxLength: 300 } } })
+  expect(tool.description).toContain('at most 300 characters')
   const run = (conversationId: number, args: object) =>
     tool.execute(
       args as never,
@@ -221,7 +221,6 @@ it('takes the to-do limit from inbox.todoChars and keeps notices whole', async (
     }),
   )
   const tool = extension.tools!.find((candidate) => candidate.name === 'todo')!
-  expect(tool.parameters).toMatchObject({ properties: { text: { maxLength: 500 } } })
   const run = (text: string) =>
     tool.execute(
       { action: 'add', text, owner: 'user' } as never,
@@ -229,9 +228,12 @@ it('takes the to-do limit from inbox.todoChars and keeps notices whole', async (
       undefined as never,
     )
   await run('x'.repeat(400))
-  await expect(run('x'.repeat(501))).rejects.toThrow('at most 500 characters; inbox.todoChars')
+  // A schema maxLength refused a long to-do before this message could name the setting.
+  const long = { action: 'add', text: 'x'.repeat(501), owner: 'user' }
+  validateToolArguments(tool, { type: 'toolCall', id: 'call', name: 'todo', arguments: long })
+  await expect(run(long.text)).rejects.toThrow('at most 500 characters; inbox.todoChars')
   // A 330-character Tailscale notice was stored cut at 300, mid-sentence.
-  const long = `${'n'.repeat(320)} shows only once`
-  await notice(tx, long)
-  expect((await list(tx)).map((item) => item.text.length)).toEqual([400, long.length])
+  const shown = `${'n'.repeat(320)} shows only once`
+  await notice(tx, shown)
+  expect((await list(tx)).map((item) => item.text.length)).toEqual([400, shown.length])
 })
