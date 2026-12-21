@@ -1,5 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { ChevronRight, Flag } from '@lucide/solid'
+import { Check, ChevronRight, CircleDashed, CircleSlash, Flag } from '@lucide/solid'
+import type { JSX } from '@solidjs/web'
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
@@ -7,10 +8,21 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { ROOT, formatAgo, keepLast, showSurface, switchConversation, useAction } from '@/sdk/solid'
+import {
+  ROOT,
+  cn,
+  formatAgo,
+  keepLast,
+  showSurface,
+  switchConversation,
+  useAction,
+  useExtensionUiState,
+} from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import type { Task } from '../goal/refs.ts'
-import { CriterionRow } from '../goal/ui.solid.tsx'
+import type { Criterion as CriterionItem, Task } from '../goal/refs.ts'
+import { AskButton, AskedLink } from './ask.solid.tsx'
+import { ColumnEdge, columnClass, useColumnWidth } from './columns.solid.tsx'
+import type { AskItem } from './ask.solid.tsx'
 import { goalsOf } from './goals.web.ts'
 import type { GoalCard } from './goals.web.ts'
 import type { State } from './groups.web.ts'
@@ -56,24 +68,99 @@ function Owner(props: { card: GoalCard }) {
   )
 }
 
-function TaskLine(props: { item: GoalCard['tasks'][number]; stateOf: StateOf }) {
-  const task = () => props.item.task
+export function useFolds() {
+  const [opened, setOpened] = useExtensionUiState<Record<string, boolean>>('opened', {})
+  return (key: string, initial: boolean) =>
+    [
+      () => opened()[key] ?? initial,
+      (next: boolean) => setOpened((all) => ({ ...all, [key]: next })),
+    ] as const
+}
+
+function Clamped(props: { text: string; quiet: boolean; struck?: boolean; status: string }) {
+  const [full, setFull] = createSignal(false)
   return (
-    <li class="flex flex-col gap-1" data-goal-task={task().status}>
+    <Button
+      class={cn(
+        'h-auto min-w-0 flex-1 justify-start p-0 text-left font-normal break-words whitespace-normal',
+        {
+          'text-muted-foreground': props.quiet,
+          'line-through': props.struck,
+        },
+      )}
+      onClick={() => void setFull(!full())}
+      size={null}
+      variant={null}
+    >
+      <span class={cn('min-w-0', { 'line-clamp-2': !full() })}>
+        <span class="sr-only">{props.status}: </span>
+        {props.text}
+      </span>
+    </Button>
+  )
+}
+
+function Criterion(props: { card: GoalCard; item: CriterionItem; n: number }) {
+  const ask = (): AskItem => ({
+    key: `${props.card.key}:c${props.n}`,
+    conversation: props.card.conversation,
+    goal: props.card.goal.id,
+    kind: 'criterion',
+    n: props.n,
+    text: props.item.text,
+  })
+  return (
+    <li class="group/item flex flex-col" data-goal-criterion={props.item.status}>
+      <div class="flex items-start gap-1.5 text-[0.75rem] leading-snug">
+        <span class="mt-0.5 shrink-0">
+          {props.item.status === 'met' ? (
+            <Check class="size-3 text-success" />
+          ) : props.item.status === 'blocked' ? (
+            <CircleSlash class="size-3 text-warning" />
+          ) : (
+            <CircleDashed class="size-3 text-muted-foreground" />
+          )}
+        </span>
+        <Clamped
+          quiet={props.item.status === 'met'}
+          status={props.item.status}
+          text={props.item.text}
+        />
+        <AskButton item={ask()} />
+      </div>
+      <AskedLink item={ask()} />
+    </li>
+  )
+}
+
+function TaskLine(props: {
+  card: GoalCard
+  item: GoalCard['tasks'][number]
+  n: number
+  stateOf: StateOf
+}) {
+  const task = () => props.item.task
+  const ask = (): AskItem => ({
+    key: `${props.card.key}:t${props.n}`,
+    conversation: props.card.conversation,
+    goal: props.card.goal.id,
+    kind: 'phase',
+    n: props.n,
+    text: task().title,
+  })
+  return (
+    <li class="group/item flex flex-col gap-1" data-goal-task={task().status}>
       <div class="flex items-start gap-1.5 text-[0.75rem] leading-snug">
         <span class={['mt-1.5 size-1.5 shrink-0 rounded-full', taskDots[task().status]]} />
-        <span
-          class={[
-            'min-w-0 flex-1 break-words',
-            {
-              'text-muted-foreground line-through': task().status === 'canceled',
-            },
-          ]}
-        >
-          <span class="sr-only">{task().status.replace('_', ' ')}: </span>
-          {task().title}
-        </span>
+        <Clamped
+          quiet={task().status === 'done' || task().status === 'canceled'}
+          status={task().status.replace('_', ' ')}
+          struck={task().status === 'canceled'}
+          text={task().title}
+        />
+        <AskButton item={ask()} />
       </div>
+      <AskedLink item={ask()} />
       <Show when={task().child !== undefined && !props.item.child && task().child}>
         {(child) => (
           <div class="ml-3 flex min-w-0 flex-col gap-0.5">
@@ -103,10 +190,94 @@ function TaskLine(props: { item: GoalCard['tasks'][number]; stateOf: StateOf }) 
   )
 }
 
+function Group(props: {
+  label: string
+  name: string
+  count: string
+  bind: ReturnType<ReturnType<typeof useFolds>>
+  children: JSX.Element
+}) {
+  return (
+    <Collapsible bind={props.bind} class="flex flex-col gap-1 border-t border-border/60 pt-1.5">
+      <CollapsibleTrigger
+        aria-label={props.label}
+        class="group/fold flex h-5 items-center gap-1 text-left font-mono text-[0.625rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/fold:rotate-90" />
+        <span class="uppercase">{props.name}</span>
+        <span class="tabular-nums">{props.count}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>{props.children}</CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function phaseCount(card: GoalCard) {
+  const by = (status: Task['status']) =>
+    card.tasks.filter((item) => item.task.status === status).length
+  return [
+    by('done') && `${by('done')} done`,
+    by('in_progress') && `${by('in_progress')} running`,
+    by('blocked') && `${by('blocked')} blocked`,
+    by('todo') && `${by('todo')} to do`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 function GoalBody(props: { card: GoalCard; nested?: boolean; stateOf: StateOf }) {
+  const fold = useFolds()
   const total = () => props.card.goal.criteria.length
   return (
     <div class="flex flex-col gap-1.5">
+      <Show when={props.nested}>
+        <GoalHead card={props.card} nested />
+      </Show>
+      <Owner card={props.card} />
+      <Show when={props.stateOf(props.card.conversation)}>
+        {(state) => <StateLine state={state()} />}
+      </Show>
+      <Show
+        when={total()}
+        fallback={<p class="text-[0.75rem] text-muted-foreground">No criteria written down yet</p>}
+      >
+        <Group
+          bind={fold(`${props.card.key}:criteria`, false)}
+          count={`${met(props.card)}/${total()}`}
+          label={`Criteria of goal ${props.card.goal.id} of #${props.card.conversation}`}
+          name="Criteria"
+        >
+          <ol class="flex flex-col gap-1">
+            <For each={props.card.goal.criteria} keyed={false}>
+              {(item, index) => <Criterion card={props.card} item={item()} n={index + 1} />}
+            </For>
+          </ol>
+        </Group>
+      </Show>
+      <Show when={props.card.tasks.length}>
+        <Group
+          bind={fold(`${props.card.key}:phases`, true)}
+          count={phaseCount(props.card)}
+          label={`Phases of goal ${props.card.goal.id} of #${props.card.conversation}`}
+          name="Phases"
+        >
+          <ol class="flex flex-col gap-1">
+            <For each={props.card.tasks} keyed={false}>
+              {(item, index) => (
+                <TaskLine card={props.card} item={item()} n={index + 1} stateOf={props.stateOf} />
+              )}
+            </For>
+          </ol>
+        </Group>
+      </Show>
+    </div>
+  )
+}
+
+function GoalHead(props: { card: GoalCard; nested?: boolean }) {
+  const total = () => props.card.goal.criteria.length
+  return (
+    <span class="flex min-w-0 flex-1 flex-col gap-1">
       <span class="flex items-center gap-1.5 font-mono text-[0.625rem] text-muted-foreground/80">
         <Flag aria-hidden="true" class="size-3 shrink-0 text-brand" />
         <span class="truncate">
@@ -126,31 +297,33 @@ function GoalBody(props: { card: GoalCard; nested?: boolean; stateOf: StateOf })
           </span>
         </Show>
       </span>
-      <p class="line-clamp-3 text-[0.8125rem] leading-5 break-words text-foreground">
+      <span class="line-clamp-3 text-[0.8125rem] leading-5 break-words text-foreground">
         {props.card.goal.text}
-      </p>
-      <Owner card={props.card} />
-      <Show when={props.stateOf(props.card.conversation)}>
-        {(state) => <StateLine state={state()} />}
-      </Show>
-      <Show
-        when={total()}
-        fallback={<p class="text-[0.75rem] text-muted-foreground">No criteria written down yet</p>}
-      >
-        <ol class="space-y-0.5">
-          <For each={props.card.goal.criteria} keyed={false}>
-            {(item) => <CriterionRow compact item={item()} />}
-          </For>
-        </ol>
-      </Show>
-      <Show when={props.card.tasks.length}>
-        <ol class="flex flex-col gap-1 border-t border-border/60 pt-1.5">
-          <For each={props.card.tasks} keyed={false}>
-            {(item) => <TaskLine item={item()} stateOf={props.stateOf} />}
-          </For>
-        </ol>
-      </Show>
-    </div>
+      </span>
+    </span>
+  )
+}
+
+function OpenGoal(props: { card: GoalCard; alone: boolean; stateOf: StateOf }) {
+  const fold = useFolds()
+  return (
+    <li
+      class="rounded-md border border-border/70 bg-card px-2.5 py-2"
+      data-open-row={props.card.key}
+    >
+      <Collapsible bind={fold(props.card.key, props.alone)} class="flex flex-col gap-1.5">
+        <CollapsibleTrigger
+          aria-label={`Goal ${props.card.goal.id} of #${props.card.conversation}: ${props.card.goal.text}`}
+          class="group/goal flex w-full min-w-0 items-start gap-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <ChevronRight class="mt-0.5 size-3 shrink-0 text-muted-foreground transition-transform group-data-open/goal:rotate-90" />
+          <GoalHead card={props.card} />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <GoalBody card={props.card} stateOf={props.stateOf} />
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
   )
 }
 
@@ -207,12 +380,10 @@ export function GoalsColumn(props: {
   const goals = createMemo(() => goalsOf(read.data() ?? [], props.concluded))
   const [all, setAll] = createSignal(false)
   const finished = () => (all() ? goals().finished : goals().finished.slice(0, FINISHED))
+  const width = useColumnWidth(() => 'goals')
   return (
-    <section
-      aria-label="Goals"
-      class="flex max-w-80 min-w-44 flex-1 basis-0 snap-start flex-col pointer-coarse:w-[80vw] pointer-coarse:max-w-none pointer-coarse:flex-none"
-      data-open-group="goals"
-    >
+    <section aria-label="Goals" class={columnClass} data-open-group="goals" style={width.style()}>
+      <ColumnEdge label="Resize the Goals column" width={width} />
       <h3 class="flex items-center gap-1.5 px-1 section-label">
         Goals
         <span class="text-muted-foreground/60">{goals().open.length}</span>
@@ -235,12 +406,7 @@ export function GoalsColumn(props: {
             }
           >
             {(card) => (
-              <li
-                class="rounded-md border border-border/70 bg-card px-2.5 py-2"
-                data-open-row={card().key}
-              >
-                <GoalBody card={card()} stateOf={props.stateOf} />
-              </li>
+              <OpenGoal alone={goals().open.length === 1} card={card()} stateOf={props.stateOf} />
             )}
           </For>
         </ul>
