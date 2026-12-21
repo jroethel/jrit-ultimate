@@ -631,14 +631,14 @@ it('refuses a family whose every model is off on this host, and says so when a n
     family: 'solo',
     task: 'Scan',
   })
-  expect(refused.text).toContain('every model of family solo is off on this host')
+  expect(refused.text).toContain('every model of family solo is switched off')
   expect(await children(f.opened)).toHaveLength(0)
   await writeFile(
     join(f.ultimateRoot, 'agents/planner.md'),
     '---\nname: planner\ndescription: Plans\nfamily: solo\n---\nPlan.',
   )
   const fallback = await call(f.opened, { action: 'start', agent: 'planner', task: 'Plan' })
-  expect(fallback.text).toContain('planner: every model of family solo is off on this host')
+  expect(fallback.text).toContain('planner: every model of family solo is switched off')
 })
 
 it('makes an agent on the fly from the call, read-only without a worktree, and refuses a model without a login', async () => {

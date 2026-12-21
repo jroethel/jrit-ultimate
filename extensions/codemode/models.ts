@@ -2,7 +2,7 @@ import { defineDoc, hook, ToolTask } from '@earendil-works/pi-durable'
 import type { Harness } from '@earendil-works/pi-durable'
 import { CODEMODE_TOOL_NAME } from '@earendil-works/pi-durable/codemode'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { IMAGE_FAMILY, refOf } from '../../lib/families.shared.ts'
+import { allOff, IMAGE_FAMILY, refOf } from '../../lib/families.shared.ts'
 import type { Families } from '../../lib/families.shared.ts'
 
 export const MAX_MODEL_CALLS = 1_000
@@ -92,6 +92,7 @@ export const imageFamilies = (families: () => Promise<Families>) =>
         return {
           block: `${name} is not an image family. Name one of ${named.join(', ')}, or pass a model from models.getAvailableOfType("image")`,
         }
+      if (spec.off) return { block: allOff(name) }
       const available = await api.models.getAvailableOfType('image')
       const entry = spec.order?.find(({ model }) =>
         available.some((each) => `${each.provider}/${each.id}` === model),

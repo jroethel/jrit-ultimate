@@ -188,6 +188,15 @@ export const SetFamilyOrderAction = actionRef<SetFamilyOrder, { order: FamilyEnt
 )
 
 /**
+ * `{ model, off }` → null: switch a model off (or back on) for every family, agent and image call on all the user's
+ * machines (`modelsOff` in the user's settings, synced by home push); `off` in `model-families.json` stays this host's.
+ */
+export const SetModelOffAction = actionRef<{ model: string; off: boolean }, null>(
+  'models',
+  'setModelOff',
+)
+
+/**
  * `{ model }` (`provider/id`) → null: make it the default family's model, at the recommended thinking level, and run
  * the calling conversation on that family. Get ready's Continue calls it, so the first branch starts on the choice.
  */

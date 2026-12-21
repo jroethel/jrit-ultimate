@@ -3,6 +3,10 @@ import { expect, it } from 'vitest'
 import { imageFamilies, modelCallLimits } from '../models.ts'
 import { mergeFamilies, parseFamilies } from '../../../lib/families.shared.ts'
 import { context } from '../../../server/harness.ts'
+import { readFamilies } from '../../../lib/families-settings.ts'
+import { temp } from '../../../test/helpers.ts'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 it('sums the usage it recorded per model call, without reading the nested results', async () => {
   const read: string[] = []
@@ -59,4 +63,34 @@ it('runs generateImages without a model on the visual family, skipping an entry 
   )
   const named = { provider: 'acme', id: 'banana' }
   expect(await handlers.beforeTool(call(named), api, context)).toBeUndefined()
+})
+
+it('refuses an image call when every model of its family is switched off, on all machines or this host', async () => {
+  // 2026-12-21: both visual models were switched off in Settings, and models.generateImages(null, …) still made an
+  // image on Nano Banana, because core read only the host's off list.
+  const userHome = await temp('ultimate-image-off-')
+  await mkdir(join(userHome, '.ultimate'))
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({ modelsOff: ['openrouter/google/gemini-nano-banana-3'] }),
+  )
+  await writeFile(
+    join(userHome, '.ultimate/model-families.json'),
+    JSON.stringify({ off: ['openrouter/google/gemini-3-pro-image'] }),
+  )
+  const handlers = imageFamilies(() => readFamilies(userHome, userHome, {})).handlers as {
+    beforeTool: (...args: unknown[]) => Promise<{ block?: string }>
+  }
+  const api = {
+    models: {
+      getAvailableOfType: async () => [
+        { provider: 'openrouter', id: 'google/gemini-nano-banana-3' },
+        { provider: 'openrouter', id: 'google/gemini-3-pro-image' },
+      ],
+    },
+  } as unknown as HookApi
+  const call = { id: 'c1', name: 'pi.codemode.models.generateImages', arguments: { model: null } }
+  expect((await handlers.beforeTool(call, api, context))?.block).toBe(
+    'every model of family visual is switched off: turn one on in Settings › Agents & model families › Providers, or add a model to the family',
+  )
 })

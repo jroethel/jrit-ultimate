@@ -71,6 +71,8 @@ export function definitionFallback(definition: AgentDefinition, available: reado
   if (family && runs?.via === 'family' && runs.family !== family) return `unknown family ${family}`
   if (runs?.off) return allOff(runs.family!)
   const model = runs?.model ?? definition.model
+  if (!model && runs?.via === 'family' && runs.family !== DEFAULT_FAMILY)
+    return `family ${runs.family} has no model: give it a model in Settings › Agents & model families`
   return model && !hasLogin(available, model) ? `${refName(model)} unavailable` : undefined
 }
 

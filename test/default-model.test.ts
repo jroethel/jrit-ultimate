@@ -11,7 +11,7 @@ import {
   definitionFamily,
   onFamily,
 } from '../lib/agents.ts'
-import { definitionRuns, mergeFamilies } from '../lib/families.shared.ts'
+import { definitionRuns, mergeFamilies, parseFamilies } from '../lib/families.shared.ts'
 import { readFamilies } from '../lib/families-settings.ts'
 import { temp } from './helpers.ts'
 
@@ -133,12 +133,30 @@ it("skips a model that is off on this host for agents, and fails loudly when a f
     thinkingLevel: 'high',
   })
   expect(() => onFamily(designer, 'lead', families, available)).toThrow(
-    'every model of family lead is off on this host',
+    'every model of family lead is switched off',
   )
   expect(
     definitionFallback(
       { ...designer, runs: definitionRuns({ family: 'lead' }, families) },
       available,
     ),
-  ).toContain('every model of family lead is off')
+  ).toContain('every model of family lead is switched off')
+})
+
+it('names a family that resolves to no model instead of running it on the parent quietly', () => {
+  // 2026-12-20: three Ultimates on old code read a newer families shape as families without a model, and their
+  // workers, scouts and reviewers ran on the parent's model for hours with no reason given anywhere.
+  const families = mergeFamilies(parseFamilies({ families: { scouting: { color: 'teal' } } }))
+  const scout = {
+    name: 'scout',
+    description: '',
+    path: 'scout.md',
+    instructions: '',
+    family: 'scouting',
+  }
+  expect(
+    definitionFallback({ ...scout, runs: definitionRuns({ family: 'scouting' }, families) }, []),
+  ).toBe('family scouting has no model: give it a model in Settings › Agents & model families')
+  const worker = { ...scout, family: undefined }
+  expect(definitionFallback({ ...worker, runs: definitionRuns({}, families) }, [])).toBeUndefined()
 })

@@ -92,6 +92,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 export const isFamilyName = (name: string) =>
   /^[a-z][a-z0-9-]{0,23}(\.[a-z0-9][a-z0-9.-]{0,31})?$/.test(name)
+const familyKeys = new Set(['kind', 'model', 'thinking', 'color', 'fast', 'order', 'aliases'])
 const nameRule = 'lowercase letters, digits and -, then . and the model family'
 const isRef = (value: string) => /^[^/\s]+\/\S+$/.test(value)
 
@@ -114,6 +115,11 @@ export function parseFamilies(value: unknown): {
     if ('alias' in spec)
       throw new Error(
         `modelFamilies.families.${name}.alias: a family now carries the names it stands in for; move it to aliases on the family it pointed at`,
+      )
+    const unknown = Object.keys(spec).find((key) => !familyKeys.has(key))
+    if (unknown)
+      throw new Error(
+        `modelFamilies.families.${name}.${unknown} is not a family setting (${[...familyKeys].join(', ')}): this Ultimate may be older than the file, so update it, or remove the key`,
       )
     if (
       aliases !== undefined &&
@@ -289,7 +295,7 @@ export function definitionRuns(
 }
 
 export const allOff = (family: string) =>
-  `every model of family ${family} is off on this host: take one off "off" in ~/.ultimate/model-families.json or add a model to the family`
+  `every model of family ${family} is switched off: turn one on in Settings › Agents & model families › Providers, or add a model to the family`
 
 export function firstRunnable(
   runs: { model?: ModelRef; thinking?: ModelThinkingLevel; order?: FamilyEntry[] },

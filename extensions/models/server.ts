@@ -30,9 +30,11 @@ import {
   SetDefaultAction,
   SetFamilyOrderAction,
   SetFamilyAction,
+  SetModelOffAction,
 } from './refs.ts'
 import type { SaveFamilies, SetFamilyOrder } from './refs.ts'
-import { DEFAULT_FAMILY, parseFamilies } from '../../lib/families.shared.ts'
+import { DEFAULT_FAMILY, parseFamilies, refOf } from '../../lib/families.shared.ts'
+import { setModelOff } from '../../lib/families-settings.ts'
 import {
   familiesView,
   moveFamily,
@@ -150,6 +152,13 @@ export const actions = {
     if (!Array.isArray(expect)) throw new Error('expect must be the order you read, best first')
     const checked = parseFamilies({ families: { [family]: { order } } }).families[family].order!
     return setFamilyOrder(host, { family, order: checked, layer, expect })
+  }),
+  setModelOff: implementAction(SetModelOffAction, async (args, { host }) => {
+    const { model, off } = (args ?? {}) as { model?: unknown; off?: unknown }
+    if (typeof model !== 'string' || !refOf(model) || typeof off !== 'boolean')
+      throw new Error('setModelOff takes { model: "provider/id", off: true | false }')
+    await setModelOff(host.userHome, model, off)
+    return null
   }),
   renameFamily: implementAction(RenameFamilyAction, (args, { host }) =>
     renameFamily(host, text(args, 'from'), text(args, 'to')),

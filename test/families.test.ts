@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import {
   aliasProblem,
+  BUILTIN_FAMILIES,
   definitionRuns,
   familyTitle,
   firstRunnable,
@@ -175,6 +176,20 @@ it('runs a family on its order and resolves the names it carries, upstream ones 
   ).toThrow('not both')
   expect(() => parseFamilies({ families: { lead: { order: [] } } })).toThrow('best first')
   expect(() => parseFamilies({ families: { 'zai.': {} } })).toThrow('then . and the model family')
+  // 2026-12-20: Ultimates on old code read a newer family shape as families without a model and said nothing.
+  expect(() => parseFamilies({ families: { lead: { entries: [{ model: 'a/b' }] } } })).toThrow(
+    'modelFamilies.families.lead.entries is not a family setting',
+  )
+  expect(
+    parseFamilies({
+      families: Object.fromEntries(
+        Object.entries(BUILTIN_FAMILIES).map(([name, spec]) => [
+          name,
+          { ...spec, fast: true, aliases: [`${name}-x`] },
+        ]),
+      ),
+    }).families.visual.kind,
+  ).toBe('image')
   expect(aliasProblem({ a: { aliases: ['fast'] }, b: { aliases: ['fast'] } }, 'fast')).toMatch(
     'carried by a and b',
   )
