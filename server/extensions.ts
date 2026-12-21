@@ -911,6 +911,10 @@ export async function loadExtensions(
       return
     }
     const name = file.slice(directory.length + 1).split('/')[0]
+    const folders = [join(directory, name), targets.get(name)].map((path) => `${path}/`)
+    for (const [path, modules] of vite.moduleGraph.fileToModulesMap)
+      if (folders.some((folder) => path.startsWith(folder)))
+        for (const module of modules) vite.moduleGraph.invalidateModule(module)
     enqueue(() => reload(new Set([name]), new Set([name])))
   }
   const structure = ['add', 'unlink', 'addDir', 'unlinkDir'] as const

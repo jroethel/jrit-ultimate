@@ -554,6 +554,7 @@ it('composes read and bash with private nested results and final JSON details', 
     goalExtension(
       createTestExtensionHost({
         need: () => ({}),
+        react: () => {},
         harness: () => server.harness,
       }),
     ),

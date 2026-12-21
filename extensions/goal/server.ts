@@ -16,7 +16,7 @@ import { implementAction } from '../../lib/actions.ts'
 import { imagesOf, latestImagesEntry } from '../../lib/entries.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { AutomationsApi } from '../automations/api.ts'
-import { ConversationsApi, Thread } from '../conversations/api.ts'
+import { Concluded, ConversationsApi, Thread } from '../conversations/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { syncReminder } from './reminder.ts'
 import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
@@ -414,6 +414,17 @@ export const actions = {
 
 export default function goalExtension(host: ExtensionHost) {
   host.need(AutomationsApi)
+  host.react('end-concluded', [Concluded], async (tx, event) => {
+    if (!Concluded.is(event)) return
+    const concluded = await host.need(ConversationsApi).concludedIn(tx)
+    for (const id of event.data.conversations)
+      if (concluded.has(id) && (await openGoal(tx, id)))
+        await end(tx, id, {
+          at: Date.parse(event.at),
+          by: event.data.by === 'user' ? 'user' : 'agent',
+          outcome: 'concluded',
+        })
+  })
   const withGoal = new Set<ConversationId>()
   return defineExtension({
     name: 'goal',

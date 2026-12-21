@@ -1,5 +1,5 @@
 {
-  "extensions": { "enable": ["showme"] },
+  "extensions": { "enable": ["showme", "video"] },
   "modelFamilies": {
     "assign": {
       "preview": "fast"

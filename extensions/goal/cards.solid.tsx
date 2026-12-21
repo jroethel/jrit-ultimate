@@ -359,6 +359,7 @@ const outcomes = {
   met: ['Goal met', 'text-success'],
   blocked: ['Stuck: every remaining criterion is blocked', 'text-warning'],
   ended: ['You ended it', 'text-foreground'],
+  concluded: ['Ended when its conversation was concluded', 'text-foreground'],
 } as const
 
 export function ReportCard(props: { entry: EntryRecord; core?: JSX.Element }) {

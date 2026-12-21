@@ -52,6 +52,7 @@ const outcomeClass = {
   met: 'text-success',
   blocked: 'text-warning',
   ended: 'text-muted-foreground',
+  concluded: 'text-muted-foreground',
 }
 
 function Owner(props: { card: GoalCard }) {

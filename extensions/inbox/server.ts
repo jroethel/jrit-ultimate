@@ -286,7 +286,7 @@ export default async function inboxExtension(host: ExtensionHost) {
         description: `The project's to-dos on the inbox, owned by you ('ultimate') or the user ('user'): add {text, owner}, done {id}, update {id, text} for an open one, list. text is one line of at most ${chars} characters; keep detail elsewhere. Keep open loops here, not in codemode store; the user sees and ticks them on the Inbox beside their open questions, so never add a to-do for a question. Other projects read the inbox with ultimate.doc('todos', 1, {project}) and ask you to add through message {to: 'project:<name>'}.`,
         parameters: obj({
           action: strEnum(['add', 'done', 'list', 'update']),
-          text: opt(str({ maxLength: chars })),
+          text: opt(str()),
           owner: opt(strEnum(['user', 'ultimate'])),
           id: opt(int({ minimum: 1 })),
         }),
