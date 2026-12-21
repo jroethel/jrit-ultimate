@@ -88,3 +88,18 @@ A project's `.ultimate/` applies only once it is chosen: its `extensions/`, the 
 (`project.decision`). Every `.ultimate/settings.json` key (`defaultSurface`, `isolates`, …) goes through the gated
 `host.projectSettings()`. The `manager` extension's section in Settings makes and changes the choice live, and the setup status item reports it while undecided. Resources you add to a
 project's `.ultimate/` stay unloaded until that project is local; tests seed the decision in their temporary home.
+
+### Scope check
+
+`pnpm scope-check` (`scripts/scope-check.ts`; `~/.ultimate/bin/ultimate-scope-check` runs it from `~/create/jrit-ultimate`) is
+read-only and prints problems as `<check> <project>: <what> -> <what to do>`, or `ok: no problems` with exit 0; any problem exits 1.
+With no arguments it checks every project with saved families plus the clone: unknown families, unparsable layers, models no
+provider lists, duplicate aliases, frozen copies and shadowed overrides of agents, uncommitted project agents and routes that point
+nowhere. `--host <ssh> [--agents <dir>] [--exclude a.md,b.md] [--clone <path under home>]` reads a host over one ssh
+connection and lists every agent whose model or thinking would change if `<dir>` (default `~/.ultimate/agents`) were synced
+there, and an `old-clone` when the host's clone predates family orders or its `off` list.
+`--snapshot <file>` records, for every project on this machine with a running Ultimate, each agent's model and thinking as that
+host resolves them (`subagents.definitions`), the main agent and the features that run on a family, with the host's clone sha,
+generation and whether it runs core older than its clone. `--against <file>` reads them again and prints only what changed,
+grouped by project, plus every host that is down or stale; it exits 1 when anything did. Take a snapshot before a family or agent
+migration and compare after it, instead of trusting a dry run.
