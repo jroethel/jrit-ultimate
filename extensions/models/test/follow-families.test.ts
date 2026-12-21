@@ -341,3 +341,97 @@ it("moves a whole family into the repo's settings and back, and refuses a name t
     await removeTemp(home)
   }
 })
+
+it('sets one family order only from the order read, moving standing agents and starting no recent save', async () => {
+  // 2026-12-21: the optimizer applies a proposed order; a script writing settings.json beside the host could lose
+  // other settings, and a first project save became the `recent` start of every other project.
+  const home = await temp('ultimate-set-order-')
+  await mkdir(join(home, '.ultimate'))
+  await writeFile(
+    join(home, '.ultimate/settings.json'),
+    JSON.stringify({
+      remotes: { kept: true },
+      modelFamilies: {
+        families: { default: { order: [{ model: 'faux/old' }], color: 'sky' } },
+      },
+    }),
+  )
+  const faux = fauxProvider({ models: [{ id: 'old' }, { id: 'new' }] })
+  const server = await fauxServer({
+    ultimateRoot: resolve('.'),
+    projectRoot: home,
+    userHome: home,
+    home: join(home, 'state'),
+    faux,
+  })
+  const action = (args: unknown) =>
+    post(server, '/api/extensions/models/actions/setFamilyOrder', { args })
+  const old = [{ model: 'faux/old' }]
+  const next = [{ model: 'faux/new' }, { model: 'faux/old' }]
+  try {
+    const standing = (await post(server, '/api/conversations', {})).data.id as ConversationId
+    await server.harness.commit(async (tx) => {
+      await configure(tx, standing, {
+        model: { provider: 'faux', modelId: 'old' },
+      })
+      ;(await tx.doc(Family, standing)).name = 'default'
+    }, context)
+    await until(() => server.api.conversations().some((each) => each.id === standing))
+
+    const stale = await action({
+      family: 'default',
+      order: next,
+      layer: 'user',
+      expect: next,
+    })
+    expect(JSON.stringify(stale.data)).toContain('not the expected one')
+
+    const applied = await action({
+      family: 'default',
+      order: next,
+      layer: 'user',
+      expect: old,
+    })
+    expect(applied.data.result).toEqual({ order: next })
+    const settings = JSON.parse(await readFile(join(home, '.ultimate/settings.json'), 'utf8'))
+    expect(settings.remotes).toEqual({ kept: true })
+    expect(settings.modelFamilies.families.default).toEqual({
+      order: next,
+      color: 'sky',
+    })
+    const agent = await (await server.harness.conversation(standing, context))!.agent(context)
+    expect(agent.model).toMatchObject({ provider: 'faux', modelId: 'new' })
+
+    expect(
+      (
+        await action({
+          family: 'tiny',
+          order: old,
+          layer: 'project',
+          expect: [],
+        })
+      ).status,
+    ).not.toBe(200)
+    const tiny = (
+      await post(server, '/api/extensions/models/actions/families', {
+        args: null,
+      })
+    ).data.result.families.find((family: { name: string }) => family.name === 'tiny')
+    expect(
+      (
+        await action({
+          family: 'tiny',
+          order: old,
+          layer: 'project',
+          expect: tiny.order,
+        })
+      ).status,
+    ).toBe(200)
+    const stored = JSON.parse(await readFile(join(home, '.ultimate/model-families.json'), 'utf8'))
+    expect(stored.recent).toBeUndefined()
+    expect(Object.values(stored.projects)).toEqual([{ families: { tiny: { order: old } } }])
+  } finally {
+    await server.close()
+    await removeTemp(home)
+  }
+})

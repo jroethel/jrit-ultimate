@@ -129,10 +129,15 @@ export async function readFamilies(
   return withoutOff(mergeLayers(layers), layers.off)
 }
 
-export async function writeFamilies(userHome: string, projectRoot: string, value: JsonObject) {
+export async function writeFamilies(
+  userHome: string,
+  projectRoot: string,
+  value: JsonObject,
+  { startRecent = true } = {},
+) {
   parseFamilies(value)
   await updateJson(familiesPath(userHome), readStored, (stored) => {
-    stored.recent ??= value
+    if (startRecent) stored.recent ??= value
     stored.projects = {
       ...(isObject(stored.projects) ? stored.projects : {}),
       [projectKey(projectRoot)]: value,

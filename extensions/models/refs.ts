@@ -169,6 +169,24 @@ export const MoveFamilyAction = actionRef<
   null
 >('models', 'moveFamily')
 
+type FamilyEntry = NonNullable<FamilyView['order']>[number]
+export type SetFamilyOrder = {
+  family: string
+  order: FamilyEntry[]
+  layer: 'user' | 'project'
+  expect: FamilyEntry[]
+}
+/**
+ * `{ family, order, layer, expect }` → `{ order }`: set one family's order in the user's settings (`user`, every project
+ * without its own) or this project's save (`project`), and move the standing conversations that follow it, as a save
+ * does. Refuses when the family's order is no longer `expect`; never starts the `recent` save other projects inherit.
+ * Returns the order now in force here, which a project's own save can still override after a `user` write.
+ */
+export const SetFamilyOrderAction = actionRef<SetFamilyOrder, { order: FamilyEntry[] }>(
+  'models',
+  'setFamilyOrder',
+)
+
 /**
  * `{ model }` (`provider/id`) → null: make it the default family's model, at the recommended thinking level, and run
  * the calling conversation on that family. Get ready's Continue calls it, so the first branch starts on the choice.

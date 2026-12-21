@@ -21,7 +21,13 @@ import {
   refName,
   refOf,
 } from '../../lib/families.shared.ts'
-import type { Families, Feature, FamilySpec, ModelRef } from '../../lib/families.shared.ts'
+import type {
+  Families,
+  FamilyEntry,
+  Feature,
+  FamilySpec,
+  ModelRef,
+} from '../../lib/families.shared.ts'
 import {
   familySetIn,
   mergeLayers,
@@ -31,7 +37,7 @@ import {
 } from '../../lib/families-settings.ts'
 import { useProjectSetup } from '../../lib/project-setup.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
-import type { FamiliesView, FamilyUser, SaveFamilies } from './refs.ts'
+import type { FamiliesView, FamilyUser, SaveFamilies, SetFamilyOrder } from './refs.ts'
 import { Family } from './api.ts'
 
 const featurePinsInSettings: Record<
@@ -327,6 +333,62 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
       }
     })
   return null
+}
+
+const orderText = (order: FamilyEntry[] | undefined) =>
+  JSON.stringify(
+    (order ?? []).map(({ model, thinking }) => (thinking ? { model, thinking } : { model })),
+  )
+
+export async function setFamilyOrder(
+  host: ExtensionHost,
+  { family, order, layer, expect }: SetFamilyOrder,
+) {
+  const layers = await readFamilyLayers(
+    host.userHome,
+    host.projectRoot,
+    await host.projectSettings(),
+  )
+  const before = mergeLayers(layers).families
+  const spec = before[family]
+  if (!spec) throw new Error(`Unknown family ${family}`)
+  if (spec.alias)
+    throw new Error(`${family} is an alias of ${spec.alias}: set ${spec.alias}'s order`)
+  if (orderText(spec.order) !== orderText(expect))
+    throw new Error(
+      `${family}'s order is ${orderText(spec.order)} now, not the expected one: read it again and propose from there`,
+    )
+  for (const { model } of order) {
+    const ref = refOf(model)
+    const known =
+      ref && host.modelRuntime.getModelOfType(spec.kind ?? 'chat', ref.provider, ref.modelId)
+    if (!known) throw new Error(`${model} is not a ${spec.kind ?? 'chat'} model in the catalog`)
+  }
+  const {
+    model: _model,
+    thinking: _thinking,
+    ...kept
+  } = (layer === 'user' ? layers.user : layers.base).families[family] ?? {}
+  const families = {
+    ...(layer === 'user' ? layers.user : layers.base).families,
+    [family]: { ...kept, order },
+  }
+  if (layer === 'user')
+    await updateSettings(userSettingsPath(host.userHome), (settings) => {
+      settings.modelFamilies = omitEmptySettings({ families, assign: layers.user.assign })
+    })
+  else
+    await writeFamilies(
+      host.userHome,
+      host.projectRoot,
+      omitEmptySettings({ families, assign: layers.base.assign }),
+      { startRecent: false },
+    )
+  const after = mergeLayers(
+    await readFamilyLayers(host.userHome, host.projectRoot, await host.projectSettings()),
+  ).families
+  await followFamilies(host, before, after)
+  return { order: after[family].order ?? [] }
 }
 
 type MoveLayer = 'user' | 'project' | 'team'
