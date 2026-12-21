@@ -19,11 +19,14 @@ export type Decision = {
   images?: EntryId
 }
 
-/** How a goal ended: met, blocked (every remaining criterion stuck), or ended by the user or @ultimate. */
+/**
+ * How a goal ended: met, blocked (every remaining criterion stuck), ended by the user or @ultimate, or concluded: the app
+ * ended it when its conversation was concluded (`by` the user, or an agent or landing).
+ */
 export type Ending = {
   at: number
   by: 'user' | 'agent'
-  outcome: 'met' | 'blocked' | 'ended'
+  outcome: 'met' | 'blocked' | 'ended' | 'concluded'
   summary?: string
 }
 

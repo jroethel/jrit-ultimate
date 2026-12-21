@@ -8,8 +8,9 @@ import type {
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { InboxDoc } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
-import goalExtension, { act, actions, end, openGoal, start, TRIES } from '../server.ts'
+import goalExtension, { act, actions, end, Goals, openGoal, start, TRIES } from '../server.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
+import { Concluded } from '../../conversations/api.ts'
 
 const ULTIMATE = 5 as ConversationId
 const screenshot = { type: 'image', data: 'aGk=', mimeType: 'image/png' }
@@ -85,7 +86,11 @@ function fakeHost(tx: ReturnType<typeof fakeTx>) {
     submitAfter: async (_tx: Tx, to: number, draft: SubmissionDraft) =>
       void tx.submitted.push({ to, draft }),
   }
+  const concluded = new Set<ConversationId>()
+  const reactors = new Map<string, (tx: Tx, event: object) => Promise<void>>()
+  Object.assign(service, { concludedIn: async () => concluded })
   const host = createTestExtensionHost({
+    react: (name: string, _events: unknown, handler: never) => void reactors.set(name, handler),
     harness: () => ({
       commit: (fn: (tx: Tx) => unknown) => fn(tx),
       snapshot: (def: never, id: ConversationId) => tx.doc(def, id),
@@ -93,14 +98,14 @@ function fakeHost(tx: ReturnType<typeof fakeTx>) {
     need: () => service,
     want: () => service,
   })
-  return { host, ledger }
+  return { host, ledger, concluded, reactors }
 }
 
 const COORDINATOR = 8 as ConversationId
 
 /** The goal extension over `tx`: its tool run as conversation `id`, and the note placed before an input there. */
 function goalOf(tx: ReturnType<typeof fakeTx>) {
-  const { host, ledger } = fakeHost(tx)
+  const { host, ledger, concluded, reactors } = fakeHost(tx)
   const extension = goalExtension(host)
   const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
   const hooks = extension.hooks![0].handlers as GenerationHooks
@@ -119,7 +124,19 @@ function goalOf(tx: ReturnType<typeof fakeTx>) {
     )
     return placed?.entries![0].model![0].content as string | undefined
   }
-  return { host, ledger, run, note }
+  const conclude = async (
+    ids: ConversationId[],
+    by: 'user' | 'landing' = 'user',
+    reopened: ConversationId[] = [],
+  ) => {
+    for (const id of ids) if (!reopened.includes(id)) concluded.add(id)
+    await reactors.get('end-concluded')!(tx, {
+      kind: Concluded.kind,
+      at: new Date(7).toISOString(),
+      data: { conversations: ids, by },
+    })
+  }
+  return { host, ledger, run, note, conclude }
 }
 
 it("keeps a coordinator's own goal: criteria, tasks linked to children, decisions, finish", async () => {
@@ -158,6 +175,25 @@ it("keeps a coordinator's own goal: criteria, tasks linked to children, decision
   // Only a hands-off goal reports to @ultimate and keeps a reminder.
   expect(tx.submitted).toEqual([])
   expect(ledger.size).toBe(0)
+})
+
+it('ends the open goal of a concluded conversation, unless it was reopened before the event was handled', async () => {
+  const tx = fakeTx()
+  const { run, conclude } = goalOf(tx)
+  await run(COORDINATOR, { action: 'start', text: 'Ship the sidebar' })
+  await run(13 as ConversationId, { action: 'start', text: 'Reopened since' })
+  await conclude([COORDINATOR, 13 as ConversationId, 14 as ConversationId], 'landing', [
+    13 as ConversationId,
+  ])
+  expect((await tx.doc(Goals, COORDINATOR)).goals[0].ended).toEqual({
+    at: 7,
+    by: 'agent',
+    outcome: 'concluded',
+  })
+  expect(await openGoal(tx, 13 as ConversationId)).toMatchObject({ text: 'Reopened since' })
+  await run(ULTIMATE, { action: 'start', text: 'Root goal' })
+  await conclude([ULTIMATE])
+  expect((await tx.doc(Goals, ULTIMATE)).goals[0].ended?.by).toBe('user')
 })
 
 it('reads the goal of the nearest owner from a child', async () => {
