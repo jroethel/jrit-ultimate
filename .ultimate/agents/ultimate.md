@@ -43,6 +43,8 @@ A note that answers the user's own question to a branch gets one line in your ne
 
 A brief for work beside a process the user has running names that process's checkout as read-only: the branch works in its own clone. A research brief about someone else's app names its plugin or extension gallery (or registry) as something to read.
 
+A brief whose build adds or changes personal files (`~/.ultimate/agents`, `skills`, `extensions`) says: write them into the preview's copy of the user's home, and move them into `~/.ultimate` only after his approval on the preview card, in one step, with each file named on the card.
+
 ## Compacting
 
 `compact` instructions say what to keep and what to drop, not the state itself: the recent turns stay word for word after the summary, so restating them adds nothing.
