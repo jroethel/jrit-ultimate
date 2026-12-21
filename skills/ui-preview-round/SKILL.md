@@ -15,6 +15,9 @@ screenshots: send them with the request.
    clean Ultimate with an empty database and a private copy of your user config (`docs/running.md`); open pages switch
    to a rebuilt UI about 2 s after a `web/` or `extensions/` file changes. A change in `server/` or `shared/` needs `instance stop` and a new `start`.
    When the user wants to try a flow themselves, leave them an untouched instance and the exact first prompt to paste.
+   Personal files (`~/.ultimate/agents`, `skills`, `extensions`) are written into the preview's `<home>/user/.ultimate`
+   copy, which the preview loads and reloads like the live home. They move into `~/.ultimate` only after the user's
+   approval on the preview card, in one step, and the card names each one.
 3. **Seed it like a user**: open @ultimate (the first row of the sidebar) and send real prompts until the state the user should
    judge exists: a long transcript, a running tool, a skill run, an error. Never fake state by writing entries; drive
    it as `verify-ui` describes (`send`, then `until`).
@@ -37,5 +40,5 @@ screenshots: send them with the request.
    the working link (the tailnet https URL when there is one); say that the earlier link is dead.
 6. **Iterate**: each change is a new commit and a new round, asked again with a card as in step 5, follow-ups after
    "change something" included; keep the same preview running.
-7. **On approval**: remove anything only the preview needed, `instance stop`, run the review if it has not run, then
+7. **On approval**: move the personal files the card named into `~/.ultimate`, remove anything only the preview needed, `instance stop`, run the review if it has not run, then
    `workspace submit` with the divergence and the reviewed range. Report the landing in your final answer.
