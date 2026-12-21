@@ -29,6 +29,7 @@ import { WaitTimers, useUnderway } from '../messages/ui.solid.tsx'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import { groupHint, groupWord, groupsOf } from './groups.web.ts'
 import type { Group, Row, State, Target } from './groups.web.ts'
+import { ColumnEdge, columnClass, useColumnWidth } from './columns.solid.tsx'
 import { GoalsColumn } from './goals.solid.tsx'
 import { StateLine } from './state.solid.tsx'
 
@@ -152,12 +153,15 @@ function Card(props: { row: Row; now: number }) {
 }
 
 function Column(props: { group: Group; now: number }) {
+  const width = useColumnWidth(() => props.group.id)
   return (
     <section
       aria-label={groupWord[props.group.id]}
-      class="flex max-w-80 min-w-44 flex-1 basis-0 snap-start flex-col pointer-coarse:w-[80vw] pointer-coarse:max-w-none pointer-coarse:flex-none"
+      class={columnClass}
       data-open-group={props.group.id}
+      style={width.style()}
     >
+      <ColumnEdge label={`Resize the ${groupWord[props.group.id]} column`} width={width} />
       <h3 class="flex items-center gap-1.5 px-1 section-label">
         {groupWord[props.group.id]}
         <span class="text-muted-foreground/60">{props.group.rows.length}</span>
@@ -207,7 +211,7 @@ export function OpenSurface() {
           </span>
           worked out from its last messages, with the reason on the card
         </p>
-        <div class="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pt-2 pb-4 pointer-coarse:snap-x pointer-coarse:snap-mandatory">
+        <div class="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pr-5 pt-2 pb-4 pointer-coarse:snap-x pointer-coarse:snap-mandatory">
           <For each={groups()} keyed={(group) => group.id}>
             {(group) => (
               <>
