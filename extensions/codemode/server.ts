@@ -68,7 +68,7 @@ import {
 import type { Call } from './summary.ts'
 import { IMAGE_FAMILY } from '../../lib/families.shared.ts'
 import { imageFamilies, MAX_MODEL_CALLS, modelCallLimits } from './models.ts'
-import { readFamilies } from '../../lib/families-settings.ts'
+import { readFamilies, readFamilyLayers } from '../../lib/families-settings.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import type { SQLInputValue } from 'node:sqlite'
 
@@ -675,7 +675,10 @@ export default function codemode(host: ExtensionHost) {
     ],
     hooks: [
       modelCallLimits(() => host.harness()),
-      imageFamilies(() => readFamilies(host.userHome, host.projectRoot)),
+      imageFamilies(
+        () => readFamilies(host.userHome, host.projectRoot),
+        async () => (await readFamilyLayers(host.userHome, host.projectRoot)).off,
+      ),
       hook(ToolTask, {
         beforeTool: async (call, api, context) => {
           if (!topLevelCodemode(call)) return undefined

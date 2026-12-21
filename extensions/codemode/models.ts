@@ -73,6 +73,21 @@ export const modelCallLimits = (harness: () => Harness) =>
 
 const GENERATE_IMAGES = `${MODEL_TOOL_PREFIX}generateImages`
 
+const namedModel = ({
+  name,
+  arguments: { model },
+}: {
+  name: string
+  arguments: Record<string, unknown>
+}) =>
+  name.startsWith(MODEL_TOOL_PREFIX) &&
+  model &&
+  typeof model === 'object' &&
+  'provider' in model &&
+  'id' in model
+    ? `${String(model.provider)}/${String(model.id)}`
+    : undefined
+
 const familyCall = (call: { name: string; arguments: Record<string, unknown> }) => {
   const named = call.arguments.model
   return call.name !== GENERATE_IMAGES || (named !== null && typeof named !== 'string')
@@ -80,9 +95,17 @@ const familyCall = (call: { name: string; arguments: Record<string, unknown> }) 
     : (named ?? IMAGE_FAMILY)
 }
 
-export const imageFamilies = (families: () => Promise<Families>) =>
+export const imageFamilies = (
+  families: () => Promise<Families>,
+  off: () => Promise<readonly string[]>,
+) =>
   hook(ToolTask, {
     async beforeTool(call, api) {
+      const switched = namedModel(call)
+      if (switched && (await off()).includes(switched))
+        return {
+          block: `${switched} is switched off: turn it on in Settings › Agents & model families › Providers`,
+        }
       const name = familyCall(call)
       if (!name) return undefined
       const all = (await families()).families
