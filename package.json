@@ -20,6 +20,7 @@
     "release": "node scripts/release.ts",
     "reset": "node scripts/reset.ts",
     "restore": "node scripts/restore.ts",
+    "scope-check": "node scripts/scope-check.ts",
     "fmt": "vp fmt",
     "lint": "vp lint"
   },
