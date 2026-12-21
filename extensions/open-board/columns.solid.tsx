@@ -46,7 +46,7 @@ export function useColumnWidth(id: () => string) {
   return {
     style: () => {
       const px = width()
-      return px === undefined ? undefined : { width: `${px}px`, 'max-width': 'none', flex: 'none' }
+      return px === undefined ? undefined : { width: `${px}px`, 'max-width': '100%', flex: 'none' }
     },
     dragging: () => dragging() !== undefined,
     start,

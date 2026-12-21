@@ -1,4 +1,4 @@
-Open: a read-only board of everything still open, grouped by who it waits on, each card linking to its conversation, card or to-do.
+Open: a board of everything still open, grouped by who it waits on, each card linking to its conversation, card or to-do.
 
 ## Groups
 
@@ -14,7 +14,10 @@ results, the pause's parked runs, armed automations) and stores nothing.
   own; a branch goal whose parent goal has ended stands alone and says which goal it was a step of. Goals of
   concluded conversations sort last. **Finished**, folded: ended goals newest first with their outcome and summary,
   ten at a time. The column reads every conversation's `goal` document through the `goals` action (`server.ts`),
-  polled every 20 s while the tab is open.
+  polled every 20 s while the tab is open. Each goal folds to its title and met count (a lone goal starts open); inside
+  it, **Criteria** (met/total, folded at first) and **Phases** (the goal's tasks, by status) fold on their own. The
+  folds are kept per goal in durable UI state (`ext.open-board.opened`). A long item shows two lines; a click opens
+  it in full.
 - **Working:** each open branch that is running, or whose subagents or background work are, with its latest
   activity line and its running subagents under it.
 - **Waiting on something else:** a branch in the lander queue, one with an armed timer, one whose report waits for
@@ -25,5 +28,19 @@ results, the pause's parked runs, armed automations) and stores nothing.
 
 An open branch is one that is not concluded and has not landed since its last input. A state the app records is
 drawn with a solid outline; a guess is dashed and italic, prefixed `~`, with its reason on the card.
+
+## Asking about an item
+
+A criterion or a phase shows a small question control on hover or focus. It opens a popup at the item with the text
+box focused; only **Send** (or ⌘↵) sends, and Escape closes it. The question goes to the goal's own conversation as
+the user's message, queued behind a running turn, starting `About goal <n>, criterion <n>:` with the item quoted.
+The item then links to that conversation for the answer (`ext.open-board.asked`). This is the only write the tab
+makes.
+
+## Column widths
+
+Every column's right edge drags it between 176 and 720 px; double-click resets it. Widths are kept per column in
+durable UI state (`ext.open-board.widths`), capped at the board's width on a narrow screen, and the board scrolls
+sideways when the columns outgrow it.
 
 A card opens its conversation, or its item in the Inbox; @ultimate's to-dos open the Inbox's to-do filter.
