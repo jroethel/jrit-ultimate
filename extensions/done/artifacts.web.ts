@@ -14,7 +14,7 @@ export type Artifact = ArtifactPage & { at: number; read: boolean; row?: number 
 export type ScopeFilter = 'all' | Scope
 export type ArtGrouping = 'time' | 'project' | 'scope' | 'conversation'
 
-export const scopes: readonly Scope[] = ['global', 'local', 'project']
+export const scopes: readonly Scope[] = ['project', 'local', 'global']
 export const scopeFilters: readonly ScopeFilter[] = ['all', ...scopes]
 export const asScope = (stored: unknown): ScopeFilter =>
   scopeFilters.find((scope) => scope === stored) ?? 'all'
@@ -29,6 +29,11 @@ export const scopeHint: Record<Scope, string> = {
   local: 'On this machine only',
   project: "In the project's repository",
 }
+export const existsHint: Record<Scope, string> = {
+  global: 'Stored in the global folder, synced to your other machines',
+  local: 'Stored on this machine only',
+  project: "Stored in the project's repository, committed with it",
+}
 export const artGroupings: readonly ArtGrouping[] = ['time', 'conversation', 'project', 'scope']
 export const artGroupingWord: Record<ArtGrouping, string> = {
   time: 'Date',
@@ -40,6 +45,9 @@ export const asArtGrouping = (stored: unknown): ArtGrouping =>
   artGroupings.find((grouping) => grouping === stored) ?? 'time'
 
 export const keyOf = (page: ArtifactPage) => page.path
+
+export const availableWords = (page: ArtifactPage) =>
+  scopes.filter((scope) => page.available.includes(scope)).map((scope) => scopeWord[scope])
 
 export function artifactsOf(pages: readonly ArtifactPage[], items: readonly Item[]): Artifact[] {
   const rows = new Map<string, Item>()
@@ -69,7 +77,7 @@ export function searchedArtifacts(pages: readonly Artifact[], query: string) {
 }
 
 export const inScope = (pages: readonly Artifact[], scope: ScopeFilter) =>
-  scope === 'all' ? pages : pages.filter((page) => page.scope === scope)
+  scope === 'all' ? pages : pages.filter((page) => page.available.includes(scope))
 
 export type ArtGroup = { key: string; label: string; items: Artifact[] }
 

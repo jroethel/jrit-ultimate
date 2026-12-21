@@ -60,7 +60,7 @@ type Popup =
 
 function PagePicker(props: { path: string | null; onPick: (path: string) => void }) {
   const list = useAction(ListAction, null, { conversation: ROOT })
-  const pages = () => list.data()?.pages ?? []
+  const pages = () => (list.data()?.pages ?? []).filter((page) => !page.unavailable)
   const title = () =>
     pages().find((page) => props.path?.startsWith(page.path))?.title ?? 'Pick a page'
   return (

@@ -7,6 +7,15 @@ import { actionRef } from '../../shared/extension-api.ts'
 export type Scope = 'local' | 'global' | 'project'
 
 /**
+ * Where a reference points: the page stored in `scope` as `slug`, in the project whose origin is `repo`
+ * (`github.com/owner/name`, or `local/<key>` without a GitHub origin), or on `machine` for a local page.
+ */
+export type Ref =
+  | { scope: 'project'; repo: string; slug: string }
+  | { scope: 'local'; machine: string; slug: string }
+  | { scope: 'global'; slug: string }
+
+/**
  * A page or folder was published (or published again, replacing it) as `slug` with `title` by `conversation`; `desktop`
  * is its loopback link, `tailnet` its link for the user's other devices when the tailnet mapping works; `scope` is
  * absent on pages published before scopes, which are local.
@@ -21,15 +30,21 @@ export const Published = defineEvent<{
 }>('artifacts.published')
 
 /**
- * One published page: `path` is its address on this machine's pages server (`/<slug>/`, `/_global/<slug>/`,
- * `/_project/<key>/<slug>/`), `desktop` and `tailnet` its links; `published` and `updated` are epoch ms, absent on
- * pages published before they were recorded; `folder` is where its files are; `source` is the file or folder it was
- * published from, and `onDisk`, set only on the machine that published it, says whether that source still matches.
+ * One published page: `scope` is where its one copy exists, `available` every scope that lists and serves it (its own
+ * and each scope holding a reference to it), `addresses` its address in each of them; `path` is its address where it
+ * exists (`/<slug>/`, `/_global/<slug>/`, `/_project/<key>/<slug>/`), `desktop` and `tailnet` its links; `published`
+ * and `updated` are epoch ms, absent on pages published before they were recorded; `folder` is where its files are;
+ * `source` is the file or folder it was published from, and `onDisk`, set only on the machine that published it, says
+ * whether that source still matches. `unavailable` says why a reference found here points at a copy this machine does
+ * not have (its project is not checked out, it is local to another machine); such a page has no files.
  */
 export type ArtifactPage = {
   slug: string
   title: string
   scope: Scope
+  available: Scope[]
+  addresses: Partial<Record<Scope, string>>
+  unavailable?: string
   pages: string[]
   path: string
   folder: string
@@ -38,6 +53,7 @@ export type ArtifactPage = {
   published?: number
   updated?: number
   project?: string
+  repo?: string
   conversation?: number
   machine?: string
   source?: string
@@ -48,13 +64,22 @@ export type ArtifactPage = {
 export const ListAction = actionRef<null, { pages: ArtifactPage[] }>('artifacts', 'list')
 
 /**
- * Moves a page between `local` and `global`, leaving a redirect at its old address; a project page moves only by
- * publishing it again from a branch.
+ * Moves the copy of the page at `path` to `to`; its old place keeps a reference, so every address it had keeps working.
+ * A write into a project checkout is committed there on its current branch (never pushed). Returns its new `path`.
  */
-export const MoveAction = actionRef<
-  { slug: string; from: 'local' | 'global'; to: 'local' | 'global' },
-  { path: string }
->('artifacts', 'move')
+export const MoveAction = actionRef<{ path: string; to: Scope }, { path: string }>(
+  'artifacts',
+  'move',
+)
+
+/**
+ * Makes the page at `path` available in exactly the scopes `in`, which include the one it exists in: an added scope gets
+ * a reference, a removed one a redirect to where the page exists. Project writes are committed as in `MoveAction`.
+ */
+export const AvailableAction = actionRef<{ path: string; in: Scope[] }, { path: string }>(
+  'artifacts',
+  'available',
+)
 
 /** Publishes the page at `path` again from its recorded source; only on the machine that published it. */
 export const RefreshAction = actionRef<{ path: string }, { path: string }>('artifacts', 'refresh')

@@ -1,5 +1,6 @@
 {
   "extensions": { "enable": ["showme"] },
+  "artifacts": { "defaultScope": "local", "defaultAvailable": ["local", "global"] },
   "modelFamilies": {
     "assign": {
       "preview": "fast"
