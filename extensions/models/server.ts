@@ -28,11 +28,19 @@ import {
   RenameFamilyAction,
   SaveFamiliesAction,
   SetDefaultAction,
+  SetFamilyOrderAction,
   SetFamilyAction,
 } from './refs.ts'
-import type { SaveFamilies } from './refs.ts'
-import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
-import { familiesView, moveFamily, renameFamily, saveFamilies, setDefault } from './families.ts'
+import type { SaveFamilies, SetFamilyOrder } from './refs.ts'
+import { DEFAULT_FAMILY, parseFamilies } from '../../lib/families.shared.ts'
+import {
+  familiesView,
+  moveFamily,
+  renameFamily,
+  saveFamilies,
+  setDefault,
+  setFamilyOrder,
+} from './families.ts'
 import { checkLogin, fallback, loginChecks as newLoginChecks } from './fallback.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -134,6 +142,14 @@ export const actions = {
     const layer = (value: unknown) => value === 'user' || value === 'project' || value === 'team'
     if (!layer(from) || !layer(to)) throw new Error('from and to must be user, project or team')
     return moveFamily(host, name, from, to)
+  }),
+  setFamilyOrder: implementAction(SetFamilyOrderAction, (args, { host }) => {
+    const { family, order, layer, expect } = (args ?? {}) as Partial<SetFamilyOrder>
+    if (typeof family !== 'string' || !family) throw new Error('family is required')
+    if (layer !== 'user' && layer !== 'project') throw new Error('layer must be user or project')
+    if (!Array.isArray(expect)) throw new Error('expect must be the order you read, best first')
+    const checked = parseFamilies({ families: { [family]: { order } } }).families[family].order!
+    return setFamilyOrder(host, { family, order: checked, layer, expect })
   }),
   renameFamily: implementAction(RenameFamilyAction, (args, { host }) =>
     renameFamily(host, text(args, 'from'), text(args, 'to')),
