@@ -25,6 +25,7 @@ import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmente
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { cn, ROOT, useDocOf, useShortcut, useUiState } from '@/sdk/solid'
 import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
+import { ChoiceMenu, FilterChips, chip } from './fit.solid.tsx'
 import { useRailSide } from './resize.solid.tsx'
 import {
   FILTER,
@@ -122,18 +123,22 @@ export function Filters(props: { items: readonly Item[] }) {
   const active = () => asFilter(stored())
   const scoped = createMemo(() => unreadOnly(props.items, unreadOn()))
   const counts = createMemo(() =>
-    filters.map((value) => ({ value, count: filtered(scoped(), value).length })),
+    filters.map((value) => ({
+      value,
+      word: filterWord[value],
+      count: filtered(scoped(), value).length,
+    })),
   )
   const visible = createMemo(() =>
     counts().filter(({ value, count }) => value === 'all' || count > 0 || value === active()),
   )
   const unread = createMemo(() => unreadOf(filtered(props.items, active())))
   return (
-    <div class="flex flex-wrap items-center gap-1">
+    <div class="flex items-center gap-1">
       <Toggle
         aria-label="Unread only"
         bind={[unreadOn, setUnreadOn]}
-        class={cn(chip, 'h-6 text-xs font-normal data-pressed:border-transparent')}
+        class={cn(chip, 'h-6 shrink-0 text-xs font-normal data-pressed:border-transparent')}
         size={null}
         title="Show only unread rows"
       >
@@ -141,28 +146,15 @@ export function Filters(props: { items: readonly Item[] }) {
         Unread
         <span class="text-[0.6563rem] text-muted-foreground/80">{unread() || ''}</span>
       </Toggle>
-      <SegmentedControl
-        aria-label="Show in Done"
-        bind={[active, (value) => value && setFilter(asFilter(value))]}
-        class="flex-wrap gap-1 border-0 p-0"
-      >
-        <For each={visible()} keyed={(entry) => entry.value}>
-          {(entry) => (
-            <SegmentedControlItem
-              class={cn(chip, 'data-checked:border-transparent')}
-              value={entry().value}
-            >
-              {filterWord[entry().value]}
-              <span class="text-[0.6563rem] text-muted-foreground/80">{entry().count || ''}</span>
-            </SegmentedControlItem>
-          )}
-        </For>
-      </SegmentedControl>
+      <FilterChips
+        label="Show in Done"
+        onChange={(value) => setFilter(asFilter(value))}
+        options={visible()}
+        value={active()}
+      />
     </div>
   )
 }
-
-export const chip = 'gap-1 rounded-md border border-border/70 px-2 whitespace-nowrap'
 
 export function AllRead(props: { onShowAll: () => void }) {
   return (
@@ -308,35 +300,53 @@ export function useView() {
 const label = 'font-mono text-[0.6875rem] text-muted-foreground'
 const segment = 'gap-1 rounded-[5px] px-2 font-mono text-[0.6875rem] whitespace-nowrap'
 
-export function ViewToggle(props: { phone: boolean }) {
+const listGroupings = [
+  { value: 'date', word: 'Date' },
+  { value: 'message', word: 'Message' },
+] as const
+
+export function ViewToggle(props: { phone: boolean; compact?: boolean }) {
   const { view, setView, grouping, setGrouping, listGrouping, setListGrouping, layout, setLayout } =
     useView()
+  const compact = () => props.phone || props.compact
   return (
     <div class="flex min-w-0 items-center gap-2">
       <SegmentedControl aria-label="Done view" bind={[view, setView]}>
         <SegmentedControlItem aria-label="List" class={segment} value="list">
           <ListIcon class="size-3" />
-          {props.phone ? '' : 'List'}
+          {compact() ? '' : 'List'}
         </SegmentedControlItem>
         <SegmentedControlItem aria-label="Board" class={segment} value="board">
           <Kanban class="size-3" />
-          {props.phone ? '' : 'Board'}
+          {compact() ? '' : 'Board'}
         </SegmentedControlItem>
       </SegmentedControl>
       <Show
         when={view() === 'board'}
         fallback={
-          <SegmentedControl aria-label="Group list by" bind={[listGrouping, setListGrouping]}>
-            <SegmentedControlItem class={segment} value="date">
-              Date
-            </SegmentedControlItem>
-            <SegmentedControlItem class={segment} value="message">
-              Message
-            </SegmentedControlItem>
-          </SegmentedControl>
+          <Show
+            when={!props.compact}
+            fallback={
+              <ChoiceMenu
+                label="Group list by"
+                onChange={setListGrouping}
+                options={listGroupings}
+                value={listGrouping()}
+              />
+            }
+          >
+            <SegmentedControl aria-label="Group list by" bind={[listGrouping, setListGrouping]}>
+              <SegmentedControlItem class={segment} value="date">
+                Date
+              </SegmentedControlItem>
+              <SegmentedControlItem class={segment} value="message">
+                Message
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </Show>
         }
       >
-        <Show when={!props.phone}>
+        <Show when={!compact()}>
           <span class={label}>Layout</span>
         </Show>
         <SegmentedControl aria-label="Board layout" bind={[layout, setLayout]}>
@@ -357,18 +367,32 @@ export function ViewToggle(props: { phone: boolean }) {
             <Rows3 class="size-3" />
           </SegmentedControlItem>
         </SegmentedControl>
-        <SegmentedControl aria-label="Group board by" bind={[grouping, setGrouping]}>
-          <For each={groupings}>
-            {(value) => (
-              <SegmentedControlItem class={segment} value={value}>
-                {groupingWord[value]}
-              </SegmentedControlItem>
-            )}
-          </For>
-        </SegmentedControl>
+        <Show
+          when={!props.compact}
+          fallback={
+            <ChoiceMenu
+              label="Group board by"
+              onChange={setGrouping}
+              options={groupings.map((value) => ({ value, word: groupingWord[value] }))}
+              value={grouping()}
+            />
+          }
+        >
+          <SegmentedControl aria-label="Group board by" bind={[grouping, setGrouping]}>
+            <For each={groupings}>
+              {(value) => (
+                <SegmentedControlItem class={segment} value={value}>
+                  {groupingWord[value]}
+                </SegmentedControlItem>
+              )}
+            </For>
+          </SegmentedControl>
+        </Show>
       </Show>
       <Show when={!props.phone}>
-        <span class={label}>Lineage</span>
+        <Show when={!compact()}>
+          <span class={label}>Lineage</span>
+        </Show>
         <RailSide />
       </Show>
     </div>

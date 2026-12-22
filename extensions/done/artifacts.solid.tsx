@@ -76,7 +76,8 @@ import {
   searchedArtifacts,
 } from './artifacts.web.ts'
 import type { ArtGrouping, Artifact, ScopeFilter } from './artifacts.web.ts'
-import { SearchBox, chip, useDone } from './chrome.solid.tsx'
+import { SearchBox, useDone } from './chrome.solid.tsx'
+import { ChoiceMenu, FilterChips, Fit, chip } from './fit.solid.tsx'
 import { asLayout, asView, dayWord, overTailnet } from './items.web.ts'
 import type { Layout, View } from './items.web.ts'
 import { ReadAction } from './refs.ts'
@@ -117,18 +118,19 @@ function useArtifactView() {
   }
 }
 
-function ViewControls(props: { phone: boolean }) {
+function ViewControls(props: { phone: boolean; compact?: boolean }) {
+  const compact = () => props.phone || props.compact
   const { view, setView, grouping, setGrouping, layout, setLayout } = useArtifactView()
   return (
     <div class="flex min-w-0 items-center gap-2">
       <SegmentedControl aria-label="Artifacts view" bind={[view, setView]}>
         <SegmentedControlItem aria-label="List" class={segment} value="list">
           <ListIcon class="size-3" />
-          {props.phone ? '' : 'List'}
+          {compact() ? '' : 'List'}
         </SegmentedControlItem>
         <SegmentedControlItem aria-label="Board" class={segment} value="board">
           <Kanban class="size-3" />
-          {props.phone ? '' : 'Board'}
+          {compact() ? '' : 'Board'}
         </SegmentedControlItem>
       </SegmentedControl>
       <Show when={view() === 'board'}>
@@ -152,15 +154,27 @@ function ViewControls(props: { phone: boolean }) {
         </SegmentedControl>
       </Show>
       <Show when={!props.phone}>
-        <SegmentedControl aria-label="Group artifacts by" bind={[grouping, setGrouping]}>
-          <For each={artGroupings}>
-            {(value) => (
-              <SegmentedControlItem class={segment} value={value}>
-                {artGroupingWord[value]}
-              </SegmentedControlItem>
-            )}
-          </For>
-        </SegmentedControl>
+        <Show
+          when={!props.compact}
+          fallback={
+            <ChoiceMenu
+              label="Group artifacts by"
+              onChange={setGrouping}
+              options={artGroupings.map((value) => ({ value, word: artGroupingWord[value] }))}
+              value={grouping()}
+            />
+          }
+        >
+          <SegmentedControl aria-label="Group artifacts by" bind={[grouping, setGrouping]}>
+            <For each={artGroupings}>
+              {(value) => (
+                <SegmentedControlItem class={segment} value={value}>
+                  {artGroupingWord[value]}
+                </SegmentedControlItem>
+              )}
+            </For>
+          </SegmentedControl>
+        </Show>
       </Show>
     </div>
   )
@@ -173,6 +187,8 @@ function ScopeFilters(props: { pages: readonly Artifact[] }) {
   const counts = createMemo(() =>
     scopeFilters.map((value) => ({
       value,
+      word: scopeWord[value],
+      title: value === 'all' ? 'Every scope' : scopeHint[value],
       count: inScope(unreadOn() ? props.pages.filter((page) => !page.read) : props.pages, value)
         .length,
     })),
@@ -181,11 +197,11 @@ function ScopeFilters(props: { pages: readonly Artifact[] }) {
     () => inScope(props.pages, active()).filter((page) => !page.read).length,
   )
   return (
-    <div class="flex flex-wrap items-center gap-1">
+    <div class="flex items-center gap-1">
       <Toggle
         aria-label="Unread only"
         bind={[unreadOn, setUnreadOn]}
-        class={cn(chip, 'h-6 text-xs font-normal data-pressed:border-transparent')}
+        class={cn(chip, 'h-6 shrink-0 text-xs font-normal data-pressed:border-transparent')}
         size={null}
         title="Show only pages published since you last opened them"
       >
@@ -193,24 +209,12 @@ function ScopeFilters(props: { pages: readonly Artifact[] }) {
         Unread
         <span class="text-[0.6563rem] text-muted-foreground/80">{unread() || ''}</span>
       </Toggle>
-      <SegmentedControl
-        aria-label="Show artifacts in scope"
-        bind={[active, (value) => value && setScope(asScope(value))]}
-        class="flex-wrap gap-1 border-0 p-0"
-      >
-        <For each={counts()} keyed={(entry) => entry.value}>
-          {(entry) => (
-            <SegmentedControlItem
-              class={cn(chip, 'data-checked:border-transparent')}
-              title={entry().value === 'all' ? 'Every scope' : scopeHint[entry().value as Scope]}
-              value={entry().value}
-            >
-              {scopeWord[entry().value]}
-              <span class="text-[0.6563rem] text-muted-foreground/80">{entry().count || ''}</span>
-            </SegmentedControlItem>
-          )}
-        </For>
-      </SegmentedControl>
+      <FilterChips
+        label="Show artifacts in scope"
+        onChange={(value) => setScope(asScope(value))}
+        options={counts()}
+        value={active()}
+      />
     </div>
   )
 }
@@ -857,7 +861,9 @@ export function ArtifactsSurface() {
               <Library class="size-4 text-muted-foreground" />
               Artifacts
             </span>
-            <ViewControls phone={phone()} />
+            <Fit narrow={<ViewControls compact phone={phone()} />}>
+              <ViewControls phone={phone()} />
+            </Fit>
           </Header>
         </Show>
         {body()}
