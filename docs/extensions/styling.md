@@ -12,12 +12,13 @@ Part of the [extension guide](../../extensions/README.md).
 - No new CSS files, no inline style objects for colours.
 - A theme extension (a CSS file imported from its `web.solid.tsx`) targets the app through stable `data-ui` hooks, never
   Tailwind classes: `titlebar`, `surface-tabs`, `wordmark`, `ultimate-button`, `sidebar-row`, `sidebar-section-header`,
-  `conversation-header`, `turn-header`, `empty-state`, `transcript` (the entries' column), `transcript-steps` (an
-  opened step list), `tool`, `card`, `message-card` (with `data-sender`) and its `message-card-body`, `composer`,
-  `palette`, `status-line` and `transcript-meta` (the transcript's small
-  dividers, folds and summary lines); selected rows and tabs carry `data-selected`, the sidebar's status dots `data-status` (`working`,
-  `waiting`, `paused`, `done`, `failed` or `idle`) and the final answer `data-final`. Keep these when changing that
-  markup.
+  `conversation-header`, `conversation`, `empty-state`, `transcript` (the entries' column), `transcript-steps` (an
+  opened step list), `transcript-meta` (the transcript's small dividers, folds and summary lines), `work-collapse`,
+  `live-work` with its `live-work-inlay` and `live-work-status`, `tool`, `card`, `message-card` (with `data-sender`) and
+  its `message-card-body`, `offscreen-questions`, `composer` and its `composer-top`, `prompt-box` with its
+  `prompt-hairline` and `prompt-heard`, `reference-picker`, `file-chip`, `file-chip-image`, `palette` and `status-line`;
+  selected rows and tabs carry `data-selected`, the sidebar's status dots `data-status` (`working`, `waiting`, `paused`,
+  `done`, `failed` or `idle`) and the final answer `data-final`. Keep these when changing that markup.
 - Fonts come from two variables: set `--font-sans` (the interface) and `--font-mono` (code, the review diff and
   meta) on `:root` to change every font.
 - Dense and quiet: 12–14 px, monospace (`font-mono`) for meta such as paths, counts, ids, and durations; proportional
