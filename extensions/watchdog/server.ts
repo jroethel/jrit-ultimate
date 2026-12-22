@@ -17,6 +17,7 @@ import {
   defineTask,
   GenerationTask,
   hook,
+  hookTask,
   LiveDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
@@ -27,11 +28,13 @@ import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
 import { RunFailed } from '../inbox/api.ts'
+import { Branches } from '../workspaces/api.ts'
 import { Recover, WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
 import { FailureEntry, LeftOutEntry, StandingFailureEntry } from './entries.shared.ts'
 import { isRefusal, leaveOutSinceLastAnswer, REFUSAL_HINT } from './refusal.ts'
+import { describeRepeat, REPEATED_FAILURE, REPEAT_HINT, repeatedFailure } from './repeats.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { createWake } from './wake.ts'
 import type { Wake } from './wake.ts'
@@ -439,6 +442,69 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
   })
 
+  const EndRepeatingRun = defineTask<
+    { generation: number; tool: string; error: string },
+    { phase: 'end' },
+    { terminate: true }
+  >({
+    name: 'watchdog.end-repeating-run',
+    version: 1,
+    initial: () => ({ phase: 'end' }),
+    phases: {
+      end: async (task, runtime, ctx) => {
+        const id = runtime.conversationId
+        const { generation, tool, error } = task.input
+        const starter = await host.want(Branches)?.starter(id, ctx)
+        await runtime.commit(async (tx) => {
+          const recipient =
+            (await tx.conversation(id))?.owner?.conversationId ??
+            starter ??
+            (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+          if (recipient === undefined)
+            throw new Error('Watchdog needs @ultimate to report a run it stopped')
+          // Pi upstream: @earendil-works/pi-durable@1.10.0 src/harness/generation.ts — holdRun settles a run's inputs before the run ends; settled here as failed, the terminated run does not count as an answer.
+          const { run } = await tx.doc(LiveDoc, id)
+          if (run) {
+            for (const input of run.inputs)
+              tx.settleSubmission(input, {
+                status: 'unanswered',
+                reason: REPEATED_FAILURE,
+                detail: error,
+              })
+            run.inputs = []
+          }
+          const failure: Failure = {
+            conversation: id,
+            title: (await tx.doc(host.metadata, id)).title ?? 'Untitled',
+            error,
+            step: tool,
+            hint: REPEAT_HINT,
+            retried: false,
+          }
+          if (recipient !== id)
+            await tx.appendEntry(id, { kind: StandingFailureEntry.kind, data: failure })
+          await tx.createTask(
+            Watchdog,
+            {
+              ...failure,
+              failedTask: generation,
+              recipient,
+              temporary: false,
+              until: runtime.now() + retryDelay(0),
+            },
+            { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
+          )
+          return {
+            status: 'terminal',
+            outcome: { status: 'completed', result: { terminate: true } },
+          }
+        }, ctx)
+      },
+    },
+    abort: (_task, runtime, ctx) =>
+      runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
+  })
+
   async function detectFaultedDelivery(task: TaskRecord<JsonValue, JsonValue, JsonValue>) {
     await host.harness().commit(async (tx) => {
       const receipts = await tx.doc(Receipts, ROOT_CONVERSATION_ID)
@@ -563,7 +629,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
 
   let recovery = Promise.resolve()
   host.implement(ChildFailures, {
-    holds: (reason) => reportedReasons.includes(reason),
+    holds: (reason) => reason === REPEATED_FAILURE || reportedReasons.includes(reason),
     continues: (input) => continuedFailure(input) !== undefined,
     continuations: async (tx, parent, child) => {
       const continuations = []
@@ -654,7 +720,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
   })
   return defineExtension({
     name: 'watchdog',
-    tasks: [Watchdog],
+    tasks: [Watchdog, EndRepeatingRun],
     hooks: [
       hook(GenerationTask, {
         async afterResponse(message, api, ctx) {
@@ -673,6 +739,21 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
               })
             }, ctx)
           await api.memo(once, true, ctx)
+        },
+        async afterTools(_assistant, _results, api, ctx) {
+          const failure = await host
+            .harness()
+            .commit((tx) => repeatedFailure(tx, api.conversationId), ctx)
+          if (!failure) return undefined
+          return {
+            tasks: [
+              hookTask(EndRepeatingRun, {
+                generation: api.taskId,
+                tool: failure.tool,
+                error: describeRepeat(failure),
+              }),
+            ],
+          }
         },
       }),
     ],

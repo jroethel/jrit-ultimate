@@ -8,7 +8,7 @@ import { apis, eventHost, openers, until, createTestExtensionHost } from '../../
 import { RunFailed } from '../../inbox/api.ts'
 import { BACKGROUND_CONTEXT as context, awaitWithContext } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
-import { obj } from '@earendil-works/pi-schema'
+import { obj, opt, str } from '@earendil-works/pi-schema'
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -37,6 +37,7 @@ import { Messages } from '../../messages/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import subagents from '../../subagents/server.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
+import { Branches } from '../../workspaces/api.ts'
 import { concludedIn } from '../../conversations/projection.ts'
 import { Metadata } from '../../../server/metadata.ts'
 
@@ -96,6 +97,11 @@ async function fixture(
   services.provided.set('conversations', { concludedIn })
   if (recover) services.provided.set(Recover.name, { recover })
   services.provided.set('workspaces', { doc: Workspaces, get: async () => undefined })
+  const starters = new Map<ConversationId, ConversationId>()
+  services.provided.set(Branches.name, {
+    starter: async (id: ConversationId) => starters.get(id),
+    working: async () => false,
+  })
   const events = eventHost(() => harness, 'test')
   const host = createTestExtensionHost({
     ...services,
@@ -176,6 +182,7 @@ async function fixture(
   }
   const hold = Promise.withResolvers<void>()
   let entered = false
+  const refusals: { calls: number; holdAt?: number } = { calls: 0 }
   registry.install(
     defineExtension({
       name: 'test',
@@ -189,6 +196,34 @@ async function fixture(
             entered = true
             await awaitWithContext(hold.promise, ctx)
             return { output: [{ type: 'text', text: 'released' }] }
+          },
+        }),
+        defineTool({
+          name: 'refuse',
+          description: 'Fail with the given text, or succeed without one',
+          parameters: obj({ error: opt(str()) }),
+          replay: 'safe',
+          execute: async (args, _api, ctx) => {
+            refusals.calls += 1
+            if (refusals.calls === refusals.holdAt) await awaitWithContext(hold.promise, ctx)
+            if (args.error !== undefined) throw new Error(args.error)
+            return { output: [{ type: 'text', text: 'fine' }] }
+          },
+        }),
+        defineTool({
+          name: 'bash',
+          description: 'Refuse, time out, or run and exit with code 1',
+          parameters: obj({ command: str() }),
+          execute: async ({ command }) => {
+            if (command === 'refused') throw new Error('Nothing in this command ran')
+            if (command === 'slow') throw new Error('Command timed out after 30 seconds')
+            return {
+              output: [],
+              isError: true,
+              diagnostics: [
+                { severity: 'error', code: 'exit_code', message: 'Command exited with code 1' },
+              ],
+            }
           },
         }),
       ],
@@ -253,6 +288,8 @@ async function fixture(
     root,
     registry,
     host,
+    starters,
+    refusals,
     failures: (since: number) => services.need(WatchdogApi).failures(since),
     ultimate,
     notices,
@@ -1461,4 +1498,104 @@ it('still reports a run with no model at once when it fails while the host sleep
     retried: false,
   })
   expect((await f.tasks())[0].input).not.toHaveProperty('cutOffBySleep')
+})
+
+type Call = Parameters<typeof fauxToolCall>
+const refuse = (text?: string): Call => ['refuse', text === undefined ? {} : { error: text }]
+function loop(rounds: Call[][]) {
+  let requests = 0
+  const respond: FauxResponseFactory = (transcript) => {
+    if (inputText(transcript) !== 'loop') return fauxAssistantMessage('ok')
+    const calls = rounds[requests++]
+    return calls
+      ? fauxAssistantMessage(
+          calls.map((call) => fauxToolCall(...call)),
+          { stopReason: 'toolUse' },
+        )
+      : fauxAssistantMessage('finished')
+  }
+  return { respond, requests: () => requests }
+}
+const same = Array.from({ length: 6 }, () => [refuse('No card was made')])
+
+it('ends a run at the third identical failure, tells the branch’s starter and the branch itself, and never continues it', async () => {
+  const looping = loop(same)
+  const f = await fixture(looping.respond)
+  const starter = await f.conversation('Coordinator')
+  const branch = await f.conversation('Ask the user')
+  f.starters.set(branch, starter)
+  const settled = await (await f.submit(branch, 'loop')).wait(context)
+  expect(settled).toMatchObject({ status: 'unanswered', reason: 'repeated_failure' })
+  await until(async () => (await f.entries(starter)).length === 1)
+  const card = (await f.entries(starter))[0].data as { error: string }
+  expect(card).toMatchObject({ conversation: branch, step: 'refuse', retried: false })
+  expect(card.error).toBe(
+    '`refuse` failed 3 times in a row with the same error, so this run was stopped: No card was made',
+  )
+  expect(await f.entries(branch, 'watchdog.standing-failure')).toHaveLength(1)
+  expect(await f.entries()).toHaveLength(0)
+  f.advance(2 * 60 * 60_000)
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect(looping.requests()).toBe(3)
+  expect(await f.entries(starter)).toHaveLength(1)
+})
+
+it.each<[string, Call[][]]>([
+  ['a success', [[refuse('a')], [refuse('a')], [refuse()], [refuse('a')], [refuse('a')]]],
+  ['another error', [[refuse('a')], [refuse('a')], [refuse('b')], [refuse('a')], [refuse('a')]]],
+  ['a parallel call that succeeds', Array.from({ length: 4 }, () => [refuse('a'), refuse()])],
+  ['one turn with three identical failures', [[refuse('a'), refuse('a'), refuse('a')]]],
+  [
+    'a command repeated until it passes',
+    Array.from({ length: 4 }, () => [['bash', { command: 'curl -sf localhost' }]]),
+  ],
+  ['a wait that times out', Array.from({ length: 4 }, () => [['bash', { command: 'slow' }]])],
+])('lets a run go on when the failures are broken by %s', async (_name, rounds) => {
+  const looping = loop(rounds)
+  const f = await fixture(looping.respond)
+  const branch = await f.conversation('Work')
+  const settled = await (await f.submit(branch, 'loop')).wait(context)
+  expect(settled.status).toBe('done')
+  expect(looping.requests()).toBe(rounds.length + 1)
+  expect(await f.tasks()).toHaveLength(0)
+})
+
+it('tells a subagent’s owner why its run was stopped, and shows @ultimate its own', async () => {
+  const f = await fixture(loop([...same, ...same]).respond)
+  const parent = await f.conversation('Coordinator')
+  const child = await f.conversation('Scout', parent)
+  const settled = await (await f.submit(child, 'loop')).wait(context)
+  expect(settled.status).toBe('unanswered')
+  await until(async () => (await f.entries(parent)).length === 1)
+  expect((await f.entries(parent))[0].data).toMatchObject({
+    conversation: child,
+    error: expect.stringContaining('No card was made'),
+  })
+  expect(await f.entries()).toHaveLength(0)
+  await (await f.submit(f.ultimate, 'loop')).wait(context)
+  await until(async () => (await f.entries(f.ultimate, 'watchdog.standing-failure')).length === 1)
+  expect(await f.entries()).toHaveLength(0)
+})
+
+it('counts identical failures across a host restart', async () => {
+  const looping = loop(same)
+  const f = await fixture(looping.respond)
+  const branch = await f.conversation('Work')
+  f.refusals.holdAt = 3
+  await f.submit(branch, 'loop')
+  await until(() => f.refusals.calls === 3)
+  await f.reopen()
+  await until(async () => (await f.entries()).length === 1)
+  expect(f.refusals.calls).toBe(4)
+  expect(looping.requests()).toBe(3)
+})
+
+it('counts a bash call that was refused before it ran', async () => {
+  const looping = loop(Array.from({ length: 6 }, () => [['bash', { command: 'refused' }]]))
+  const f = await fixture(looping.respond)
+  const branch = await f.conversation('Work')
+  await (await f.submit(branch, 'loop')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  expect(looping.requests()).toBe(3)
 })
