@@ -1,6 +1,6 @@
 import type { ExtensionHost } from '../../server/extensions.ts'
 
-const ENTRIES_PER_READ = 4000
+const ENTRIES_PER_READ = 500
 const TIMES = `coalesce(json_extract(record, '$.model[0].timestamp'), json_extract(record, '$.data.at')) AS at`
 
 type Newest = { through: number; ids: Map<string, number>; reading?: Promise<void> }
