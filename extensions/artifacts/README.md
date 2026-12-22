@@ -21,7 +21,17 @@ modification times. On the machine that published it, `list` stamps the source a
 which publishes it again from the source. No agent is involved. It returns the desktop link and, once mapped, the tailnet link, and emits `artifacts.published` (`slug`,
 `title`, `desktop`, `tailnet?`, `conversation`).
 
-**Nothing is ever deleted automatically.** Remove a page by deleting its folder in the root.
+**Deleting.** `delete` (the Artifacts tab's Delete) moves a local or global page to `<its root>/.trash/<slug>.<when>.<why>/`
+with one rename, so a crash leaves the page either published or restorable. `restore` puts it back and restarts its
+days. After 30 days in the trash the files are removed and only `.artifact.json` stays, for the address: a deleted or
+expired page answers 410 with what happened, when, and where its source was. The source file is never touched. A
+project page is deleted in its repository.
+
+**Expiry.** A local page moves to the trash 30 days after it was last published or restored; publishing it again
+restarts the days. `artifacts.expireDays` in `~/.ultimate/settings.json` changes the number, or `"never"`. **Keep**
+(the `keep` action, or `keep: true` on `publish`) exempts a page: an empty file `<root>/.kept/<slug>`, outside the
+page's folder, so publishing again leaves it. Global and project pages never expire. The Ultimate serving the pages
+looks once an hour and moves what is due in a durable task; a failure is a notice.
 
 ## Scopes: where pages live
 
@@ -53,7 +63,10 @@ by publishing it again from a branch.
 
 ## Actions
 
-- `list` returns `{ pages }`: every page in every scope, newest first, with its scope, address, links and folder.
+- `list` returns `{ pages, trash, expireDays }`: every page in every scope, newest first, with its scope, address,
+  links, folder and expiry; and every deleted or expired page.
+- `keep { slug, keep }` sets or clears Keep on a local page.
+- `delete { slug, scope }` returns `{ id }`; `restore { id, scope }` puts that copy back (`local` or `global`).
 - `refresh { path }` publishes the page at `path` again from its recorded source, on the machine that published it.
 - `move { slug, from, to }` (`local` or `global`) returns `{ path }`, the page's new address.
 

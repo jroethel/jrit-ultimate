@@ -8,6 +8,8 @@ import { acquireLock } from '../../lib/lock.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
 import { published, readMeta, resolveFile } from './files.ts'
+import { trashIn } from './trash.ts'
+import type { Trashed } from './trash.ts'
 
 export type Stored = { port?: number; tailnet?: string; tailnetError?: string }
 export type Tailnet = {
@@ -32,6 +34,23 @@ function list(title: string, links: [string, string][]) {
     .map(([href, label]) => `<li><a href="${escape(href)}">${escape(label)}</a></li>`)
     .join('')
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>body{font:16px system-ui;margin:2rem;color-scheme:light dark}li{margin:.4rem 0}</style><h1>${escape(title)}</h1><ul>${items}</ul>`
+}
+
+const dateOf = (at: number) =>
+  new Date(at).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' })
+
+function farewell({ slug, title, source, machine, conversation, project, gone }: Trashed) {
+  const origin = [
+    source &&
+      `Its source was <code>${escape(source)}</code>${machine ? ` on ${escape(machine)}` : ''}.`,
+    conversation &&
+      `Conversation #${conversation}${project ? ` in ${escape(project)}` : ''} published it.`,
+  ].filter(Boolean)
+  const next =
+    gone.until > Date.now()
+      ? `Restore it until ${dateOf(gone.until)}: in Ultimate, open Artifacts, then Trash.`
+      : `It is no longer in the trash. Publish it again as <code>${escape(slug)}</code> to bring this address back.`
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>body{font:16px/1.5 system-ui;margin:15vh auto;padding:0 1.5rem;max-width:36rem;color-scheme:light dark}code{overflow-wrap:anywhere}</style><h1>${escape(title)}</h1><p>This page ${gone.why === 'expired' ? 'expired' : 'was deleted'} on ${dateOf(gone.at)}.</p><p>${next}</p><p>${origin.join(' ')}</p>`
 }
 
 const FIRST_PORT = 4790
@@ -96,14 +115,21 @@ export function artifactServer(root: string, roots: Roots = async () => []) {
       /^\/([a-z0-9][a-z0-9-]*)(\/.*)?$/.exec(prefixed ? (prefixed[2] ?? '') : pathname) ?? []
     let scopeRoot: string | undefined
     let meta: Awaited<ReturnType<typeof readMeta>>
-    for (const candidate of slug ? (prefixed ? await roots(prefixed[1]) : [root]) : []) {
+    const candidates = slug ? (prefixed ? await roots(prefixed[1]) : [root]) : []
+    for (const candidate of candidates) {
       const found = await readMeta(join(candidate, slug))
       if (found && (!meta || (found.updated ?? 0) > (meta.updated ?? 0))) {
         meta = found
         scopeRoot = candidate
       }
     }
-    if (!meta || !scopeRoot) return send(404, 'Not published.')
+    if (!meta || !scopeRoot) {
+      for (const candidate of candidates) {
+        const record = (await trashIn(candidate)).find((page) => page.slug === slug)
+        if (record) return send(410, farewell(record), html)
+      }
+      return send(404, 'Not published.')
+    }
     if (meta.movedTo) return send(301, '', { Location: `${meta.movedTo}${rest?.slice(1) ?? ''}` })
     if (!rest) return send(301, '', { Location: `${base}/${slug}/` })
     const found = await resolveFile(join(scopeRoot, slug), rest)

@@ -71,6 +71,15 @@ export function searchedArtifacts(pages: readonly Artifact[], query: string) {
 export const inScope = (pages: readonly Artifact[], scope: ScopeFilter) =>
   scope === 'all' ? pages : pages.filter((page) => page.scope === scope)
 
+const SOON_DAYS = 7
+
+export function expiryOf(page: ArtifactPage, now: number) {
+  if (page.expires === undefined) return undefined
+  const days = Math.ceil((page.expires - now) / 864e5)
+  if (days > SOON_DAYS) return { soon: false, when: dayWord(page.expires, now) }
+  return { soon: true, when: days <= 1 ? 'within a day' : `in ${days} days` }
+}
+
 export type ArtGroup = { key: string; label: string; items: Artifact[] }
 
 const dayStart = (at: number) => new Date(at).setHours(0, 0, 0, 0)

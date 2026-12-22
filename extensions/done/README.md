@@ -113,7 +113,9 @@ It shares Done's search box (`/`) and Unread chip, has scope chips (All, Global,
 List or Board (Columns or Rows) grouped by Date, Conversation, Project or Scope; phones show the list by date. A card
 shows the scope badge, project, time, title, page count and source conversation. The reading pane has **Open page**
 (the tailnet link over the tailnet), the source conversation, **Move to Global/Local**, the desktop and tailnet links
-and the folder to copy, and the other pages of a folder. A page is unread while Done's row for its slug is unread;
+and the folder to copy, and the other pages of a folder. **Keep** and **Delete** are there and on each card, which
+shows when a local page expires (amber in its last 7 days). Under the list, Undo follows a delete and **Trash** lists
+what can be restored. A page is unread while Done's row for its slug is unread;
 opening it marks that row read. Its view is durable UI state under `ext.done.artifacts.*`.
 
 ## Actions

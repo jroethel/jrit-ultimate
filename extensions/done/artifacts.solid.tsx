@@ -43,6 +43,15 @@ import {
 } from '@/sdk/solid'
 import type { Scope } from '../artifacts/refs.ts'
 import { ListAction, MoveAction, RefreshAction } from '../artifacts/refs.ts'
+import {
+  CardActions,
+  DeleteButton,
+  ExpiryLine,
+  KeepToggle,
+  TrashBar,
+  createRemoval,
+} from './artifacts-keep.solid.tsx'
+import type { Removal } from './artifacts-keep.solid.tsx'
 import { openOnCanvas } from '../canvas/ui.solid.tsx'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import {
@@ -57,6 +66,7 @@ import {
   artifactsOf,
   asArtGrouping,
   asScope,
+  expiryOf,
   groupArtifacts,
   inScope,
   keyOf,
@@ -210,10 +220,16 @@ function Card(props: {
   current: boolean
   board: boolean
   now: number
+  removal: Removal
   select: (page: Artifact) => void
 }) {
+  const expiry = () => expiryOf(props.page, props.now)
   return (
-    <li data-artifact={keyOf(props.page)} data-unread={props.page.read ? undefined : ''}>
+    <li
+      class="group/artifact relative"
+      data-artifact={keyOf(props.page)}
+      data-unread={props.page.read ? undefined : ''}
+    >
       <Button
         aria-current={props.current ? 'true' : undefined}
         aria-label={`Open ${props.page.title} (${scopeWord[props.page.scope]}${props.page.read ? '' : ', unread'})`}
@@ -256,11 +272,21 @@ function Card(props: {
         >
           {props.page.title}
         </span>
-        <span class={meta}>
+        <span class={cn(meta, 'pr-14')}>
           {plural(props.page.pages.length, 'page')}
           <Show when={props.page.conversation}>{(id) => <> · #{id()}</>}</Show>
+          <Show when={props.page.kept}> · kept</Show>
+          <Show when={expiry()}>
+            {(due) => (
+              <>
+                {' · '}
+                <span class={cn(due().soon && 'text-warning')}>expires {due().when}</span>
+              </>
+            )}
+          </Show>
         </span>
       </Button>
+      <CardActions page={props.page} removal={props.removal} />
     </li>
   )
 }
@@ -313,6 +339,7 @@ function Reading(props: {
   page: Artifact
   now: number
   phone: boolean
+  removal: Removal
   onMoved: () => void
   onRefreshed: () => void
   onBack: () => void
@@ -377,6 +404,7 @@ function Reading(props: {
               First published {dayWord(props.page.published!, props.now)}.
             </Show>
           </p>
+          <ExpiryLine now={props.now} page={props.page} />
           <SourceLine onRefreshed={props.onRefreshed} page={props.page} />
           <div class="mt-4 flex flex-wrap items-center gap-2">
             <Show
@@ -448,6 +476,8 @@ function Reading(props: {
                 Move to {scopeWord[other()]}
               </Button>
             </Show>
+            <KeepToggle page={props.page} removal={props.removal} />
+            <DeleteButton page={props.page} removal={props.removal} />
           </div>
           <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-border/60 pt-5 font-mono text-[0.75rem]">
             <Show when={props.page.desktop}>
@@ -563,6 +593,7 @@ export function ArtifactsSurface() {
   const [query, setQuery] = createSignal('')
   const [stored] = useUiState<ScopeFilter>(ART_SCOPE, 'all')
   const [unreadOn, setUnreadOn] = useUiState<boolean>(ART_UNREAD, false)
+  const removal = createRemoval(() => list.refetch())
   const matching = createMemo(() => searchedArtifacts(pages(), query()))
   const rows = createMemo(() =>
     inScope(unreadOn() ? matching().filter((page) => !page.read) : matching(), asScope(stored())),
@@ -688,6 +719,7 @@ export function ArtifactsSurface() {
                       current={!phone() && !!selected()?.open && keyOf(page()) === selected()?.key}
                       now={now()}
                       page={page()}
+                      removal={removal}
                       select={select}
                     />
                   )}
@@ -698,6 +730,14 @@ export function ArtifactsSurface() {
         </For>
       </div>
     </Show>
+  )
+  const trash = () => (
+    <TrashBar
+      days={list.data()?.expireDays}
+      now={now()}
+      removal={removal}
+      trash={list.data()?.trash ?? []}
+    />
   )
   const pane = () => (
     <Show
@@ -715,6 +755,7 @@ export function ArtifactsSurface() {
           now={now()}
           onMoved={() => void list.refetch().then(() => setSelected(null))}
           onRefreshed={() => void list.refetch()}
+          removal={removal}
           onBack={close}
           onClose={!phone() && board() ? close : undefined}
           page={page()}
@@ -740,10 +781,13 @@ export function ArtifactsSurface() {
       <Show
         when={pages().length > 0}
         fallback={
-          <Empty
-            text="Pages agents publish land here: local to this machine, global for all your machines, or in a project."
-            title="Nothing published yet"
-          />
+          <>
+            <Empty
+              text="Pages agents publish land here: local to this machine, global for all your machines, or in a project."
+              title="Nothing published yet"
+            />
+            {trash()}
+          </>
         }
       >
         <Show
@@ -755,6 +799,7 @@ export function ArtifactsSurface() {
                 <div class="flex min-h-0 flex-1 flex-col">
                   {head()}
                   {groupsView()}
+                  {trash()}
                 </div>
               }
             >
@@ -769,6 +814,7 @@ export function ArtifactsSurface() {
                 <div class="flex min-h-0 min-w-0 flex-1 flex-col">
                   {head()}
                   {groupsView()}
+                  {trash()}
                 </div>
                 <Show when={reading()}>
                   <div
@@ -791,6 +837,7 @@ export function ArtifactsSurface() {
                 <div class="flex min-h-0 flex-1 flex-col">
                   {head()}
                   {groupsView()}
+                  {trash()}
                 </div>
               </div>
               {pane()}

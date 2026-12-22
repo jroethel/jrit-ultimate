@@ -52,6 +52,7 @@ export type Meta = {
   machine?: string
   source?: string
   stamp?: string
+  renewed?: number
   movedTo?: string
 }
 export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo'>
