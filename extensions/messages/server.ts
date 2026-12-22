@@ -39,7 +39,7 @@ import {
   questionsParameter,
 } from './questions.ts'
 import { callerOf } from './caller.shared.ts'
-import { AskAnswers, answerText } from './answer.ts'
+import { AskAnswers, answerText, linkFullAnswer } from './answer.ts'
 import { ASK } from './ask.shared.ts'
 import { AnswerAction, CallerAction, DismissAction, SettleAction } from './refs.ts'
 import type { Reply, Via } from './refs.ts'
@@ -390,6 +390,13 @@ export default function messages(host: ExtensionHost) {
                       (part) => part.type === 'toolCall' && part.id === message.toolCallId,
                     )
                   : undefined
+              if (call?.type === 'toolCall' && call.arguments.final === false) {
+                const card = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.findLast(
+                  (m) => m.from === api.conversationId && m.call === message.toolCallId,
+                )
+                if (card) card.asked = assistant
+                continue
+              }
               const text = call?.type === 'toolCall' ? call.arguments.text : undefined
               ;(await tx.doc(AskAnswers, api.conversationId)).answers[assistant] =
                 typeof text === 'string' ? text : ''
@@ -400,6 +407,11 @@ export default function messages(host: ExtensionHost) {
           if (!asked) return undefined
           await observeRun(api.conversationId, api.taskId, ctx)
           return { tasks: [hookTask(EndRun, null)] }
+        },
+        afterRun: async (run, api, ctx) => {
+          if (run.reason === 'answer')
+            await host.harness().commit((tx) => linkFullAnswer(tx, api.conversationId, run), ctx)
+          return undefined
         },
       }),
       hook(ToolTask, {
@@ -422,7 +434,7 @@ export default function messages(host: ExtensionHost) {
             ? ''
             : ` #${starter} started you. For work #${starter} gave you or answers to your ask cards, your final answer reaches #${starter} automatically (waking it once nothing is under way — no subagent, test run or landing pending — otherwise as a note); never call message to repeat it. Direct chat the user types in your conversation stays between you and them (#${starter} gets a quiet note); your own messages to #${starter} arrive as notes too, so when it must act now (relaying the user's words to another branch, or blocked on it), send message with wake: true.`
         const asking = input.agent.tools.some((tool) => tool.name === ASK)
-          ? ' Your final answer is what the user reads in your conversation; to ask them a decision, call ask, which is your final answer.'
+          ? ' Your final answer is what the user reads in your conversation; to ask them a decision, call ask, which is your final answer unless you pass final: false and write your full answer after it.'
           : ''
         return `Use message to contact #id or @name.${asking} A message is one-way: it steers or queues the recipient's work, and no answer comes back from it. A subagent or branch you started answers with its report when it stops. Each input says where your final answer goes; when it says your answer is not sent and the sender needs to hear from you, message it.${upward}\n${agents.map((a) => `@${a.name} — ${a.description}`).join('\n')}`
       }),
@@ -527,11 +539,16 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: ASK,
         description:
-          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision. The user may answer from the Inbox without the chat: put drafts in a question\'s text or an option\'s preview, and name who acts ("I post it", "<name> posts it"), never "you".',
+          'Ask the user a decision or an approval with an answer card. text says in a line or two where this fits in the work, questions decide. The card is your final answer: the run ends after this tool round, and text also goes where your final answer goes. When you also owe the user an answer or a report longer than that, pass final: false: the card goes out, your run goes on, and you write it as your final message, which arrives word for word beside the card. Never write it before the call in the same message: it can be lost on the way. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision. The user may answer from the Inbox without the chat: put drafts in a question\'s text or an option\'s preview, and name who acts ("I post it", "<name> posts it"), never "you".',
         parameters: obj({
           text: str({ minLength: 1 }),
           questions: questionsParameter,
           images: opt(imagesParameter),
+          final: opt(
+            bool({
+              description: 'false: your full answer follows the card as your final message.',
+            }),
+          ),
         }),
         ...safeToRerun(
           'The task-scoped receipt deduplicates admission; the memo returns the same id on replay.',
@@ -548,6 +565,7 @@ export default function messages(host: ExtensionHost) {
                   to: 'user',
                   text: input.text,
                   questions: input.questions,
+                  ...(input.final === false ? { final: false as const } : {}),
                   images:
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },
@@ -574,7 +592,11 @@ export default function messages(host: ExtensionHost) {
             output: [
               {
                 type: 'text',
-                text: `Asked as message ${id}.${closing} Your run ends with this round.`,
+                text: `Asked as message ${id}.${closing} ${
+                  input.final === false
+                    ? 'Your run goes on: write your full answer now, as your final message. Do not repeat the questions; the user sees the card with it.'
+                    : 'Your run ends with this round.'
+                }`,
               },
             ],
           }

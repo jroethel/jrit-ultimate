@@ -286,6 +286,7 @@ async function fixture(sendGate?: {
   )
   const observed: string[] = []
   const transcripts: string[] = []
+  let fullAnswer = (): ReturnType<FauxResponseFactory> => fauxAssistantMessage('The full answer')
   const route: FauxResponseFactory = (transcript) => {
     prepared.faux!.appendResponses([route])
     transcripts.push(JSON.stringify(transcript.messages))
@@ -343,6 +344,25 @@ async function fixture(sendGate?: {
         ],
         { stopReason: 'toolUse' },
       )
+    if (last.role === 'user' && text === 'ASKTHENANSWER')
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('ask', {
+            text: 'Where this fits',
+            questions: [
+              {
+                text: 'Ship it?',
+                kind: 'confirm',
+                description: 'It is tested. ',
+                explanation: '**Numbers**',
+              },
+            ],
+            final: false,
+          }),
+        ],
+        { stopReason: 'toolUse' },
+      )
+    if (last.role === 'toolResult' && text.includes('Your run goes on')) return fullAnswer()
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKHOLD'))
       return fauxAssistantMessage(
         [
@@ -467,6 +487,9 @@ async function fixture(sendGate?: {
     reactorsSettled: events.settled,
     observed,
     transcripts,
+    answerFully: (next: typeof fullAnswer) => {
+      fullAnswer = next
+    },
   }
 }
 it('records a one-way input answer without returning it to the sender', async () => {
@@ -900,6 +923,57 @@ it('sends the starter the ask when input queued during its round lands after it'
   f.hold.release()
   await until(async () => (await b.sent()).some((m) => m.to === 1))
   expect((await b.sent()).find((m) => m.to === 1)?.text).toBe('Held card')
+})
+// #126933: text written beside the call came back from the provider as a thinking summary, so the answer never arrived.
+it('posts a card with final: false, runs on to the full answer and links it to the card', async () => {
+  const f = await fixture()
+  await (
+    await f.opened.root.submit({ type: 'input', content: 'ASKTHENANSWER' }, context)
+  ).wait(context)
+  await f.opened.root.waitForIdle(context)
+  const view = await f.opened.root.context(context)
+  const answer = view.entries.at(-1)!
+  expect(answer.model?.[0]).toMatchObject({
+    role: 'assistant',
+    content: [{ type: 'text', text: 'The full answer' }],
+  })
+  expect((await f.log())!.messages).toMatchObject([
+    {
+      to: 'user',
+      text: 'Where this fits',
+      state: 'delivered',
+      full: answer.id,
+      questions: [{ text: 'Ship it?', description: 'It is tested.', explanation: '**Numbers**' }],
+    },
+  ])
+})
+it('finishes the full answer when the user answers its card first, and reads their answer after it', async () => {
+  const f = await fixture()
+  const writing = gate()
+  f.answerFully(async () => {
+    await writing.promise
+    return fauxAssistantMessage('The full answer')
+  })
+  await f.opened.root.submit({ type: 'input', content: 'ASKTHENANSWER' }, context)
+  await until(() => f.observed.some((text) => text.includes('Your run goes on')))
+  const card = (await f.log())!.messages.at(-1)!
+  await f.service().answer(card.id, 'Yes', context)
+  writing.release()
+  await until(() => f.observed.some((text) => text.includes(`Answer to message ${card.id}:`)))
+  await f.opened.root.waitForIdle(context)
+  const said = (await f.opened.root.context(context)).entries.flatMap((entry) => {
+    const message = entry.model?.[0]
+    return entry.kind === 'pi.assistant' || entry.kind === 'board.message'
+      ? [{ id: entry.id, text: JSON.stringify(message?.content) }]
+      : []
+  })
+  expect(said.map(({ text }) => text)).toEqual([
+    expect.stringContaining('Where this fits'),
+    expect.stringContaining('The full answer'),
+    expect.stringContaining(`Answer to message ${card.id}:`),
+    expect.any(String),
+  ])
+  expect((await f.log())!.messages[0]).toMatchObject({ state: 'answered', full: said[1].id })
 })
 it('atomically admits only one answer-card reply through the Messages service', async () => {
   const f = await fixture()

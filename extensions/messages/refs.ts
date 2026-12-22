@@ -14,11 +14,14 @@ export type { Answer, DeliveredMessage, Remote, Via } from '../entries/refs.ts'
 /**
  * One question an agent asks the user with a message, as the `message` tool's `questions` argument declares it: the
  * answer card renders exactly this. `ref` is the number the message gives it ("2") and an option's `key` its letter
- * ("a"), so an answer can name them. An option's `preview` is Markdown shown beside it (a diff, a sketch); `scale`
- * bounds a numbered rating with its end labels; `placeholder` hints a typed answer.
+ * ("a"), so an answer can name them. `description` is the one or two sentences always shown under the title, and
+ * `explanation` the Markdown behind them, closed until the user opens it. An option's `preview` is Markdown shown beside
+ * it (a diff, a sketch); `scale` bounds a numbered rating with its end labels; `placeholder` hints a typed answer.
  */
 export type Question = {
   text: string
+  description?: string
+  explanation?: string
   kind: 'choice' | 'multi' | 'confirm' | 'text' | 'scale'
   ref?: string
   options?: {
@@ -60,6 +63,12 @@ export type Message = {
   remote?: Remote
   /** The questions a reply-expected message to the user asks, answered on its card. */
   questions?: Question[]
+  /** Asked with `final: false`: the asker's run went on after the card, to write its full answer. */
+  final?: false
+  /** The asker's entry that made a `final: false` card's call. */
+  asked?: EntryId
+  /** The final message of the run that asked a `final: false` card: the full answer that belongs with it. */
+  full?: EntryId
   /**
    * Why a question to the user closed without the user: its asker replaced it with question `replacedBy` (the user
    * may still answer it), or its asker was concluded.
