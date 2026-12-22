@@ -232,10 +232,11 @@ export async function noteFor(tx: Tx, conversationId: ConversationId, now: numbe
   const headMovesBeforeInput = (await tx.doc(QueuedInputs, conversationId)).items.findLast(
     (item) => item.mode === 'write' && item.entry.head !== undefined,
   )?.id
+  const sentAt = seen.headOrWritePlacingIt
   const cutSinceSent =
     headMovesBeforeInput !== undefined ||
-    ((head ?? 0) !== seen.headOrWritePlacingIt &&
-      (await tx.submission(seen.headOrWritePlacingIt as SubmissionId))?.entry !== head)
+    sentAt === undefined ||
+    ((head ?? 0) !== sentAt && (await tx.submission(sentAt as SubmissionId))?.entry !== head)
   const sent = seen.sent ?? []
   if (!open.length && !sent.length) return undefined
   const list = listText(open)

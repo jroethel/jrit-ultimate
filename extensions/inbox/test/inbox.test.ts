@@ -46,7 +46,10 @@ function fakeTx() {
         return docs.get(key)
       },
       latestHeadMarker: async () => heads.at(-1),
-      submission: async (id: number) => placed.get(id),
+      submission: async (id: number | undefined) => {
+        if (id === undefined) throw new TypeError('submission read without an id')
+        return placed.get(id)
+      },
       conversation: async (id: number) =>
         owners.has(id) ? { owner: { conversationId: owners.get(id) } } : {},
     } as unknown as Tx,
@@ -165,6 +168,22 @@ it('tells @ultimate the whole list once, then only what changed', async () => {
   for (const id of [1, 3, 4]) await mark(tx, id)
   expect(await noted(tx)).toBe('No to-dos are open.')
   expect(await noted(tx)).toBeUndefined()
+})
+
+it.each([
+  ['never written', {}],
+  ['written before it held what was sent', { key: 'Yours:\n- 1: Mine' }],
+])('sends the whole list once over a last-sent record %s', async (_, seen) => {
+  const { tx, docs, heads } = fakeTx()
+  docs.set(`todos.seen:${ULTIMATE}`, seen)
+  expect(await noted(tx)).toBeUndefined()
+  heads.push({ id: 80 })
+  expect(await noted(tx)).toBeUndefined()
+  await add(tx, 'Mine', 'ultimate')
+  expect(await noted(tx)).toBe('Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine')
+  expect(await noted(tx)).toBeUndefined()
+  await add(tx, 'Next', 'ultimate')
+  expect(await noted(tx)).toMatch(/changes only.*\n- Added 2 \(ultimate\): Next$/)
 })
 
 it('repeats the whole list once when a compaction is placed with the input', async () => {
