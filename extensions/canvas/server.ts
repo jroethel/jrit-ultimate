@@ -6,7 +6,7 @@ import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { UserInputEvent } from '../../shared/events.ts'
-import type { ArtifactPage } from '../artifacts/api.ts'
+import type { ArtifactPage, TrashedPage } from '../artifacts/api.ts'
 import { picker } from './picker.shared.ts'
 import { anchorOf, framed, noteOf, pageOf, pinsText, typeOf } from './pins.shared.ts'
 import { CanvasDoc, DraftAction, EditAction, PageAction, PinAction, SendAction } from './refs.ts'
@@ -34,12 +34,18 @@ async function pageAt(tx: Tx, path: string) {
 }
 
 async function published(host: ExtensionHost, path: string, signal: AbortSignal) {
-  const { pages } = (await host.invoke('artifacts', 'list', null, signal)) as {
+  const { pages, trash } = (await host.invoke('artifacts', 'list', null, signal)) as {
     pages: ArtifactPage[]
+    trash: TrashedPage[]
   }
   const page = pages
     .filter((candidate) => path.startsWith(candidate.path))
     .toSorted((a, b) => b.path.length - a.path.length)[0]
+  const gone = page ? undefined : trash.find((candidate) => path.startsWith(candidate.path))
+  if (gone)
+    throw new Error(
+      `${gone.title} ${gone.gone.why === 'expired' ? 'expired' : 'was deleted'} on ${new Date(gone.gone.at).toLocaleDateString('en', { day: 'numeric', month: 'long' })}. ${gone.gone.until > Date.now() ? 'Restore it from the Trash on the Artifacts tab.' : 'Publish it again to bring it back.'}`,
+    )
   if (!page)
     throw new Error(
       `No published page at ${path}; open one from the Artifacts tab, or publish it first.`,

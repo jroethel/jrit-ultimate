@@ -1,4 +1,4 @@
-/** Published pages: the event a publish emits and the actions that list and move pages. Browser-safe. */
+/** Published pages: the event a publish emits and the actions that list, move, keep and delete pages. Browser-safe. */
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { defineEvent } from '../../shared/events.ts'
 import { actionRef } from '../../shared/extension-api.ts'
@@ -25,6 +25,7 @@ export const Published = defineEvent<{
  * `/_project/<key>/<slug>/`), `desktop` and `tailnet` its links; `published` and `updated` are epoch ms, absent on
  * pages published before they were recorded; `folder` is where its files are; `source` is the file or folder it was
  * published from, and `onDisk`, set only on the machine that published it, says whether that source still matches.
+ * `kept` marks a local page that never expires; `expires` is when any other local page moves to the trash.
  */
 export type ArtifactPage = {
   slug: string
@@ -42,10 +43,43 @@ export type ArtifactPage = {
   machine?: string
   source?: string
   onDisk?: 'same' | 'changed' | 'missing'
+  kept?: boolean
+  expires?: number
 }
 
-/** Every page in every scope this machine serves, newest first. */
-export const ListAction = actionRef<null, { pages: ArtifactPage[] }>('artifacts', 'list')
+/** When and why a page went, and until when the trash holds its files; after that only its record is left. */
+export type Gone = { at: number; why: 'deleted' | 'expired'; until: number }
+
+/** A deleted or expired page: `id` names this copy, restorable until `gone.until`. */
+export type TrashedPage = Pick<ArtifactPage, 'slug' | 'title' | 'path'> & {
+  id: string
+  scope: 'local' | 'global'
+  gone: Gone
+}
+
+/**
+ * Every page in every scope this machine serves, newest first; every deleted or expired page; and after how many days
+ * without a publish a local page expires (`null`: never).
+ */
+export const ListAction = actionRef<
+  null,
+  { pages: ArtifactPage[]; trash: TrashedPage[]; expireDays: number | null }
+>('artifacts', 'list')
+
+/** Marks the local page `slug` as kept, so it never expires, or takes the mark off. */
+export const KeepAction = actionRef<{ slug: string; keep: boolean }, null>('artifacts', 'keep')
+
+/** Moves a local or global page to the trash and returns its `id` there; its source file is never touched. */
+export const DeleteAction = actionRef<{ slug: string; scope: 'local' | 'global' }, { id: string }>(
+  'artifacts',
+  'delete',
+)
+
+/** Puts the page `id` from the trash back at its address; its days start again. */
+export const RestoreAction = actionRef<{ id: string; scope: 'local' | 'global' }, null>(
+  'artifacts',
+  'restore',
+)
 
 /**
  * Moves a page between `local` and `global`, leaving a redirect at its old address; a project page moves only by
