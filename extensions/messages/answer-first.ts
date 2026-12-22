@@ -1,6 +1,7 @@
 import { LiveDoc } from '@earendil-works/pi-durable'
-import type { ConversationId, EntryRecord, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { SCAN_PAGE } from '../../lib/images.ts'
+import { isUltimate } from './questions.ts'
 import { directUserInput } from './route.ts'
 
 const POINTS_ABOVE_THE_CARD =
@@ -11,32 +12,28 @@ export async function refuseCardWithoutAnswer(
   conversationId: ConversationId,
   card: { text: string; questions: readonly { text: string }[] },
 ) {
-  const first = (await tx.doc(LiveDoc, conversationId)).run?.first
-  if (first === undefined) return
-  const wroteText: boolean[] = []
-  let startedByTheUser = false
-  let cursor: Parameters<Tx['scanEntries']>[2]
-  do {
-    const page = await tx.scanEntries(
-      { conversationId, minEntryId: first, order: 'ascending' },
-      SCAN_PAGE,
-      cursor,
-    )
-    for (const entry of page.items as EntryRecord[]) {
-      const message = entry.model?.[0]
-      if (message?.role === 'assistant')
-        wroteText.push(message.content.some((part) => part.type === 'text' && part.text.trim()))
-      else if (!wroteText.length) startedByTheUser ||= directUserInput(entry)
-    }
-    cursor = page.next
-  } while (cursor !== undefined)
-  const pointsAbove = [card, ...card.questions].some(({ text }) => POINTS_ABOVE_THE_CARD.test(text))
-  if (pointsAbove && !wroteText.at(-1))
+  const newest = await tx.scanEntries({ conversationId, order: 'descending' }, SCAN_PAGE)
+  const caller = newest.items
+    .map((entry) => entry.model?.[0])
+    .find((message) => message?.role === 'assistant')
+  if (caller?.content.some((part) => part.type === 'text' && part.text.trim())) return
+  if ([card, ...card.questions].some(({ text }) => POINTS_ABOVE_THE_CARD.test(text)))
     throw new Error(
       'No card was made: it points at something "above", but your message has no text. Write that text first, then call ask again in the same message; or put it in the card and drop "above".',
     )
-  if (startedByTheUser && !wroteText.includes(true))
+  if ((await isUltimate(tx, conversationId)) || (await startedByTheUser(tx, conversationId)))
     throw new Error(
-      'No card was made: the user wrote to you and this run has no answer yet. Write your answer to them as text first, then call ask again in the same message.',
+      'No card was made: the message that calls ask has no text, and text from earlier in the run does not count. Write the answer or the report as text in this same message, then call ask again.',
     )
+}
+
+async function startedByTheUser(tx: Tx, conversationId: ConversationId) {
+  const first = (await tx.doc(LiveDoc, conversationId)).run?.first
+  if (first === undefined) return false
+  const { items } = await tx.scanEntries(
+    { conversationId, minEntryId: first, order: 'ascending' },
+    SCAN_PAGE,
+  )
+  const answered = items.findIndex((entry) => entry.model?.[0]?.role === 'assistant')
+  return items.slice(0, answered).some(directUserInput)
 }

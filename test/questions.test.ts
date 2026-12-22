@@ -103,7 +103,9 @@ async function fixture() {
     if (last.role === 'user' && text.startsWith('SEND ')) {
       const { to, ...args } = JSON.parse(text.slice(5))
       return fauxAssistantMessage(
-        [to === 'user' ? fauxToolCall('ask', args) : fauxToolCall('message', { to, ...args })],
+        to === 'user'
+          ? [fauxText('Here is where it stands.'), fauxToolCall('ask', args)]
+          : [fauxToolCall('message', { to, ...args })],
         { stopReason: 'toolUse' },
       )
     }

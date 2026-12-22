@@ -310,6 +310,7 @@ async function fixture(sendGate?: {
       } = JSON.parse(command.slice(5))
       return fauxAssistantMessage(
         [
+          ...(to === 'user' ? [fauxText('Here is where it stands.')] : []),
           to === 'user'
             ? fauxToolCall('ask', { text: body, questions, ...(images ? { images } : {}) })
             : fauxToolCall('message', { to, text: body, ...(images ? { images } : {}), ...rest }),
@@ -1164,9 +1165,12 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
         ],
         { stopReason: 'toolUse' },
       ),
-      fauxAssistantMessage([fauxToolCall('ask', { text: 'Direct', questions }, { id: 'm' })], {
-        stopReason: 'toolUse',
-      }),
+      fauxAssistantMessage(
+        [fauxText('Sent.'), fauxToolCall('ask', { text: 'Direct', questions }, { id: 'm' })],
+        {
+          stopReason: 'toolUse',
+        },
+      ),
       fauxAssistantMessage('Complete'),
     ])
     await (
@@ -2471,83 +2475,82 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
 const card = (text = 'Ship it?', question = 'Go?') =>
   fauxToolCall('ask', { text, questions: [{ text: question, kind: 'confirm' }] })
 const typed = { kind: 'pi.user', data: { device: 'desktop chrome on macos' } }
+const report = { kind: 'board.message', data: { id: 9, from: 7, text: 'Built' } }
 async function askRun(
+  who: 'ultimate' | 'thread' | 'branch',
   entry: { kind: string; data: JsonValue } | undefined,
   ...rounds: Parameters<typeof fauxAssistantMessage>[0][]
 ) {
   const f = await fixture()
+  const asker = who === 'ultimate' ? f.opened.root : f.recipient
+  if (who === 'thread')
+    await f.opened.harness.commit(async (tx) => {
+      Object.assign(await tx.doc(Thread, asker.id), {
+        source: ROOT_CONVERSATION_ID,
+        root: ROOT_CONVERSATION_ID,
+      })
+    }, context)
   f.faux.setResponses([
     ...rounds.map((content) => fauxAssistantMessage(content, { stopReason: 'toolUse' })),
     fauxAssistantMessage('Ended without a card'),
   ])
   await (
-    await f.opened.root.submit(
+    await asker.submit(
       { type: 'input', content: 'What is left?', ...(entry ? { entry } : {}) },
       context,
     )
   ).wait(context)
-  const results = (await f.opened.root.context(context)).entries.filter(
-    (e) => e.kind === 'pi.tool-result',
-  )
+  const results = (await asker.context(context)).entries.filter((e) => e.kind === 'pi.tool-result')
   return { messages: (await f.log())!.messages, results: JSON.stringify(results) }
 }
-// Card 1652: the user asked a question and got a card instead of an answer.
-it('refuses a card in a run the user typed that has no answer yet, leaving no card', async () => {
-  const { messages, results } = await askRun(typed, [card()])
+const progress = [fauxText('Checking what is left.'), fauxToolCall('noop', {})]
+// Card 1652: the user asked a question and got progress lines, then a card instead of an answer.
+it.each([
+  ['@ultimate wrote only progress lines before it', 'ultimate', typed, [progress, [card()]]],
+  ["@ultimate read a branch's report", 'ultimate', report, [[card()]]],
+  ["a thread of @ultimate read a branch's report", 'thread', report, [[card()]]],
+  ['the user typed to a branch', 'branch', typed, [progress, [card()]]],
+] as const)('refuses a card without text beside it when %s', async (_name, who, entry, rounds) => {
+  const { messages, results } = await askRun(who, entry, ...rounds.map((round) => [...round]))
   expect(messages).toEqual([])
-  expect(results).toContain('this run has no answer yet')
+  expect(results).toContain('the message that calls ask has no text')
 })
 // Card 1632: "The before/after table is in my message above", which was never written.
 it.each([
   ['its text', card('The table is in my message above; nothing changes until you answer.')],
   ['a question', card('Decide', 'Pick from the list above?')],
 ])('refuses a card when %s points above a message without text', async (_where, call) => {
-  const { messages, results } = await askRun(
-    undefined,
-    [fauxText('Checking.'), fauxToolCall('noop', {})],
-    [call],
-  )
+  const { messages, results } = await askRun('branch', undefined, progress, [call])
   expect(messages).toEqual([])
   expect(results).toContain('points at something')
 })
 it.each([
-  ['the answer beside the card', typed, [[fauxText('Two are left.'), card('Details above. Go?')]]],
   [
-    'text earlier in the run',
+    'the answer beside it',
+    'ultimate',
     typed,
-    [[fauxText('Two are left.'), fauxToolCall('noop', {})], [card()]],
+    [[fauxText('Two are left.'), card('Details above. Go?')]],
   ],
   [
-    'a refused card asked again with the answer',
+    "text beside it after a branch's report",
+    'ultimate',
+    report,
+    [[fauxText('It landed.'), card()]],
+  ],
+  [
+    'the answer beside it after a refusal',
+    'ultimate',
     typed,
     [[card()], [fauxText('Two are left.'), card()]],
   ],
-  [
-    'an automation',
-    { kind: 'automations.fired', data: { id: 'a', name: 'n', text: 't' } },
-    [[card()]],
-  ],
-  [
-    "a branch's report",
-    { kind: 'board.message', data: { id: 9, from: 7, text: 'Built' } },
-    [[card()]],
-  ],
-  [
-    'another project',
-    { kind: 'board.message', data: { id: 9, from: 'remote', text: 'Hi' } },
-    [[card()]],
-  ],
-  [
-    'a card answer',
-    { kind: 'board.message', data: { id: 9, from: 'user', text: '1a', device: 'phone' } },
-    [[card()]],
-  ],
+  ["no text after a branch's own work", 'branch', report, [[fauxToolCall('noop', {})], [card()]]],
   [
     'a place in the UI named with above',
+    'branch',
     undefined,
     [[card('The search box sits above the chips.')]],
   ],
-])('shows the card with or after %s', async (_name, entry, rounds) => {
-  const { messages } = await askRun(entry, ...rounds)
+] as const)('shows a card with %s', async (_name, who, entry, rounds) => {
+  const { messages } = await askRun(who, entry, ...rounds.map((round) => [...round]))
   expect(messages).toMatchObject([{ to: 'user', state: 'delivered' }])
 })

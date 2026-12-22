@@ -71,6 +71,36 @@ describe('compact rows', () => {
     expect(shape(rows)).toEqual(['[1:0] ×1', '1:1', '[2:0] ×1', '2:1', '[2:2,3] ×2', '3', '4'])
   })
 
+  it('keeps the answer written beside an ask above its card, and folds the thinking and tools around it', () => {
+    nextId = 1
+    const keeps = (block: { name: string }) => ['ask', 'message'].includes(block.name)
+    const rows = compactRows(
+      [
+        user('what is left?'),
+        assistant('toolUse', text('Checking.'), call('bash')),
+        assistant('toolUse', thinking(), text('Two things.'), call('read'), call('ask')),
+        user('next'),
+        assistant('toolUse', thinking(), text('Telling it.'), call('message')),
+        user('and now?'),
+        assistant('toolUse', thinking(), text('One thing.'), call('ask')),
+      ],
+      keeps,
+    )
+    expect(shape(rows)).toEqual([
+      '1',
+      '[2 3:0] ×2',
+      '3:1',
+      '[3:2] ×1',
+      '3:3',
+      '4',
+      '[5:0,1] ×1',
+      '5:2',
+      '6',
+      '[7:0] ×1',
+      '7:1,2',
+    ])
+  })
+
   it('ends a run at messages and other entries, which stay visible', () => {
     nextId = 1
     const rows = compactRows(

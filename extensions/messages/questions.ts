@@ -125,10 +125,13 @@ export const OpenQuestionsNoted = defineDoc<{ ids: number[]; at: number; head?: 
   initial: () => ({ ids: [], at: 0 }),
 })
 
+export const isUltimate = async (tx: Tx, id: ConversationId) =>
+  (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate ===
+  ((await tx.doc(Thread, id)).root ?? id)
+
 export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, now: number) {
   const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
-  const canSettleEveryOpenQuestion =
-    standing.ultimate === ((await tx.doc(Thread, conversationId)).root ?? conversationId)
+  const canSettleEveryOpenQuestion = await isUltimate(tx, conversationId)
   const keepsOneCard = !Object.values(standing).includes(conversationId)
   const open = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.filter(
     (m) => openQuestion(m) && (canSettleEveryOpenQuestion || m.from === conversationId),

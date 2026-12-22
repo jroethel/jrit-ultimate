@@ -66,7 +66,14 @@ export function compactRows(
       continue
     }
     const { content } = message
-    const quiet = content.map((block) => block.type !== 'toolCall' || !visible(block))
+    const asks = content.some(
+      (block) => block.type === 'toolCall' && block.name === 'ask' && visible(block),
+    )
+    const quiet = content.map((block) =>
+      block.type === 'toolCall'
+        ? !visible(block)
+        : !(asks && block.type === 'text' && block.text.trim()),
+    )
     if (!quiet.includes(false)) {
       run.push({ entry })
       steps += stepsOf(content)
