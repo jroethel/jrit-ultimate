@@ -26,7 +26,7 @@ import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentSettled, SubagentsApi } from '../subagents/api.ts'
 
 import { LineageApi } from '../lineage/api.ts'
-import { Concluded, ConversationsApi } from '../conversations/api.ts'
+import { Answered, Concluded, ConversationsApi } from '../conversations/api.ts'
 import { append } from './log.ts'
 import { Messages, MessagesApi } from './api.ts'
 import type { Message } from './api.ts'
@@ -312,6 +312,12 @@ export default function messages(host: ExtensionHost) {
     },
     { from: 'now' },
   )
+  host.react(
+    'full-answer',
+    [Answered],
+    (tx, { data }) => linkFullAnswer(tx, data.conversation, data.entry),
+    { from: 'now' },
+  )
   host.react('subagent-settled', [SubagentSettled], async (tx, { id, data }) => {
     const input = data.submission === undefined ? undefined : await tx.submission(data.submission)
     if (input) await reportChild(host, tx, data.child, { input })
@@ -394,7 +400,12 @@ export default function messages(host: ExtensionHost) {
                 const card = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.findLast(
                   (m) => m.from === api.conversationId && m.call === message.toolCallId,
                 )
+                const answering = (await tx.doc(LiveDoc, api.conversationId)).run?.inputs[0]
                 if (card) card.asked = assistant
+                if (card && answering !== undefined) {
+                  const asks = await tx.doc(AskAnswers, api.conversationId)
+                  asks.cards = { ...asks.cards, [card.id]: answering }
+                }
                 continue
               }
               const text = call?.type === 'toolCall' ? call.arguments.text : undefined
@@ -407,11 +418,6 @@ export default function messages(host: ExtensionHost) {
           if (!asked) return undefined
           await observeRun(api.conversationId, api.taskId, ctx)
           return { tasks: [hookTask(EndRun, null)] }
-        },
-        afterRun: async (run, api, ctx) => {
-          if (run.reason === 'answer')
-            await host.harness().commit((tx) => linkFullAnswer(tx, api.conversationId, run), ctx)
-          return undefined
         },
       }),
       hook(ToolTask, {

@@ -45,6 +45,7 @@ import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
 import { Messages, MessageSent } from '../api.ts'
 import { send as sendMessage } from '../send.ts'
 import { UserInputEvent } from '../../../shared/events.ts'
+import { answers } from '../../conversations/submit.ts'
 import type { MessagesService } from '../api.ts'
 import { BranchReceipts, historyBeforeCall, startBranch } from '../../lineage/server.ts'
 import type { BranchInput } from '../../lineage/server.ts'
@@ -252,6 +253,10 @@ async function fixture(sendGate?: {
       })),
     }
   prepared.registry.install(backend)
+  const { Announce, announce } = answers(host)
+  prepared.registry.install(
+    defineExtension({ name: 'conversations', tasks: [Announce], hooks: [announce] }),
+  )
   prepared.registry.install(
     defineExtension({
       name: 'test-hold',
@@ -931,6 +936,7 @@ it('posts a card with final: false, runs on to the full answer and links it to t
     await f.opened.root.submit({ type: 'input', content: 'ASKTHENANSWER' }, context)
   ).wait(context)
   await f.opened.root.waitForIdle(context)
+  await until(f.reactorsSettled)
   const view = await f.opened.root.context(context)
   const answer = view.entries.at(-1)!
   expect(answer.model?.[0]).toMatchObject({
@@ -961,6 +967,7 @@ it('finishes the full answer when the user answers its card first, and reads the
   writing.release()
   await until(() => f.observed.some((text) => text.includes(`Answer to message ${card.id}:`)))
   await f.opened.root.waitForIdle(context)
+  await until(f.reactorsSettled)
   const said = (await f.opened.root.context(context)).entries.flatMap((entry) => {
     const message = entry.model?.[0]
     return entry.kind === 'pi.assistant' || entry.kind === 'board.message'

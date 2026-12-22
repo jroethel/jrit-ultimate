@@ -1,9 +1,12 @@
-import type { ConversationId, EntryId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, SubmissionId, Tx } from '@earendil-works/pi-durable'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { Messages } from './api.ts'
 
-export const AskAnswers = defineDoc<{ answers: Record<number, string> }>({
+export const AskAnswers = defineDoc<{
+  answers: Record<number, string>
+  cards?: Record<number, SubmissionId>
+}>({
   kind: 'board.ask-answers',
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -21,13 +24,17 @@ export async function answerText(tx: Tx, conversationId: ConversationId, answer:
   return message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')
 }
 
-export async function linkFullAnswer(
-  tx: Tx,
-  conversationId: ConversationId,
-  run: { first: EntryId; answer: EntryId },
-) {
-  if (!(await answerText(tx, conversationId, run.answer)).trim()) return
-  for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages)
-    if (m.from === conversationId && m.asked !== undefined && m.asked >= run.first)
-      m.full = run.answer
+export async function linkFullAnswer(tx: Tx, conversationId: ConversationId, answer: EntryId) {
+  const { cards } = await tx.doc(AskAnswers, conversationId)
+  if (!cards) return
+  const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+  for (const [id, input] of Object.entries(cards)) {
+    const submission = await tx.submission(input)
+    if (submission?.type !== 'input' || submission.status === 'placed') continue
+    if (submission.status === 'done' && submission.answer === answer) {
+      const card = messages.find((m) => m.id === Number(id))
+      if (card && (await answerText(tx, conversationId, answer)).trim()) card.full = answer
+    }
+    delete cards[Number(id)]
+  }
 }
