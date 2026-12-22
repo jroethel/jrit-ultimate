@@ -1,0 +1,253 @@
+[
+  { "key": "tab", "name": "Tab", "id": "main", "selector": "main", "surface": true },
+  {
+    "key": "project-rail",
+    "name": "Project rail",
+    "id": "nav[aria-label=\"Projects\"]",
+    "file": "extensions/projects/rail.solid.tsx"
+  },
+  {
+    "key": "title-bar",
+    "name": "Title bar",
+    "id": "titlebar",
+    "file": "web/src/app/titlebar.solid.tsx"
+  },
+  {
+    "key": "wordmark",
+    "name": "Wordmark",
+    "id": "wordmark",
+    "file": "web/src/app/titlebar.solid.tsx"
+  },
+  {
+    "key": "surface-tabs",
+    "name": "Surface tabs",
+    "id": "surface-tabs",
+    "file": "web/src/app/titlebar.solid.tsx"
+  },
+  {
+    "key": "sidebar",
+    "name": "Sidebar",
+    "id": "aside:has(> [title=\"Resize sidebar\"])",
+    "file": "web/src/app/shell.solid.tsx"
+  },
+  {
+    "key": "sidebar-row",
+    "name": "Sidebar row",
+    "id": "sidebar-row",
+    "file": "extensions/sidebar/rows.solid.tsx"
+  },
+  {
+    "key": "sidebar-heading",
+    "name": "Sidebar heading",
+    "id": "sidebar-section-header",
+    "file": "extensions/sidebar/section.solid.tsx"
+  },
+  {
+    "key": "agent-icon",
+    "name": "Agent icon",
+    "id": "[data-agent-mark]",
+    "file": "extensions/conversations/ui.solid.tsx"
+  },
+  {
+    "key": "conversation-header",
+    "name": "Conversation header",
+    "id": "conversation-header",
+    "file": "web/src/app/header.solid.tsx"
+  },
+  {
+    "key": "conversation",
+    "name": "Conversation",
+    "id": "conversation",
+    "file": "web/src/app/shell.solid.tsx"
+  },
+  {
+    "key": "transcript",
+    "name": "Transcript",
+    "id": "transcript",
+    "file": "web/src/app/transcript.solid.tsx"
+  },
+  {
+    "key": "composer",
+    "name": "Composer",
+    "id": "composer",
+    "file": "web/src/app/composer.solid.tsx"
+  },
+  {
+    "key": "prompt-box",
+    "name": "Prompt box",
+    "id": "prompt-box",
+    "file": "web/src/app/prompt-box.solid.tsx"
+  },
+  {
+    "key": "right-panel",
+    "name": "Right panel",
+    "id": "aside:has(> [title=\"Resize panel\"])",
+    "file": "web/src/app/shell.solid.tsx"
+  },
+  {
+    "key": "panel-tabs",
+    "name": "Panel tabs",
+    "id": "[aria-label=\"Conversation panels\"]",
+    "file": "web/src/app/shell.solid.tsx"
+  },
+  {
+    "key": "status-line",
+    "name": "Status line",
+    "id": "status-line",
+    "file": "web/src/app/shell.solid.tsx"
+  },
+  {
+    "key": "answer-text",
+    "name": "Answer text",
+    "id": ".markdown",
+    "file": "web/src/components/markdown/markdown.solid.tsx"
+  },
+  {
+    "key": "inline-code",
+    "name": "Inline code",
+    "id": ".markdown :not(pre) > code",
+    "file": "web/src/index.css"
+  },
+  { "key": "table", "name": "Table", "id": ".markdown .table", "file": "web/src/index.css" },
+  {
+    "key": "code-block",
+    "name": "Code block",
+    "id": ".markdown .code-block",
+    "file": "web/src/index.css"
+  },
+  { "key": "quote", "name": "Quote", "id": ".markdown blockquote", "file": "web/src/index.css" },
+  {
+    "key": "your-message",
+    "name": "Your message",
+    "id": ".is-user",
+    "file": "web/src/components/ai/message.solid.tsx"
+  },
+  {
+    "key": "work-line",
+    "name": "Work line",
+    "id": "transcript-meta",
+    "file": "web/src/app/transcript-folds.solid.tsx"
+  },
+  {
+    "key": "step-list",
+    "name": "Step list",
+    "id": "transcript-steps",
+    "file": "web/src/app/transcript-folds.solid.tsx"
+  },
+  {
+    "key": "tool-row",
+    "name": "Tool row",
+    "id": "tool",
+    "file": "web/src/components/ai/tool.solid.tsx"
+  },
+  {
+    "key": "side-border",
+    "name": "Side border",
+    "edge": "left",
+    "of": ["card", "quote", "inbox-card", "landing-card", "note-card", "automation-card"]
+  },
+  {
+    "key": "question-card",
+    "name": "Question card",
+    "id": "[data-compact-bubble]",
+    "file": "extensions/messages/bubble.solid.tsx"
+  },
+  {
+    "key": "inbox-card",
+    "name": "Inbox card",
+    "id": "[data-inbox-look]",
+    "file": "extensions/inbox/reading.solid.tsx"
+  },
+  {
+    "key": "landing-card",
+    "name": "Landing card",
+    "id": "[data-landing]",
+    "file": "extensions/workspaces/landing.solid.tsx"
+  },
+  {
+    "key": "note-card",
+    "name": "Note card",
+    "id": "[data-lineage-note]",
+    "file": "extensions/lineage/rows.solid.tsx"
+  },
+  {
+    "key": "automation-card",
+    "name": "Automation card",
+    "id": "[data-automation-entry]",
+    "file": "extensions/automations/entry.solid.tsx"
+  },
+  {
+    "key": "file-chip",
+    "name": "File chip",
+    "id": "file-chip",
+    "file": "web/src/components/file-chip.solid.tsx"
+  },
+  {
+    "key": "start-screen",
+    "name": "Start screen",
+    "id": "empty-state",
+    "file": "web/src/app/empty-state.solid.tsx"
+  },
+  {
+    "key": "inbox-row",
+    "name": "Inbox row",
+    "id": "[data-inbox-row]",
+    "file": "extensions/inbox/list.solid.tsx"
+  },
+  {
+    "key": "open-row",
+    "name": "Open row",
+    "id": "[data-open-row]",
+    "file": "extensions/open-board/surface.solid.tsx"
+  },
+  {
+    "key": "open-group",
+    "name": "Open group",
+    "id": "[data-open-group]",
+    "file": "extensions/open-board/surface.solid.tsx"
+  },
+  {
+    "key": "done-row",
+    "name": "Done row",
+    "id": "[data-done-row]",
+    "file": "extensions/done/list.solid.tsx"
+  },
+  {
+    "key": "done-card",
+    "name": "Done card",
+    "id": "[data-done-card]",
+    "file": "extensions/done/board.solid.tsx"
+  },
+  {
+    "key": "done-reading-pane",
+    "name": "Done reading pane",
+    "id": "[data-done-item]",
+    "file": "extensions/done/reading.solid.tsx"
+  },
+  {
+    "key": "lineage-rail",
+    "name": "Lineage rail",
+    "id": "[data-lineage-rail]",
+    "file": "extensions/done/lineage.solid.tsx"
+  },
+  {
+    "key": "artifact-row",
+    "name": "Artifact row",
+    "id": "[data-artifact]",
+    "file": "extensions/done/artifacts.solid.tsx"
+  },
+  { "key": "card", "name": "Card", "id": "card", "file": "web/src/app/card.solid.tsx" },
+  {
+    "key": "message-card",
+    "name": "Message card",
+    "id": "message-card",
+    "file": "extensions/messages/message-input.solid.tsx"
+  },
+  {
+    "key": "command-palette",
+    "name": "Command palette",
+    "id": "palette",
+    "selector": "[role=\"dialog\"]:has([data-ui=\"palette\"])",
+    "file": "web/src/app/palette.solid.tsx"
+  }
+]
