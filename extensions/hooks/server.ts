@@ -184,10 +184,13 @@ async function write(
       ? join(host.projectRoot, '.ultimate/settings.json')
       : userSettingsPath(host.userHome)
   await updateSettings(path, (settings) => {
-    const { [id]: stored, ...others } = isObject(settings.hooks) ? settings.hooks : {}
-    const own = change(hookProblem(id, stored) ? {} : (stored as JsonObject))
+    const { hooks: all = {} } = settings
+    if (!isObject(all)) throw new Error(`hooks must be an object; fix it in ${path}`)
+    const { [id]: stored = {}, ...others } = all
+    if (!isObject(stored)) throw new Error(`hooks.${id} must be an object; fix it in ${path}`)
+    const own = change(stored)
     const problem = hookProblem(id, own)
-    if (problem) throw new Error(problem)
+    if (problem) throw new Error(`${problem}; the file is unchanged: ${path}`)
     const hooks = Object.keys(own).length ? { ...others, [id]: own } : others
     if (Object.keys(hooks).length) settings.hooks = hooks
     else delete settings.hooks

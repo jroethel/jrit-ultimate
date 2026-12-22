@@ -131,6 +131,22 @@ it('refuses an empty text and says who changed a switch', async () => {
   ])
 })
 
+it('keeps the text written by hand when a write repairs a broken field beside it', async () => {
+  const f = await fixture()
+  await writeFile(
+    join(f.home, '.ultimate/settings.json'),
+    JSON.stringify({ hooks: { checklist: { on: 'no', text: 'Written by hand.' } } }),
+  )
+  await f.call('set', { id: 'checklist', value: { on: true } })
+  expect(await f.stored(f.home)).toEqual({ checklist: { on: true, text: 'Written by hand.' } })
+
+  const tooLong = { checklist: { text: 'heron '.repeat(2000) } }
+  await writeFile(join(f.home, '.ultimate/settings.json'), JSON.stringify({ hooks: tooLong }))
+  const { error } = await f.call('set', { id: 'checklist', value: { on: false } })
+  expect(error).toContain('the file is unchanged')
+  expect(await f.stored(f.home)).toEqual(tooLong)
+})
+
 it('keeps a choice for this project over the one for every project, and drops it again', async () => {
   const f = await fixture()
   await f.call('set', { id: 'checklist', value: { text: 'Everywhere.' } })

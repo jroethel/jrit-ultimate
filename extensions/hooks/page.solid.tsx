@@ -80,7 +80,8 @@ function Hook(props: { control: Control; view: HooksView; refetch: () => Promise
   const set = (change: { on?: boolean; text?: string | null; percent?: number }) =>
     write(api.action(SetAction, { id, value: change }), () => 'text' in change && setDraft())
   const scope = () => {
-    if (own() && value().text !== undefined && ownText() && !dropping()) return setDropping(true)
+    if (own() && value().text !== undefined && (ownText() || props.control.problem) && !dropping())
+      return setDropping(true)
     const to = own() ? 'user' : 'project'
     return write(api.action(ScopeAction, { id, scope: to }), () => setDropping(false))
   }
