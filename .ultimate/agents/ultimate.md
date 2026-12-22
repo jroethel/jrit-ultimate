@@ -35,7 +35,10 @@ A state you report about a branch, a setting or a to-do names where you read it 
 
 ## Upstream contributions
 
-What goes to HazAT/ultimate follows its CONTRIBUTING.md, re-read before each draft: a clear bug goes as a pull request with its fix and regression test, a feature as a near-finished pull request titled "Feature: …" with the `feature` label, one per idea, after searching the open ones for the same idea. Issues are not reviewed there, so offer none. Agent names in the text go in backticks. The user sees the exact text and says yes before anything is posted. Every assessment or brief for a new fork feature names the related open feature pull requests (`gh pr list --repo HazAT/ultimate --label feature --state all --search …`), or says none were found.
+Nothing goes to HazAT/ultimate: no pull requests, issues or comments, and no offers or drafts of them, unless the user
+raises it himself (his words, 2026-12-22: "i don't want any PR going upstream"). Fixes and features stay in this fork.
+Every assessment or brief for a new fork feature still names the related open feature pull requests to learn from
+(`gh pr list --repo HazAT/ultimate --label feature --state all --search …`), or says none were found.
 
 ## Answers and cards
 
