@@ -1,5 +1,5 @@
 import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai'
-import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, Cursor, EntryRecord, Tx } from '@earendil-works/pi-durable'
 
 export const REPEAT_LIMIT = 3
 export const REPEATED_FAILURE = 'repeated_failure'
@@ -7,6 +7,17 @@ const SHOWN_ERROR_CHARS = 300
 const SCAN_PAGE = 20
 
 type TurnFailure = { tool: string; text: string; key: string }
+
+function commandRan(entry: EntryRecord, result: ToolResultMessage) {
+  if (result.toolName !== 'bash') return false
+  const { diagnostics } = (entry.data ?? {}) as { diagnostics?: { code: string }[] }
+  return (
+    diagnostics?.some(({ code }) => code === 'exit_code') === true ||
+    result.content.some(
+      (part) => part.type === 'text' && /^(\[error\] )?Command timed out after \d/m.test(part.text),
+    )
+  )
+}
 
 function sharedFailure(
   message: AssistantMessage,
@@ -20,12 +31,7 @@ function sharedFailure(
     const text = result.content
       .flatMap((part) => (part.type === 'text' ? [part.text] : []))
       .join('')
-    const silentExitsOfDifferentCommandsLookAlike = call.name === 'bash'
-    const key = JSON.stringify([
-      call.name,
-      text,
-      ...(silentExitsOfDifferentCommandsLookAlike ? [call.arguments.command] : []),
-    ])
+    const key = JSON.stringify([call.name, text])
     if (shared && shared.key !== key) return undefined
     shared = { tool: call.name, text, key }
   }
@@ -42,7 +48,10 @@ export async function repeatedFailure(tx: Tx, conversationId: ConversationId) {
     for (const entry of page.items) {
       if (entry.input) return undefined
       for (const message of entry.model ?? []) {
-        if (message.role === 'toolResult') results.set(message.toolCallId, message)
+        const waitingByRepeatingACommandIsUsefulWork =
+          message.role === 'toolResult' && commandRan(entry, message)
+        if (message.role === 'toolResult' && !waitingByRepeatingACommandIsUsefulWork)
+          results.set(message.toolCallId, message)
         if (message.role !== 'assistant') continue
         const failedRequestIsNoTurn =
           message.stopReason === 'error' || message.stopReason === 'aborted'

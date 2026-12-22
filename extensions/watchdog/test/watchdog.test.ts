@@ -212,10 +212,18 @@ async function fixture(
         }),
         defineTool({
           name: 'bash',
-          description: 'A command that fails without output',
+          description: 'Refuse, time out, or run and exit with code 1',
           parameters: obj({ command: str() }),
-          execute: async () => {
-            throw new Error('Command exited with code 1')
+          execute: async ({ command }) => {
+            if (command === 'refused') throw new Error('Nothing in this command ran')
+            if (command === 'slow') throw new Error('Command timed out after 30 seconds')
+            return {
+              output: [],
+              isError: true,
+              diagnostics: [
+                { severity: 'error', code: 'exit_code', message: 'Command exited with code 1' },
+              ],
+            }
           },
         }),
       ],
@@ -1539,9 +1547,10 @@ it.each<[string, Call[][]]>([
   ['a parallel call that succeeds', Array.from({ length: 4 }, () => [refuse('a'), refuse()])],
   ['one turn with three identical failures', [[refuse('a'), refuse('a'), refuse('a')]]],
   [
-    'different commands that fail without output',
-    ['a', 'b', 'c', 'd'].map((command) => [['bash', { command }]]),
+    'a command repeated until it passes',
+    Array.from({ length: 4 }, () => [['bash', { command: 'curl -sf localhost' }]]),
   ],
+  ['a wait that times out', Array.from({ length: 4 }, () => [['bash', { command: 'slow' }]])],
 ])('lets a run go on when the failures are broken by %s', async (_name, rounds) => {
   const looping = loop(rounds)
   const f = await fixture(looping.respond)
@@ -1579,5 +1588,14 @@ it('counts identical failures across a host restart', async () => {
   await f.reopen()
   await until(async () => (await f.entries()).length === 1)
   expect(f.refusals.calls).toBe(4)
+  expect(looping.requests()).toBe(3)
+})
+
+it('counts a bash call that was refused before it ran', async () => {
+  const looping = loop(Array.from({ length: 6 }, () => [['bash', { command: 'refused' }]]))
+  const f = await fixture(looping.respond)
+  const branch = await f.conversation('Work')
+  await (await f.submit(branch, 'loop')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
   expect(looping.requests()).toBe(3)
 })
