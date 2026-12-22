@@ -23,6 +23,7 @@ import { findAt, neighbour, scrollUnder } from './find.web.ts'
 import type { Found, Target } from './find.web.ts'
 import { NameField, useNames } from './names.solid.tsx'
 import { nameOf } from './parts.shared.ts'
+import type { Part } from './parts.shared.ts'
 
 export const POINT = 'parts.point'
 const GAP = 6
@@ -53,15 +54,15 @@ function useWords() {
   }
 }
 
-function Outline(props: { box: DOMRect; edge?: boolean; class: string }) {
+function Outline(props: { box: DOMRect; edge?: Part['edge']; class: string }) {
   return (
     <div
       aria-hidden="true"
       class={cn('pointer-events-none absolute rounded-sm', props.class)}
       style={{
         translate: `${props.box.left}px ${props.box.top}px`,
-        width: `${props.edge ? EDGE_SHOWN_PX : props.box.width}px`,
-        height: `${props.box.height}px`,
+        width: `${props.edge === 'left' ? EDGE_SHOWN_PX : props.box.width}px`,
+        height: `${props.edge === 'top' ? EDGE_SHOWN_PX : props.box.height}px`,
       }}
     />
   )
@@ -156,11 +157,11 @@ function Sheet(props: { onLeave: () => void }) {
     if (picked() || !(event.movementX || event.movementY)) return
     const next = at(event)
     const last = found()
-    const onEdge = (value?: Found) => !!value?.path[value.level].owner
+    const edgeOf = (value?: Found) => value?.path[value.level].part.edge
     const keepsChosenLevel =
       last?.path[0].element === next?.path[0].element &&
       last?.spot?.element === next?.spot?.element &&
-      onEdge(last) === onEdge(next)
+      edgeOf(last) === edgeOf(next)
     if (!keepsChosenLevel) show(next, false)
   }
   const onWheel = (event: WheelEvent) => {
@@ -228,7 +229,7 @@ function Sheet(props: { onLeave: () => void }) {
             class={
               target()?.owner ? 'bg-brand ring-4 ring-brand/30' : 'border-2 border-brand bg-brand/8'
             }
-            edge={!!target()?.owner}
+            edge={target()?.part.edge}
           />
         )}
       </Show>

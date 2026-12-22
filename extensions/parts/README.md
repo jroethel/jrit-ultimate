@@ -5,10 +5,12 @@ Point at any part of the app to get its common name, its id and its file, so you
 Run "Point at a part to get its name" in ⌘K, or follow the link `[Point at a part](#open-parts.point)` in an answer.
 
 - **Pointer:** the smallest named part under the pointer gets an outline. The left 8 px of a card, quote or note is its
-  side border. A click copies name, id and file and pins the label, where you can step to a larger part, put the part in
-  the prompt box or rename it. The wheel scrolls what is under the pointer.
-- **Keys:** ↑ larger, ↓ smaller (one step below a card is its side border), ← → the next part, Enter copies, P puts it
-  in the prompt box, R renames, Tab reaches the buttons, Escape leaves.
+  side border. Where a theme draws a thick line across a card's top, the top 5 px are its top line. An edge has a name
+  only where its border is thicker than the opposite one, so the default look has no top line. A click copies name, id
+  and file and pins the label, where you can step to a larger part, put the part in the prompt box or rename it. The
+  wheel scrolls what is under the pointer.
+- **Keys:** ↑ larger, ↓ smaller (one step below a card is its side border or top line), ← → the next part, Enter
+  copies, P puts it in the prompt box, R renames, Tab reaches the buttons, Escape leaves.
 - **Touch:** a tap picks and copies. There is no preview before the tap, and the page doesn't scroll while pointing.
 
 A transparent sheet lies over the app, so the app gets no click, hover or key. It is mounted only while pointing.

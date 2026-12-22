@@ -7,7 +7,7 @@ export type Part = {
   selector?: string
   file?: string
   surface?: boolean
-  edge?: 'left'
+  edge?: 'left' | 'top'
   of?: string[]
 }
 

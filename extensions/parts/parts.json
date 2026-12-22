@@ -147,6 +147,12 @@
     "of": ["card", "quote", "inbox-card", "landing-card", "note-card", "automation-card"]
   },
   {
+    "key": "top-line",
+    "name": "Top line",
+    "edge": "top",
+    "of": ["card", "inbox-card", "landing-card", "note-card", "automation-card"]
+  },
+  {
     "key": "question-card",
     "name": "Question card",
     "id": "[data-compact-bubble]",
