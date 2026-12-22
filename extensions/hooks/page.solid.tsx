@@ -43,7 +43,7 @@ const useHooks = () =>
 const used = (at: number | null) =>
   at === null ? 'last use not recorded' : `last used ${formatAgo(at, Date.now(), { ago: true })}`
 const share = (use: { messages: number; withMemory: number }) =>
-  `${Math.round((use.withMemory / use.messages) * 100)}% of ${use.messages} messages`
+  `${Math.round((use.withMemory / use.messages) * 100)}% of ${use.messages} message${use.messages === 1 ? '' : 's'}`
 const gap = (at: Undescribed) => `${at.extension}/${at.file}: ${at.places} without a description`
 
 function lookupUse({ now, before }: LookupUse) {
@@ -143,7 +143,7 @@ function Hook(props: { control: Control; view: HooksView; refetch: () => Promise
           <span class="mr-auto">{text()}</span>
           <Button
             {...plain}
-            disabled={busy() || !(ownText() || draft() !== undefined)}
+            disabled={busy() || !(ownText() || props.control.problem || draft() !== undefined)}
             onClick={() => set({ text: null })}
             {...named('Back to default', name)}
           />
