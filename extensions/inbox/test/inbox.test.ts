@@ -1,6 +1,7 @@
 import { validateToolArguments } from '@earendil-works/pi-ai/utils/validation'
 import type { ConversationId, GenerationHooks, Tx } from '@earendil-works/pi-durable'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { expect, it } from 'vitest'
 import inboxExtension, {
   add,
@@ -13,7 +14,9 @@ import inboxExtension, {
   noteFor,
   update,
 } from '../server.ts'
-import { createTestExtensionHost } from '../../../test/helpers.ts'
+import { prepareHarness } from '../../../server/harness.ts'
+import { createTestExtensionHost, removeTemp, temp } from '../../../test/helpers.ts'
+import { Concluded } from '../../conversations/api.ts'
 import { RunFailed } from '../api.ts'
 
 const ULTIMATE = 5 as ConversationId
@@ -21,8 +24,14 @@ const ULTIMATE = 5 as ConversationId
 /** A transaction over plain documents, keyed by kind and conversation; @ultimate is conversation 5. */
 function fakeTx() {
   const docs = new Map<string, object>()
+  const heads: { id: number }[] = []
+  const placed = new Map<number, { entry: number }>()
+  const owners = new Map<number, number>()
   return {
     docs,
+    heads,
+    placed,
+    owners,
     tx: {
       doc: async (
         { definition: def }: { definition: { kind: string; initial: () => object } },
@@ -36,6 +45,10 @@ function fakeTx() {
           )
         return docs.get(key)
       },
+      latestHeadMarker: async () => heads.at(-1),
+      submission: async (id: number) => placed.get(id),
+      conversation: async (id: number) =>
+        owners.has(id) ? { owner: { conversationId: owners.get(id) } } : {},
     } as unknown as Tx,
   }
 }
@@ -130,25 +143,86 @@ it('updates an open to-do in place, refusing unknown ids, bad text and done ones
   await expect(update(tx, added.id, 'Too late')).rejects.toThrow('already done')
 })
 
-it('tells @ultimate the open list only when it changed', async () => {
+const noted = async (tx: Tx) => (await noteFor(tx, ULTIMATE, 0))?.entries[0].model[0].content
+
+it('tells @ultimate the whole list once, then only what changed', async () => {
   const { tx } = fakeTx()
-  const content = async () => (await noteFor(tx, ULTIMATE, 0))?.entries[0].model[0].content
-  expect(await content()).toBeUndefined()
+  expect(await noted(tx)).toBeUndefined()
   await add(tx, 'Mine', 'ultimate')
   await add(tx, 'Theirs', 'user')
-  expect(await content()).toBe(
-    "Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine\nThe user's:\n- 2: Theirs",
+  await add(tx, 'Untouched', 'ultimate')
+  expect(await noted(tx)).toBe(
+    "Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine\n- 3: Untouched\nThe user's:\n- 2: Theirs",
   )
-  expect(await content()).toBeUndefined()
+  expect(await noted(tx)).toBeUndefined()
   await update(tx, 1, 'Mine, now cheaper')
-  expect(await content()).toBe(
-    "Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine, now cheaper\nThe user's:\n- 2: Theirs",
-  )
-  expect(await content()).toBeUndefined()
-  await mark(tx, 1)
   await mark(tx, 2)
-  expect(await content()).toBe('No to-dos are open.')
-  expect(await content()).toBeUndefined()
+  await add(tx, 'New', 'user')
+  expect(await noted(tx)).toBe(
+    'To-do changes only, the rest is as you last heard it (3 open; todo list shows all):\n- Added 4 (user): New\n- Changed 1 (ultimate): Mine, now cheaper\n- Closed 2 (user): Theirs',
+  )
+  expect(await noted(tx)).toBeUndefined()
+  for (const id of [1, 3, 4]) await mark(tx, id)
+  expect(await noted(tx)).toBe('No to-dos are open.')
+  expect(await noted(tx)).toBeUndefined()
+})
+
+it('repeats the whole list once when a compaction is placed with the input', async () => {
+  const { tx, docs, heads, placed } = fakeTx()
+  await add(tx, 'Mine', 'ultimate')
+  await noted(tx)
+  docs.set(`pi.inbox:${ULTIMATE}`, {
+    items: [{ id: 70, mode: 'write', entry: { kind: 'pi.compaction', head: 40 } }],
+  })
+  expect(await noted(tx)).toContain('Open to-dos')
+  docs.set(`pi.inbox:${ULTIMATE}`, { items: [] })
+  heads.push({ id: 80 })
+  placed.set(70, { entry: 80 })
+  expect(await noted(tx)).toBeUndefined()
+  await add(tx, 'Next', 'ultimate')
+  expect(await noted(tx)).toContain('changes only')
+})
+
+it('remembers what it sent across a restart, and sends the whole list after a compaction', async () => {
+  const home = await temp('ultimate-inbox-')
+  const open = async () =>
+    (await prepareHarness({ ultimateRoot: home, userHome: home, home, faux: fauxProvider() })).open(
+      false,
+    )
+  let opened = await open()
+  try {
+    const { id } = await opened.harness.createConversation(
+      { ownership: { kind: 'ownerless' } },
+      context,
+    )
+    const note = () =>
+      opened.harness.commit(
+        async (tx) => (await noteFor(tx, id, 0))?.entries[0].model[0].content,
+        context,
+      )
+    const addOne = (text: string) =>
+      opened.harness.commit((tx) => add(tx, text, 'ultimate'), context)
+    await addOne('First')
+    expect(await note()).toContain('Open to-dos')
+    await opened.close()
+    opened = await open()
+    expect(await note()).toBeUndefined()
+    await addOne('Second')
+    expect(await note()).toMatch(/changes only.*\n- Added 2 \(ultimate\): Second$/)
+    for (let compaction = 0; compaction < 2; compaction++) {
+      await opened.harness.commit(async (tx) => {
+        const kept = await tx.appendEntry(id, { kind: 'pi.user' })
+        await tx.appendEntry(id, { kind: 'pi.compaction', head: kept.id })
+      }, context)
+      expect(await note()).toBe(
+        'Open to-dos (todo tool: done when finished):\nYours:\n- 1: First\n- 2: Second',
+      )
+      expect(await note()).toBeUndefined()
+    }
+  } finally {
+    await opened.close()
+    await removeTemp(home)
+  }
 })
 
 it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async () => {
@@ -185,30 +259,56 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
     hooks.beforeInput(
       {} as never,
       { tx, conversationId, agent: () => Promise.reject(new Error('Unused')) },
-      BACKGROUND_CONTEXT,
+      context,
     )
   expect(await before(9 as ConversationId)).toBeUndefined()
   expect(await before(ULTIMATE)).toBeDefined()
 })
 
-it('keeps each reported failed run as a failure item', async () => {
-  const reactors: { handler: (tx: Tx, event: { data: unknown }) => Promise<void> }[] = []
+it('keeps a reported failed run until its conversation is concluded, also through its owner', async () => {
+  const handlers = new Map<unknown, (tx: Tx, event: { data: unknown }) => Promise<void>>()
+  let opener!: () => Promise<void>
+  const { tx, owners } = fakeTx()
+  const concluded = new Set<number>()
   await inboxExtension(
     createTestExtensionHost({
       ...settings({}),
-      onOpen: () => {},
+      need: () => ({ concludedIn: async () => concluded }),
+      harness: () => ({
+        snapshot: () => tx.doc(Inbox, 1 as ConversationId),
+        commit: (change: (tx: Tx) => unknown) => change(tx),
+      }),
+      onOpen: (callback: () => Promise<void>) => (opener = callback),
       react: (_name: string, events: readonly unknown[], handler: never) => {
-        if (events.includes(RunFailed)) reactors.push({ handler })
+        for (const event of events) handlers.set(event, handler)
       },
     }),
   )
-  const { tx } = fakeTx()
-  await reactors[0].handler(tx, {
-    data: { conversation: 4, text: '#4 "Fix" failed: no model', owner: 'user' },
+  const fail = (conversation: number) =>
+    handlers.get(RunFailed)!(tx, {
+      data: { conversation, text: `#${conversation} failed: no model`, owner: 'user' },
+    })
+  const open = async () =>
+    (await list(tx)).filter((item) => item.done === undefined).map((item) => item.conversation)
+  owners.set(41, 4)
+  await fail(4)
+  await fail(41)
+  await fail(6)
+  expect((await list(tx))[0]).toMatchObject({
+    id: 1,
+    kind: 'failure',
+    owner: 'user',
+    conversation: 4,
+    text: '#4 failed: no model',
   })
-  expect(await list(tx)).toMatchObject([
-    { id: 1, kind: 'failure', owner: 'user', conversation: 4, text: '#4 "Fix" failed: no model' },
-  ])
+  expect(await open()).toEqual([4, 41, 6])
+  concluded.add(4)
+  await handlers.get(Concluded)!(tx, { data: { conversations: [4, 41], by: 'user' } })
+  expect(await open()).toEqual([6])
+  // One left from before this rule closes when the host opens.
+  concluded.add(6)
+  await opener()
+  expect(await open()).toEqual([])
 })
 
 it('takes the to-do limit from inbox.todoChars and keeps notices whole', async () => {

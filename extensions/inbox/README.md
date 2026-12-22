@@ -17,7 +17,8 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
     fade, and nothing of them stays.
   - A **failure** is a run watchdog reported. Watchdog emits `inbox.failed` (`RunFailed`) in the commit that
     records the report, and the inbox adds the item from that event, so an inbox problem never holds a report back. It is owned by the user when no agent was told of it (@ultimate's own failed run), else
-    by 'ultimate'.
+    by 'ultimate'. It closes by itself once its conversation, or one that owns it, is concluded; the ones left open from
+    before close when the host opens.
 - **Provided items**: another extension puts its own things to do on the inbox (a command to run in a terminal,
   say) by providing the `InboxItems` point (`inbox.items`) from its `web.solid.tsx`:
   `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, pane }[]`.
@@ -36,8 +37,10 @@ to @ultimate. It is deferred and named in `agents/ultimate.md`, and any other ca
 wants something on the list asks @ultimate. `update` rewrites an open to-do's text in place.
 
 Whenever the open to-do list has changed since @ultimate last heard it, the input that starts its next run goes in
-after a `todos.note` entry listing its open to-dos and the user's, by id (`No to-dos are open.` once the last one is
-ticked). The note is never part of the system prompt, so the prompt cache holds.
+after a `todos.note` entry. The first one, and the first after a compaction or reset, lists every open to-do by id;
+later ones carry only the added, changed and closed ones and say so (`No to-dos are open.` once the last one is
+ticked). `todo list` always returns the whole list. What was last sent, and the head it was sent under, is in
+`todos.seen` on the conversation. The note is never part of the system prompt, so the prompt cache holds.
 
 Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos', 1, { project })` (see
 [codemode](../codemode/README.md#other-projects)) and asks this project's @ultimate to add a to-do with
