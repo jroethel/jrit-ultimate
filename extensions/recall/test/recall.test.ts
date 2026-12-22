@@ -11,7 +11,10 @@ import {
   MemoryStorage,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { temp } from '../../../test/helpers.ts'
 import { context } from '../../../server/harness.ts'
 import recall, { Recall } from '../server.ts'
 import { ClassifyApi } from '../../classify/api.ts'
@@ -41,7 +44,17 @@ const memories = {
   },
 }
 
-async function launch(probabilities: Record<string, number>, percent = 40, paused = false) {
+async function launch(
+  probabilities: Record<string, number>,
+  { percent = 40, paused = false, on = true } = {},
+) {
+  const userHome = await temp()
+  await mkdir(join(userHome, '.ultimate'))
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({ hooks: { memoryLookup: { on } } }),
+  )
+  let search: MemorySearchService | undefined
   const models = createModels()
   const faux = fauxProvider({ tokensPerSecond: 100000 })
   models.setProvider(faux.provider)
@@ -67,10 +80,14 @@ async function launch(probabilities: Record<string, number>, percent = 40, pause
   registry.install(
     recall({
       harness: () => harness,
+      userHome,
+      projectRoot: userHome,
       want: ((api: unknown) =>
         api === ClassifyApi ? { ask, paused: async () => paused } : undefined) as never,
       need: (() => lineage) as never,
-      implement: () => {},
+      implement: ((api: unknown, service: MemorySearchService) => {
+        if (api === MemorySearch) search = service
+      }) as never,
     } as never),
   )
   const storage = new MemoryStorage()
@@ -102,6 +119,7 @@ async function launch(probabilities: Record<string, number>, percent = 40, pause
   return {
     run,
     ask,
+    search: () => search!,
     requests,
     entries,
     seedPending,
@@ -132,11 +150,29 @@ it('recalls a memory after the input, already in the first request and at the sa
     input: input.id,
     memories: [{ slug: 'night-watch', line: memories['night-watch'].line, confidence: 0.84 }],
   })
-  expect(await f.state()).toEqual({ last: input.id })
+  expect(await f.state()).toEqual({
+    last: input.id,
+    counted: { since: expect.any(Number), messages: 1, withMemory: 1 },
+  })
+})
+
+it('recalls right after a compaction, when the context is nearly empty', async () => {
+  const f = await launch({ 'night-watch': 0.84 }, { percent: 5 })
+  await f.run("I'm going to sleep now")
+  expect((await f.entries()).some((entry) => entry.kind === 'recall.memories')).toBe(true)
+})
+
+it('asks nothing for a message while switched off, and still searches for the memory tool', async () => {
+  const f = await launch({ 'night-watch': 0.84 }, { on: false })
+  await f.run("I'm going to sleep now")
+  expect(f.ask).not.toHaveBeenCalled()
+  expect((await f.entries()).some((entry) => entry.kind === 'recall.memories')).toBe(false)
+  const found = await f.search().search('going to sleep', memories, AbortSignal.timeout(1000))
+  expect(found).toEqual(['night-watch'])
 })
 
 it('recalls nothing and asks nothing while a billing or auth error paused classification', async () => {
-  const f = await launch({ 'night-watch': 0.84 }, 40, true)
+  const f = await launch({ 'night-watch': 0.84 }, { paused: true })
   await f.seedPending()
   await f.run("I'm going to sleep now")
   expect(f.ask).not.toHaveBeenCalled()
