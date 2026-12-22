@@ -100,6 +100,11 @@ reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the r
 cannot call it, since a script cannot end the run. While a user message it has read is open, @ultimate's ask answers it
 and stays open, so it can ask one card after another.
 
+A card never stands in for an answer (`answer-first.ts`). The tool refuses, before it stores anything, a card whose text
+or question points at something "above" while the message carrying the call has no text ("above the composer" names a
+place and passes), and any card in a run the user's own typed input started while the run has written no text. Runs
+started by an automation, a report, another project or a card answer need no text first.
+
 The message stays open until the user answers it: the answer card, or a typed Reply, whose input reads
 `Answer to message N:` so the asker never guesses which card it answers. Dismissing it sends the sender a one-way
 note. A dismissed card folds in the transcript. Opening it does not put it back in the Inbox: the user can send a

@@ -59,7 +59,7 @@ async function concludedOrWorkUnderway(
   return busy(tx, id, false)
 }
 
-function directUserInput(entry: EntryRecord | undefined): boolean {
+export function directUserInput(entry: EntryRecord | undefined): boolean {
   return (
     entry?.kind === 'pi.user' && typeof (entry.data as { device?: unknown })?.device === 'string'
   )
