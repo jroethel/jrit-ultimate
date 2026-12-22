@@ -1,7 +1,7 @@
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
-import { flush } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { ToolCallView } from '@/sdk/solid'
 import { Transcript, createTranscriptFrame, events } from '@/sdk/solid'
@@ -67,7 +67,11 @@ const message: Message = {
 const agent = createAgent()
 
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
   store.show(1 as never)
   store.start()
   sources.at(-1)!.open()
@@ -193,6 +197,28 @@ it('opens the delivered message in the recipient conversation from the agent con
   expect(uiState.get(shellKeys.conversation)).toBe(recipient)
   expect(uiState.get(shellKeys.surface)).toBe('agent')
   expect(received).toHaveBeenCalledExactlyOnceWith({ conversation: recipient, entry }, 'agent')
+})
+
+it('leads from a card asked with final: false to its full answer, and shows nothing before one exists', async () => {
+  const asked: Message = {
+    ...message,
+    reply: true,
+    final: false,
+    questions: [{ text: 'Publish?', kind: 'confirm' }],
+  }
+  const full = parseEntryId(57)
+  const received = vi.fn<(value: unknown) => void>()
+  onTestFinished(events.on('messages:open', received))
+  const [shown, setShown] = createSignal(asked)
+  const view = renderSolid(() => <Bubble from={sender} message={shown()} running={false} />)
+  expect(view.querySelector('[data-full-answer]')).toBeNull()
+  setShown({ ...asked, full })
+  flush()
+  const result = await agent.act({
+    steps: [{ ref: 'Read the full answer below question card 1', action: 'press' }],
+  })
+  expect(result.ok).toBe(true)
+  expect(received).toHaveBeenCalledExactlyOnceWith({ conversation: sender, entry: full })
 })
 
 it('names each bubble of one codemode script by its board message, so an agent can copy either', async () => {

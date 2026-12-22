@@ -4,7 +4,7 @@ import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { cn, column, events, formatAgo, showSurface, switchConversation } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { Answers, Body, MessageImages } from '../messages/ui.solid.tsx'
+import { Answers, Body, FullAnswer, MessageImages } from '../messages/ui.solid.tsx'
 import type { JSX } from '@solidjs/web'
 import {
   amber,
@@ -126,6 +126,15 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
           <div class="mt-4 overflow-hidden rounded-lg border border-border/70 bg-card/60 [&>div]:border-t-0">
             <MessageImages conversation={image().from} entry={image().entry} />
           </div>
+        )}
+      </Show>
+      <Show when={message()}>
+        {(question) => (
+          <FullAnswer
+            class="mt-4 rounded-lg border border-border/70 bg-card/60"
+            inline
+            message={question()}
+          />
         )}
       </Show>
       <div class="mt-4 flex flex-wrap items-center gap-2">

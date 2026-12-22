@@ -1,8 +1,13 @@
-import { Check } from '@lucide/solid'
+import { Check, ChevronRight } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { cn, PromptBox } from '@/sdk/solid'
 import type { Question } from './refs.ts'
@@ -205,15 +210,15 @@ export function QuestionItem(props: {
                 <span class="min-w-0 flex-1 pt-px">
                   <span
                     class={
-                      choice().custom && !chosen() ? 'text-muted-foreground' : 'text-foreground'
+                      choice().custom && !chosen()
+                        ? 'text-muted-foreground'
+                        : cn('text-foreground', choice().detail && 'font-medium')
                     }
                   >
                     {choice().label}
                   </span>
                   <Show when={choice().detail}>
-                    <span class="mt-0.5 block text-xs text-muted-foreground">
-                      {choice().detail}
-                    </span>
+                    <span class="mt-0.5 block text-foreground/70">{choice().detail}</span>
                   </Show>
                 </span>
                 <Show when={choice().recommended}>
@@ -269,8 +274,10 @@ export function QuestionItem(props: {
         </span>
         <span
           class={cn(
-            'min-w-0 text-[0.8125rem] leading-snug',
-            props.current ? 'flex-1 text-foreground' : 'shrink truncate text-foreground/85',
+            'min-w-0 leading-snug',
+            props.current
+              ? 'flex-1 text-[0.9375rem] font-semibold text-foreground'
+              : 'shrink truncate text-[0.8125rem] text-foreground/85',
           )}
         >
           {props.question.text}
@@ -293,6 +300,32 @@ export function QuestionItem(props: {
       >
         <div class="min-h-0 overflow-hidden" inert={!props.current}>
           <div class="px-2.5 pt-0.5 pb-2.5 @container">
+            <Show when={props.question.description || props.question.explanation}>
+              <div class="mb-3 pr-1 pl-7.5 text-sm leading-relaxed" data-question-about>
+                <Show when={props.question.description}>
+                  <p class="text-foreground/75">{props.question.description}</p>
+                </Show>
+                <Show when={props.question.explanation}>
+                  {(explanation) => (
+                    <Collapsible class="mt-1">
+                      <CollapsibleTrigger
+                        aria-label={`More about ${name()}`}
+                        class={cn(
+                          'flex min-h-6 items-center gap-1 rounded-sm text-muted-foreground hover:text-foreground aria-expanded:text-foreground aria-expanded:[&>svg]:rotate-90 max-md:min-h-9',
+                          ring,
+                        )}
+                      >
+                        <ChevronRight class="size-3.5 shrink-0 transition-transform" />
+                        More detail
+                      </CollapsibleTrigger>
+                      <CollapsibleContent class="mt-1 ml-1.5 border-l border-border pl-3 text-foreground/85 [&_.markdown]:!text-sm">
+                        <Markdown text={explanation()} />
+                      </CollapsibleContent>
+                    </Collapsible>
+                  )}
+                </Show>
+              </div>
+            </Show>
             <Show
               when={props.question.kind !== 'text'}
               fallback={field(props.question.placeholder ?? 'Your answer…')}

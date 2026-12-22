@@ -11,8 +11,31 @@ import { Address } from './ui.solid.tsx'
 export function ReportText(props: { entry: EntryRecord; core: JSX.Element }) {
   const log = useDocOf(() => ROOT, MessagesDoc)
   const sent = createMemo(() => reportOf(log()?.messages ?? [], props.entry))
+  const card = createMemo(() => {
+    const { conversationId, id } = props.entry
+    return log()?.messages.findLast((m) => m.from === conversationId && m.full === id)
+  })
+  const core = () => (
+    <Show fallback={props.core} when={card()}>
+      {(asked) => (
+        <div class="border-l-2 border-brand/40 pl-3" data-full-answer-to={asked().id}>
+          <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">
+            Full answer to the questions above
+          </p>
+          {props.core}
+          <Navigate
+            aria-label={`Back to question card ${asked().id}`}
+            class="mt-3 text-[0.8125rem] text-muted-foreground"
+            onClick={() => openMessage(props.entry.conversationId, { entry: asked().asked! })}
+          >
+            Back to the questions
+          </Navigate>
+        </div>
+      )}
+    </Show>
+  )
   return (
-    <Show fallback={props.core} when={sent()}>
+    <Show fallback={core()} when={sent()}>
       {(message) => {
         const state = () => outgoingState(message(), false, false)
         const target = () => {
@@ -48,7 +71,7 @@ export function ReportText(props: { entry: EntryRecord; core: JSX.Element }) {
               class="min-w-0 px-3 py-3 [&_.code-block_pre]:break-words [&_.code-block_pre]:whitespace-pre-wrap"
               data-message-body
             >
-              {props.core}
+              {core()}
             </div>
           </Card>
         )

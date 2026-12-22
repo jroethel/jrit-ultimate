@@ -328,6 +328,35 @@ it('opens the next question on Enter when recommended picks answer every questio
   ])
 })
 
+it('shows the description, opens the explanation on demand and still answers by key after it', async () => {
+  const [first, second] = message.questions!
+  const explained: Message = {
+    ...message,
+    id: 11,
+    questions: [
+      { ...first, description: 'It is hidden today.', explanation: 'The **sidebar** is wider.' },
+      second,
+    ],
+  }
+  const card = renderSolid(() => <MessageQuestions message={explained} keys={true} />)
+  const current = () => card.querySelector('fieldset[data-current]')
+  expect(current()?.textContent).toContain('It is hidden today.')
+  expect(card.textContent).not.toContain('is wider')
+  const more = card.querySelector<HTMLButtonElement>(
+    '[aria-label="More about question 1 · message 11"]',
+  )!
+  more.focus()
+  more.click()
+  flush()
+  expect(card.querySelector('strong')?.textContent).toBe('sidebar')
+  for (const key of ['b', 'Enter'])
+    more.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  flush()
+  expect(card.querySelector('[data-selected]')?.textContent).toContain('Status line')
+  expect(current()?.closest('[data-question]')?.getAttribute('data-question')).toBe('1')
+  await vi.advanceTimersByTimeAsync(10)
+})
+
 it('keeps typed drafts without recording them, and records a person picking and sending', async () => {
   const typed: Message = { ...message, id: 8 }
   const card = renderSolid(() => <MessageQuestions message={typed} keys={false} />)
