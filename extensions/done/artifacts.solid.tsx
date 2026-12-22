@@ -452,6 +452,8 @@ function Reading(props: {
                 </Button>
               )}
             </Show>
+            <KeepToggle page={props.page} removal={props.removal} />
+            <DeleteButton page={props.page} removal={props.removal} />
             <Show when={props.page.scope !== 'project'}>
               <Button
                 aria-label={`Move ${props.page.title} to ${scopeWord[other()]}`}
@@ -476,8 +478,6 @@ function Reading(props: {
                 Move to {scopeWord[other()]}
               </Button>
             </Show>
-            <KeepToggle page={props.page} removal={props.removal} />
-            <DeleteButton page={props.page} removal={props.removal} />
           </div>
           <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-border/60 pt-5 font-mono text-[0.75rem]">
             <Show when={props.page.desktop}>

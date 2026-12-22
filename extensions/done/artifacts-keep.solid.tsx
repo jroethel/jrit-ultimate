@@ -7,7 +7,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
-import { api, cn, plural } from '@/sdk/solid'
+import { api, cn, formatAgo, plural } from '@/sdk/solid'
 import { DeleteAction, KeepAction, RestoreAction } from '../artifacts/refs.ts'
 import type { TrashedPage } from '../artifacts/refs.ts'
 import { expiryOf } from './artifacts.web.ts'
@@ -175,7 +175,7 @@ export function TrashBar(props: {
                   <span class="block truncate text-foreground" title={page().title}>
                     {page().title}
                   </span>
-                  {page().gone.why} {dayWord(page().gone.at, props.now)}, gone for good{' '}
+                  {page().gone.why} {formatAgo(page().gone.at, props.now, { ago: true })} · erased{' '}
                   {dayWord(page().gone.until, props.now)}
                 </span>
                 <Button
