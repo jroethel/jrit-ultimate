@@ -1,0 +1,13 @@
+[
+  {
+    "name": "To-do moved note",
+    "does": "Says a to-do went to another project",
+    "when": "You move a to-do",
+    "who": "@ultimate",
+    "group": "notes",
+    "open": "manager.open",
+    "code": {
+      "server.ts": 1
+    }
+  }
+]

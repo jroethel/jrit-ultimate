@@ -36,6 +36,24 @@ export const Branch = defineDoc<{ branch?: BranchState }>({
   initial: () => ({}),
 })
 
+/**
+ * What the last compaction of a conversation told the summarizer, without the conversation text: `instructions` at `at`,
+ * and `checklistAt`, the last time they held the compacting checklist.
+ */
+export const CompactionInstructions = defineDoc<{
+  at?: number
+  instructions?: string
+  checklistAt?: number
+}>({
+  kind: 'lineage.compaction-instructions',
+  checkpointWhen: () => true,
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({}),
+})
+
 export type LineageService = {
   /** Fork conversation `input.from` at entry `input.at` as a branch with its prompt as first input; returns its id. */
   branch: (input: BranchInput, ctx: Context) => ReturnType<typeof startBranch>

@@ -1,0 +1,13 @@
+[
+  {
+    "name": "What someone sends",
+    "does": "Delivers prompts, reviews, pins and handoffs",
+    "when": "You or an agent sends it",
+    "who": "The recipient",
+    "group": "safety",
+    "reason": "Not automatic",
+    "code": {
+      "server.ts": 1
+    }
+  }
+]
