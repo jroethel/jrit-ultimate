@@ -93,12 +93,21 @@ reported, or @ultimate after messaging another project, waits on nothing.
 
 ## Asking the user
 
-`ask { text, questions, images? }` asks the user with an answer card in the caller's own conversation and is the
+`ask { text, questions, images?, final? }` asks the user with an answer card in the caller's own conversation and is the
 run's final answer; any conversation except a subagent may call it. It stores a reply-expected message to `user` and
 ends the run after its tool round, even beside other calls (an `afterTools` hook returns `{ terminate: true }`). Routing
 reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the run's final answer goes. A codemode script
 cannot call it, since a script cannot end the run. While a user message it has read is open, @ultimate's ask answers it
 and stays open, so it can ask one card after another.
+
+**A card and a full answer.** With `final: false` the card goes out and the run goes on; the run's final message is the
+full answer. It has to come after the card: Anthropic returns text longer than a sentence or two written before a tool
+call as a short thinking summary, so an answer beside the call is lost. The card records the entry that asked it
+(`asked`), and when the run ends with an answer, that answer's entry (`full`), which the card and the Inbox link to. A
+run that ends without one leaves the card as it is. An answer the user gives before the full answer is finished waits
+its turn as the next input. Routing sends the starter the final message, not the card's `text`. It is an option, not
+the default: most cards have nothing more to say than their two lines, and a run that goes on costs one more model turn.
+Nothing refuses a card for missing text.
 
 The message stays open until the user answers it: the answer card, or a typed Reply, whose input reads
 `Answer to message N:` so the asker never guesses which card it answers. Dismissing it sends the sender a one-way
@@ -121,7 +130,9 @@ conversation, reset on fork).
 `questions` are declared by the `ask` and validated at the tool boundary (`questions.ts`): the tool refuses, naming the
 question, no questions, a choice or multi with fewer than two options or repeated labels or keys, an option that is
 "Something else"/"Other" (the card adds it), a scale without an ascending range of at most 10 steps, and repeated
-question texts or refs. The card renders exactly what was declared; nothing is extracted from text.
+question texts or refs. A question's `text` is its title, `description` the one or two sentences always shown under it,
+and `explanation` the Markdown behind them. The two-sentence limit is in the parameter's description only: counting
+sentences misreads "v2.0" or "e.g.", and a refused card costs the user more than a third sentence. The card renders exactly what was declared; nothing is extracted from text.
 
 ### Answer card
 
