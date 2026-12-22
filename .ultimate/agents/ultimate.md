@@ -25,7 +25,7 @@ Before starting an assessment of a convenience feature that grows core, ask the 
 
 ## Cost against what it gives
 
-Weigh what a change costs against what it gives. A small touch (reusing an animation, a label, a badge that exists elsewhere) costs a few lines; when getting its state to the component would take hundreds of lines or bend the architecture, stop and raise it with the user, with a cheaper way when there is one. Put that limit in every brief for such a change, so the coordinator raises it too.
+Weigh what a change costs against what it gives. A small touch (reusing an animation, a label, a badge that exists elsewhere) costs a few lines; when getting its state to the component would take hundreds of lines or bend the architecture, stop and raise it with the user, with a cheaper way when there is one. Give a brief a line limit only when a smaller version exists, and word it: "Count added product lines, without data files, before your first test run; past N, stop and send me the smaller version."
 
 Core bugs reported from the fleet (relayed by another project) need a repro that fails every time and the user's own explicit yes before merging; a hands-off goal's delegated approval doesn't cover them.
 
@@ -55,3 +55,5 @@ A brief whose build adds or changes personal files (`~/.ultimate/agents`, `skill
 ## Compacting
 
 `compact` instructions say what to keep and what to drop, not the state itself: the recent turns stay word for word after the summary, so restating them adds nothing.
+
+A change to your prompt, skills or automations rewrites your whole cached context. Make them together in one round, just before compacting when it can wait.
