@@ -5,7 +5,8 @@ export type Target = { part: Part; element: Element; owner?: Part }
 export type Spot = { element: Element; label?: string }
 export type Found = { path: Target[]; level: number; spot?: Spot }
 
-const EDGE_REACH_PX = 8
+const EDGE_REACH_PX = { left: 8, top: 5 }
+const OPPOSITE = { left: 'right', top: 'bottom' }
 const LABEL_CHARS = 40
 const COVERS_ITS_PART = 0.6
 const CONTROLS =
@@ -18,13 +19,20 @@ const edges = parts
 const matching = areas.map((part) => [part, selectorOf(part)] as const)
 const partAt = (element: Element) => matching.find(([, selector]) => element.matches(selector))?.[0]
 
+function standsOut(element: Element, edge: 'left' | 'top') {
+  const style = getComputedStyle(element)
+  const width = (side: string) => parseFloat(style.getPropertyValue(`border-${side}-width`))
+  return width(edge) > width(OPPOSITE[edge])
+}
+
 function pathFrom(start: Element | null) {
   const path: Target[] = []
   for (let element = start; element; element = element.parentElement) {
     const part = partAt(element)
     if (!part || (part.surface && path.some((target) => target.part === part))) continue
     for (const [edge, owners] of edges)
-      if (element.matches(owners)) path.push({ part: edge, element, owner: part })
+      if (element.matches(owners) && standsOut(element, edge.edge!))
+        path.push({ part: edge, element, owner: part })
     path.push({ part, element })
   }
   return path
@@ -71,9 +79,10 @@ export function findAt(x: number, y: number, sheet: Element): Found | undefined 
   const hit = under(x, y, sheet)
   const path = pathFrom(hit ?? null)
   if (!hit || !path.length) return undefined
-  const edge = path.findIndex(({ element, owner }) => {
-    const from = x - element.getBoundingClientRect().left
-    return owner && from >= 0 && from <= EDGE_REACH_PX
+  const edge = path.findIndex(({ part, element }) => {
+    if (!part.edge) return false
+    const from = (part.edge === 'top' ? y : x) - element.getBoundingClientRect()[part.edge]
+    return from >= 0 && from <= EDGE_REACH_PX[part.edge]
   })
   if (edge >= 0) return { path, level: edge }
   const level = smallestArea(path)
