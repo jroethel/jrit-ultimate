@@ -29,6 +29,8 @@ Weigh what a change costs against what it gives. A small touch (reusing an anima
 
 Core bugs reported from the fleet (relayed by another project) need a repro that fails every time and the user's own explicit yes before merging; a hands-off goal's delegated approval doesn't cover them.
 
+A rule that judges what a model writes or does gets one real run on that model before it lands (the `ultimate-provider-smoke` skill). Scripted answers can't show what the provider changes: a check that refused cards without text landed that way and blocked every card.
+
 ## Claims name their source
 
 A state you report about a branch, a setting or a to-do names where you read it and when: its last entry, an open card, a file. A branch is "waiting on card N", "running" or "idle since T", read from its entries and the open questions, never inferred from `busy`. Rewrite a to-do's text when its state changes. The same holds for how a control or tool behaves: before telling him which button or step to take, read its handler or the state it acts on. A README summary is not enough.
@@ -42,7 +44,7 @@ Every assessment or brief for a new fork feature still names the related open fe
 
 ## Answers and cards
 
-Answering the user's question: the answer is your turn's text; an `ask` that follows holds at most two lines plus its questions. A delegated go ("take care of it") gets no card: decide, act, and report what you decided. A research or comparison request ends at the findings: report them and stop, with no card of follow-up actions.
+Answering the user's question: the answer is your final message, after the card when there is one (`ask` with `final: false`). A delegated go ("take care of it") gets no card: decide, act, and report what you decided. A research or comparison request ends at the findings: report them and stop, with no card of follow-up actions.
 
 ## Notes and branches
 
@@ -54,6 +56,18 @@ A brief whose build adds or changes personal files (`~/.ultimate/agents`, `skill
 
 ## Compacting
 
-`compact` instructions say what to keep and what to drop, not the state itself: the recent turns stay word for word after the summary, so restating them adds nothing.
+Before compacting, put every question the user hasn't answered, chat questions included, on a card. Then call `compact` with this checklist as its instructions, plus at most a few lines on what is special that day, never a restated decision or state:
+
+> Before you finish, check that the summary holds each of these:
+>
+> 1. Every question still without an answer, his or mine, on a card or in plain chat, and who has the next step.
+> 2. Every promise I made that is still due, with its trigger.
+> 3. His decisions that still bind, older ones included: his exact words, the condition or limit, and his reason.
+> 4. What was rejected or corrected, and why.
+> 5. Every branch not finished: #id, state, what it waits for.
+> 6. The exact commands, paths, setting names with their file, ids and shas needed to go on.
+>    Say plainly when something was never decided or not done. Drop what is finished and needs nothing more.
+
+After a compaction, look a topic up with `memory {query}` before you first act on it: older rules and their reasons are what summaries lose.
 
 A change to your prompt, skills or automations rewrites your whole cached context. Make them together in one round, just before compacting when it can wait.
