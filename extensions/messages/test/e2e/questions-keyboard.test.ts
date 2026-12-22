@@ -75,12 +75,9 @@ async function openCard() {
     server.host.faux!.appendResponses([route])
     const last = transcript.messages.at(-1)!
     return last.role === 'user' && last.content === 'ask'
-      ? fauxAssistantMessage(
-          [fauxText('Built.'), fauxToolCall('ask', { text: 'The preview is ready.', questions })],
-          {
-            stopReason: 'toolUse',
-          },
-        )
+      ? fauxAssistantMessage([fauxToolCall('ask', { text: 'The preview is ready.', questions })], {
+          stopReason: 'toolUse',
+        })
       : fauxAssistantMessage('Noted.')
   }
   server.host.faux!.setResponses([route])
@@ -391,7 +388,6 @@ it('sends the answer when a phone tap lands on the edge of Send', async () => {
   const ask: FauxResponseFactory = () =>
     fauxAssistantMessage(
       [
-        fauxText('The file is ready.'),
         fauxToolCall('ask', {
           text: 'Ready to print?',
           questions: [

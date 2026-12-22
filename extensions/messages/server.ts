@@ -40,7 +40,6 @@ import {
 } from './questions.ts'
 import { callerOf } from './caller.shared.ts'
 import { AskAnswers, answerText } from './answer.ts'
-import { refuseCardWithoutAnswer } from './answer-first.ts'
 import { ASK } from './ask.shared.ts'
 import { AnswerAction, CallerAction, DismissAction, SettleAction } from './refs.ts'
 import type { Reply, Via } from './refs.ts'
@@ -528,7 +527,7 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: ASK,
         description:
-          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. Write your answer or report as text before the call, in the same message: the card never stands in for it. Without that text the card is refused when you are @ultimate or the user typed the input that started the run. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision. The user may answer from the Inbox without the chat: put drafts in a question\'s text or an option\'s preview, and name who acts ("I post it", "<name> posts it"), never "you".',
+          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision. The user may answer from the Inbox without the chat: put drafts in a question\'s text or an option\'s preview, and name who acts ("I post it", "<name> posts it"), never "you".',
         parameters: obj({
           text: str({ minLength: 1 }),
           questions: questionsParameter,
@@ -538,7 +537,6 @@ export default function messages(host: ExtensionHost) {
           'The task-scoped receipt deduplicates admission; the memo returns the same id on replay.',
         ),
         async execute(input, api, ctx) {
-          await api.commit((tx) => refuseCardWithoutAnswer(tx, api.conversationId, input), ctx)
           const id =
             (await api.memo<number>('message-id', ctx)) ??
             (await api.memo(

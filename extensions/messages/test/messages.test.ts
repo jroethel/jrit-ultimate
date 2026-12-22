@@ -310,7 +310,6 @@ async function fixture(sendGate?: {
       } = JSON.parse(command.slice(5))
       return fauxAssistantMessage(
         [
-          ...(to === 'user' ? [fauxText('Here is where it stands.')] : []),
           to === 'user'
             ? fauxToolCall('ask', { text: body, questions, ...(images ? { images } : {}) })
             : fauxToolCall('message', { to, text: body, ...(images ? { images } : {}), ...rest }),
@@ -1165,12 +1164,9 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
         ],
         { stopReason: 'toolUse' },
       ),
-      fauxAssistantMessage(
-        [fauxText('Sent.'), fauxToolCall('ask', { text: 'Direct', questions }, { id: 'm' })],
-        {
-          stopReason: 'toolUse',
-        },
-      ),
+      fauxAssistantMessage([fauxToolCall('ask', { text: 'Direct', questions }, { id: 'm' })], {
+        stopReason: 'toolUse',
+      }),
       fauxAssistantMessage('Complete'),
     ])
     await (
@@ -2472,85 +2468,28 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
   await stopped.send('project:poe2-rust', 'Hi')
   expect(await lastResult(stopped)).toContain('poe2-rust is not running on this machine')
 })
-const card = (text = 'Ship it?', question = 'Go?') =>
-  fauxToolCall('ask', { text, questions: [{ text: question, kind: 'confirm' }] })
-const typed = { kind: 'pi.user', data: { device: 'desktop chrome on macos' } }
-const report = { kind: 'board.message', data: { id: 9, from: 7, text: 'Built' } }
-async function askRun(
-  who: 'ultimate' | 'thread' | 'branch',
-  entry: { kind: string; data: JsonValue } | undefined,
-  ...rounds: Parameters<typeof fauxAssistantMessage>[0][]
-) {
+// A refusal of cards without text beside them kept every card of @ultimate from the user.
+it.each([
+  ['the user typed the input', { kind: 'pi.user', data: { device: 'desktop chrome on macos' } }],
+  ["a branch's report", { kind: 'board.message', data: { id: 9, from: 7, text: 'Built' } }],
+])('makes a card from an ask of @ultimate without any text after %s', async (_name, entry) => {
   const f = await fixture()
-  const asker = who === 'ultimate' ? f.opened.root : f.recipient
-  if (who === 'thread')
-    await f.opened.harness.commit(async (tx) => {
-      Object.assign(await tx.doc(Thread, asker.id), {
-        source: ROOT_CONVERSATION_ID,
-        root: ROOT_CONVERSATION_ID,
-      })
-    }, context)
   f.faux.setResponses([
-    ...rounds.map((content) => fauxAssistantMessage(content, { stopReason: 'toolUse' })),
+    fauxAssistantMessage(
+      [
+        fauxToolCall('ask', {
+          text: 'The table is in my message above.',
+          questions: [{ text: 'Go?', kind: 'confirm' }],
+        }),
+      ],
+      { stopReason: 'toolUse' },
+    ),
     fauxAssistantMessage('Ended without a card'),
   ])
   await (
-    await asker.submit(
-      { type: 'input', content: 'What is left?', ...(entry ? { entry } : {}) },
-      context,
-    )
+    await f.opened.root.submit({ type: 'input', content: 'What is left?', entry }, context)
   ).wait(context)
-  const results = (await asker.context(context)).entries.filter((e) => e.kind === 'pi.tool-result')
-  return { messages: (await f.log())!.messages, results: JSON.stringify(results) }
-}
-const progress = [fauxText('Checking what is left.'), fauxToolCall('noop', {})]
-// Card 1652: the user asked a question and got progress lines, then a card instead of an answer.
-it.each([
-  ['@ultimate wrote only progress lines before it', 'ultimate', typed, [progress, [card()]]],
-  ["@ultimate read a branch's report", 'ultimate', report, [[card()]]],
-  ["a thread of @ultimate read a branch's report", 'thread', report, [[card()]]],
-  ['the user typed to a branch', 'branch', typed, [progress, [card()]]],
-] as const)('refuses a card without text beside it when %s', async (_name, who, entry, rounds) => {
-  const { messages, results } = await askRun(who, entry, ...rounds.map((round) => [...round]))
-  expect(messages).toEqual([])
-  expect(results).toContain('the message that calls ask has no text')
-})
-// Card 1632: "The before/after table is in my message above", which was never written.
-it.each([
-  ['its text', card('The table is in my message above; nothing changes until you answer.')],
-  ['a question', card('Decide', 'Pick from the list above?')],
-])('refuses a card when %s points above a message without text', async (_where, call) => {
-  const { messages, results } = await askRun('branch', undefined, progress, [call])
-  expect(messages).toEqual([])
-  expect(results).toContain('points at something')
-})
-it.each([
-  [
-    'the answer beside it',
-    'ultimate',
-    typed,
-    [[fauxText('Two are left.'), card('Details above. Go?')]],
-  ],
-  [
-    "text beside it after a branch's report",
-    'ultimate',
-    report,
-    [[fauxText('It landed.'), card()]],
-  ],
-  [
-    'the answer beside it after a refusal',
-    'ultimate',
-    typed,
-    [[card()], [fauxText('Two are left.'), card()]],
-  ],
-  ["no text after a branch's own work", 'branch', report, [[fauxToolCall('noop', {})], [card()]]],
-  [
-    'a place in the UI named with above',
-    'branch',
-    undefined,
-    [[card('The search box sits above the chips.')]],
-  ],
-] as const)('shows a card with %s', async (_name, who, entry, rounds) => {
-  const { messages } = await askRun(who, entry, ...rounds.map((round) => [...round]))
-  expect(messages).toMatchObject([{ to: 'user', state: 'delivered' }])
+  expect((await f.log())!.messages).toMatchObject([
+    { to: 'user', text: 'The table is in my message above.', state: 'delivered' },
+  ])
 })
