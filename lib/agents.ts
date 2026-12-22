@@ -65,15 +65,33 @@ type Listed = { provider: string; id: string }
 export const hasLogin = (available: readonly Listed[], ref: ModelRef | undefined) =>
   !!ref && available.some((model) => model.provider === ref.provider && model.id === ref.modelId)
 
-export function definitionFallback(definition: AgentDefinition, available: readonly Listed[]) {
+function definitionStart(definition: AgentDefinition | undefined, available: readonly Listed[]) {
+  const loggedIn = (ref: ModelRef | undefined) => hasLogin(available, ref)
+  const runs = definition?.runs && firstRunnable(definition.runs, definition.thinking, loggedIn)
+  const { model, thinking } = runs ?? definition ?? {}
+  return { model: loggedIn(model) ? model : undefined, thinking }
+}
+
+export function definitionFallback(
+  definition: AgentDefinition,
+  available: readonly Listed[],
+): { reason: string; startsOn?: string } | undefined {
   const { family, runs } = definition
   if (previewModel()) return undefined
-  if (family && runs?.via === 'family' && runs.family !== family) return `unknown family ${family}`
-  if (runs?.off) return allOff(runs.family!)
-  const model = runs?.model ?? definition.model
-  if (!model && runs?.via === 'family' && runs.family !== DEFAULT_FAMILY)
-    return `family ${runs.family} has no model: give it a model in Settings › Agents & model families`
-  return model && !hasLogin(available, model) ? `${refName(model)} unavailable` : undefined
+  if (family && runs?.via === 'family' && runs.family !== family)
+    return { reason: `unknown family ${family}` }
+  if (runs?.off) return { reason: allOff(runs.family!) }
+  const wanted = runs?.model ?? definition.model
+  if (!wanted && runs?.via === 'family' && runs.family !== DEFAULT_FAMILY)
+    return {
+      reason: `family ${runs.family} has no model: give it a model in Settings › Agents & model families`,
+    }
+  if (!wanted || hasLogin(available, wanted)) return undefined
+  const { model } = definitionStart(definition, available)
+  return {
+    reason: `${refName(wanted)} unavailable`,
+    ...(model ? { startsOn: refName(model) } : {}),
+  }
 }
 
 export function defaultModel(
@@ -191,18 +209,10 @@ export function definitionAgent(
   } = {},
 ): AgentChange {
   const excludeTools = [...excluded, ...(definition?.denyTools ?? [])]
-  const available = modelRuntime.getAvailableSnapshot()
-  const runs =
-    definition?.runs &&
-    firstRunnable(definition.runs, definition.thinking, (each) => hasLogin(available, each))
-  const familyResolvedModelOrOwnPin = runs ? runs.model : definition?.model
-  const loggedInPin = hasLogin(available, familyResolvedModelOrOwnPin)
-    ? familyResolvedModelOrOwnPin
-    : undefined
-  const ref = previewModel() ?? overrideModel ?? loggedInPin ?? parent.model
+  const start = definitionStart(definition, modelRuntime.getAvailableSnapshot())
+  const ref = previewModel() ?? overrideModel ?? start.model ?? parent.model
   const model = ref && modelRuntime.getModel(ref.provider, ref.modelId)
-  const thinking =
-    overrideThinking ?? (runs ? runs.thinking : definition?.thinking) ?? parent.thinkingLevel
+  const thinking = overrideThinking ?? start.thinking ?? parent.thinkingLevel
   const tools = [
     ...new Map([...parent.tools, ...parent.deferred].map((tool) => [tool.name, tool])).values(),
   ]

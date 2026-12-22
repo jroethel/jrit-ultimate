@@ -15,9 +15,15 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { ModelRuntime, parseFrontmatter } from '@earendil-works/pi-coding-agent'
 import { agentRoots, discoverAgents } from '../lib/agents.ts'
-import { familySetIn, mergeLayers, readFamilyLayers } from '../lib/families-settings.ts'
+import {
+  familySetIn,
+  mergeLayers,
+  readFamilies,
+  readFamilyLayers,
+} from '../lib/families-settings.ts'
 import { BUILTIN_FAMILIES, aliasProblem } from '../lib/families.shared.ts'
 import { alive, readOwner } from '../lib/lock.ts'
+import type { ModelsResponse } from '../shared/protocol.ts'
 
 type Result = { problems: string[]; notes: string[] }
 const own = resolve(import.meta.dirname, '..')
@@ -418,7 +424,11 @@ type Definitions = {
     name: string
     model?: { provider: string; modelId: string }
     thinking?: string
-    runs?: { family?: string; model?: { provider: string; modelId: string }; thinking?: string }
+    runs?: {
+      family?: string
+      model?: { provider: string; modelId: string }
+      thinking?: string
+    }
   }[]
   main: { model?: { provider: string; modelId: string }; thinking?: string }
 }
@@ -495,19 +505,65 @@ export async function readRunning(url: string): Promise<HostState> {
   }
 }
 
-export async function takeSnapshot(home: string): Promise<Snapshot> {
+async function eachHost<T>(home: string, read: (url: string, project: string) => Promise<T>) {
   const projects = join(home, '.ultimate/projects')
-  const hosts: Snapshot['hosts'] = {}
+  const hosts: Record<string, T | { down: string }> = {}
   for (const dir of readdirSync(projects).toSorted()) {
     const owner = await readOwner(join(projects, dir, 'ultimate.lock'))
     if (!owner?.port || !owner.project) continue
     hosts[owner.project.replace(home, '~')] = alive(owner.pid)
-      ? await readRunning(`http://127.0.0.1:${owner.port}`).catch((error: Error) => ({
+      ? await read(`http://127.0.0.1:${owner.port}`, owner.project).catch((error: Error) => ({
           down: error.message,
         }))
       : { down: `pid ${owner.pid} is gone` }
   }
-  return { takenAt: new Date().toISOString(), hosts }
+  return hosts
+}
+
+export async function takeSnapshot(home: string): Promise<Snapshot> {
+  return {
+    takenAt: new Date().toISOString(),
+    hosts: await eachHost(home, readRunning),
+  }
+}
+
+async function hostModelProblems(home: string, url: string, project: string) {
+  const [response, images, { families }] = await Promise.all([
+    fetch(`${url}/api/models`, { signal: AbortSignal.timeout(15_000) }),
+    action<ModelsResponse['models']>(url, 'models', 'imageModels'),
+    readFamilies(home, project),
+  ])
+  if (!response.ok) throw new Error(`${url}/api/models: ${response.status}`)
+  const { models } = (await response.json()) as ModelsResponse
+  const available = new Map(
+    [...models, ...images].map((model) => [`${model.provider}/${model.id}`, model.available]),
+  )
+  const users = new Map<string, string[]>()
+  for (const [name, { alias, order }] of Object.entries(families))
+    for (const { model } of alias ? [] : (order ?? []))
+      if (!available.get(model)) users.set(model, [...(users.get(model) ?? []), name])
+  return [...users].map(([model, names]) =>
+    available.has(model)
+      ? `has no login for ${model} (${names.join(', ')}) -> log in to its provider there`
+      : `doesn't list ${model} (${names.join(', ')}) -> run Refresh model catalog (⌘K) there`,
+  )
+}
+
+export async function checkRunning(home: string, projects: string[] = []): Promise<Result> {
+  const problems: string[] = []
+  const notes: string[] = []
+  const hosts = await eachHost(home, (url, project) =>
+    hostModelProblems(home, url, project).catch((error: Error) => [
+      `its models are unchecked (${error.message}) -> check that its Ultimate answers, then check again`,
+    ]),
+  )
+  for (const [name, found] of Object.entries(hosts)) {
+    if (projects.length && !projects.some((path) => path.replace(home, '~') === name)) continue
+    if ('down' in found)
+      notes.push(`not-asked      ${name}: its models are unchecked (${found.down})`)
+    else problems.push(...found.map((text) => `host-model     ${name}: ${text}`))
+  }
+  return { problems, notes }
 }
 
 export function compareSnapshots(before: Snapshot, after: Snapshot) {
@@ -593,7 +649,12 @@ async function main() {
     writeSync(1, done(result) + '\n')
     return result.problems.length ? 1 : 0
   }
-  const result = await checkProjects({ home, projects: positionals })
+  const files = await checkProjects({ home, projects: positionals })
+  const running = await checkRunning(home, positionals)
+  const result = {
+    problems: [...files.problems, ...running.problems],
+    notes: [...files.notes, ...running.notes],
+  }
   writeSync(1, done(result) + '\n')
   return result.problems.length ? 1 : 0
 }

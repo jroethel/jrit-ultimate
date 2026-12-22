@@ -1,3 +1,4 @@
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import {
   defineDoc,
@@ -7,10 +8,10 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { agentDefinitions, definitionFallback } from '../../lib/agents.ts'
 import { providerKeyStandsIn } from '../../lib/openai.ts'
-import { readFamilyLayers } from '../../lib/families-settings.ts'
+import { mergeLayers, readFamilyLayers } from '../../lib/families-settings.ts'
 import { isolatable } from '../../lib/git.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
@@ -18,6 +19,7 @@ import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import { readSecret, readStore, validName } from '../../lib/secrets.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
+import { Family } from '../models/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
 import { CheckAction } from './refs.ts'
@@ -50,6 +52,8 @@ type CheckHost = Pick<
   | 'want'
   | 'harness'
   | 'resource'
+  | 'conversations'
+  | 'system'
 >
 
 const configured = (host: Pick<CheckHost, 'modelRuntime'>, provider: string) =>
@@ -107,14 +111,16 @@ async function agentsArea(host: AreaHost): Promise<SetupIssue[]> {
   const issues: SetupIssue[] = []
   const available = host.modelRuntime.getAvailableSnapshot()
   for (const definition of definitions) {
-    const reason = definitionFallback(definition, available)
-    if (!reason || !available.length) continue
+    const fallback = definitionFallback(definition, available)
+    if (!fallback || !available.length) continue
     const model = definition.runs?.model ?? definition.model
     issues.push({
       area: 'Agent models',
       status: 'warn',
-      summary: `${definition.name} → ${reason}`,
-      impact: "Runs on the parent's model.",
+      summary: `${definition.name} → ${fallback.reason}`,
+      impact: fallback.startsOn
+        ? `Starts on ${fallback.startsOn} instead.`
+        : "Runs on the parent's model.",
       ...(model && !configured(host, model.provider) ? { fix: LOGIN } : {}),
     })
   }
@@ -146,12 +152,62 @@ async function agentsArea(host: AreaHost): Promise<SetupIssue[]> {
 }
 
 async function familiesArea(host: AreaHost, { settings }: AreaInputs) {
-  const { errors } = await readFamilyLayers(host.userHome, host.projectRoot, (await settings) ?? {})
-  return errors.map((error): SetupIssue => ({
+  const layers = await readFamilyLayers(host.userHome, host.projectRoot, (await settings) ?? {})
+  if (layers.errors.length)
+    return layers.errors.map((error): SetupIssue => ({
+      area: 'Model families',
+      status: 'warn',
+      summary: 'a modelFamilies setting is invalid',
+      impact: error,
+    }))
+  const { families } = mergeLayers(layers)
+  const missing = Object.groupBy(
+    (await openConversationFamilies(host)).filter(({ family }) => !Object.hasOwn(families, family)),
+    ({ family }) => family,
+  )
+  return Object.entries(missing).map(([family, users]): SetupIssue => ({
     area: 'Model families',
     status: 'warn',
-    summary: 'a modelFamilies setting is invalid',
-    impact: error,
+    summary: `family ${family} doesn't exist, but is set on ${users!.map(({ id, title }) => `#${id}${title ? ` ${title}` : ''}`).join(', ')}`,
+    impact: `Changes to a family's models no longer reach it. Pick a family in its model picker, or add ${family} to the aliases of the family that replaced it.`,
+  }))
+}
+
+async function openConversationFamilies(host: AreaHost) {
+  const all = host.conversations()
+  if (!all.length) return []
+  const concluded = await host.need(ConversationsApi).concluded(BACKGROUND_CONTEXT)
+  const owners = new Map(all.map(({ id, parentConversationId }) => [id, parentConversationId]))
+  const isOpen = (id: ConversationId) => {
+    for (let at: ConversationId | undefined = id; at !== undefined; at = owners.get(at))
+      if (concluded.has(at)) return false
+    return true
+  }
+  const named = await Promise.all(
+    all
+      .filter(({ id }) => isOpen(id))
+      .map(async ({ id, title }) => {
+        const family = (await host.harness().snapshot(Family, id, BACKGROUND_CONTEXT))?.name
+        return family ? [{ id, title, family }] : []
+      }),
+  )
+  return named.flat()
+}
+
+function skillsArea(host: AreaHost): SetupIssue[] {
+  const { skills, skillDiagnostics } = host.system()
+  const loaded = new Set(skills.flatMap(({ path, overrides }) => [path, ...overrides]))
+  const firstOfEachUnloadedFile = skillDiagnostics.filter(
+    ({ path }, index) =>
+      path &&
+      !loaded.has(path) &&
+      skillDiagnostics.findIndex((each) => each.path === path) === index,
+  )
+  return firstOfEachUnloadedFile.map(({ path, message }) => ({
+    area: 'Skills',
+    status: 'warn',
+    summary: `Skill ${basename(dirname(path!))} doesn't load: ${message.split('\n')[0]}`,
+    impact: `No agent is offered it. In ${shortPath(host, path!)}, fix its frontmatter.`,
   }))
 }
 
@@ -356,6 +412,7 @@ export async function check(host: CheckHost): Promise<SetupIssue[]> {
         summaryArea,
         agentsArea,
         familiesArea,
+        skillsArea,
         secretsArea,
         extensionsArea,
         projectArea,
