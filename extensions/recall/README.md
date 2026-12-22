@@ -2,7 +2,7 @@ Recall brings a project memory back to @ultimate when a message calls for it. It
 
 ## When it runs
 
-Before the first request after a new input to @ultimate, from the user (`pi.user`) or a branch (`board.message`), at any context size and while the memory lookup is on (`hooks.memoryLookup`, [Hooks](../hooks/README.md)). One classify `choice` asks which memory of @ultimate's root the message specifically calls for, with `none` as an option. Up to three memories at probability ≥ 0.25 are recalled; a memory recalled within the last 30% of the context window is skipped. Provider errors and the 3-second timeout leave the run unchanged.
+Before the first request after a new input to @ultimate, from the user (`pi.user`) or a branch (`board.message`), at any context size and while the memory lookup is on (`hooks.memoryLookup`, [Agent Harness](../hooks/README.md)). One classify `choice` asks which memory of @ultimate's root the message specifically calls for, with `none` as an option. Up to three memories at probability ≥ 0.25 are recalled; a memory recalled within the last 30% of the context window is skipped. Provider errors and the 3-second timeout leave the run unchanged.
 
 ## What it writes
 

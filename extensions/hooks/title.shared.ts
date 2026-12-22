@@ -1,1 +1,1 @@
-export const TITLE = 'Hooks and Levers'
+export const TITLE = 'Agent Harness'

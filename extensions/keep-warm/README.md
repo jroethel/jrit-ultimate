@@ -20,4 +20,4 @@ instead of read (~$0.10).
 - After a ping it sleeps another 54 minutes and checks again. Each ping is a line in Activity (cache tokens read and written); a failed one is a red line, and the task ends until
   @ultimate's next answer. A pause holds the scheduler, so nothing is sent while Ultimate is paused.
 
-On by default; `hooks.keepWarm` in [Hooks](../hooks/README.md) turns it off, and a ping already waiting then sends nothing. Pings spend your plan, so that switch is yours.
+On by default; `hooks.keepWarm` in [Agent Harness](../hooks/README.md) turns it off, and a ping already waiting then sends nothing. Pings spend your plan, so that switch is yours.
