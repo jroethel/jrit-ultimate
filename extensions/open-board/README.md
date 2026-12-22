@@ -18,8 +18,7 @@ results, the pause's parked runs, armed automations) and stores nothing.
   **Branch work**, the ended goals of branches and subagents that no task links. Every ended goal is in exactly one of
   the three places. A goal the app ended because its branch was concluded says **landed** or **not landed** instead of
   a count: the branch has a landing in the worktree index (`ultimate.workspaces`) or a `landed` row in Done. "Not
-  landed" covers this repository only, which its tooltip says; a branch that delivered elsewhere finishes its goal
-  itself. The column reads every conversation's `goal` document through the `goals` action (`server.ts`),
+  landed" covers this repository only, which its tooltip says: a branch closed after delivering elsewhere (a page, home files) also reads "not landed". The column reads every conversation's `goal` document through the `goals` action (`server.ts`),
   polled every 20 s while the tab is open. Each goal folds to its title and met count (a lone goal starts open); inside
   it, **Criteria** (met/total, folded at first) and **Phases** (the goal's tasks, by status) fold on their own. The
   folds are kept per goal in durable UI state (`ext.open-board.opened`). A long item shows two lines; a click opens
