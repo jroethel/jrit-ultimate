@@ -57,6 +57,11 @@ the tailnet, else the desktop link) and the branch notes, collapsed. Opening a r
 count is the unread rows of the chosen kind, and the kind chips count only unread rows while it is on. It is stored
 with the filter (`ext.done.unread`). With nothing unread it says so and offers to show read rows too.
 
+When the list column is too narrow for the kind chips on one line, they collapse into one menu that shows the chosen
+kind and its count; **Unread** stays beside it. The controls in the header (view, grouping, **Mark all read**) shorten
+the same way. `Fit` (`fit.solid.tsx`) measures the room, so dragging a pane counts and the window's width does not.
+The Artifacts tab does the same with its scope chips.
+
 **Search** (the box above the kind chips, focused with `/`) narrows List and Board as you type, on top of the kind
 filter: every word has to appear, in any order and ignoring case, in a row's title, gist, text, feature tag or the
 "you said" excerpts. The chip counts count only the matching rows. × or Escape clears it; with no match it says so

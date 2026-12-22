@@ -310,7 +310,7 @@ export function ViewToggle(props: { phone: boolean; compact?: boolean }) {
     useView()
   const compact = () => props.phone || props.compact
   return (
-    <div class="flex min-w-0 items-center gap-2">
+    <div class="flex shrink-0 items-center gap-2">
       <SegmentedControl aria-label="Done view" bind={[view, setView]}>
         <SegmentedControlItem aria-label="List" class={segment} value="list">
           <ListIcon class="size-3" />

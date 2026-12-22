@@ -122,7 +122,7 @@ function ViewControls(props: { phone: boolean; compact?: boolean }) {
   const compact = () => props.phone || props.compact
   const { view, setView, grouping, setGrouping, layout, setLayout } = useArtifactView()
   return (
-    <div class="flex min-w-0 items-center gap-2">
+    <div class="flex shrink-0 items-center gap-2">
       <SegmentedControl aria-label="Artifacts view" bind={[view, setView]}>
         <SegmentedControlItem aria-label="List" class={segment} value="list">
           <ListIcon class="size-3" />

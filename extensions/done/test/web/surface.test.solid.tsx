@@ -8,7 +8,7 @@ import type { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { Board } from '../../board.solid.tsx'
 import { Filters, ViewToggle, useView } from '../../chrome.solid.tsx'
-import { GROUP, LAYOUT, UNREAD, VIEW } from '../../items.web.ts'
+import { FILTER, GROUP, LAYOUT, UNREAD, VIEW } from '../../items.web.ts'
 import { List } from '../../list.solid.tsx'
 import { DoneDoc } from '../../refs.ts'
 import type { Item } from '../../refs.ts'
@@ -161,4 +161,60 @@ it('the Unread chip counts unread rows, narrows the kind chips to them and stays
   await settle()
   expect(uiState.get(UNREAD)).toBe(true)
   expect(chips()).toEqual(['All2', 'Landed1', 'Decisions1'])
+})
+
+it('collapses the kind chips into one menu when the column is narrower than they are, and back', async ({
+  onTestFinished,
+}) => {
+  let column = 300
+  const resized = new Set<() => void>()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(changed: () => void) {
+        resized.add(changed)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  const measured = vi
+    .spyOn(Element.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: Element) {
+      return new DOMRect(0, 0, this.hasAttribute('data-fit') ? column : 700, 24)
+    })
+  onTestFinished(() => {
+    measured.mockRestore()
+    vi.unstubAllGlobals()
+  })
+  uiState.set(UNREAD, false)
+  uiState.set(FILTER, 'decision')
+  const items: Item[] = [item(3, false), { ...item(2, true), kind: 'decision' }]
+  const container = renderSolid(() => (
+    <ExtensionName value="done">
+      <Filters items={items} />
+    </ExtensionName>
+  ))
+  await settle()
+  const menu = () => container.querySelector<HTMLElement>('[aria-label="Show in Done: Decisions"]')
+  expect(menu()?.textContent).toBe('Decisions1')
+  expect(container.querySelector('[aria-label="Unread only"]')).not.toBeNull()
+
+  menu()!.click()
+  flush()
+  await settle()
+  const choices = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+  expect(choices.map((choice) => choice.textContent)).toEqual(['All2', 'Landed1', 'Decisions1'])
+  choices[1].click()
+  flush()
+  await settle()
+  expect(uiState.get(FILTER)).toBe('landed')
+
+  column = 700
+  for (const changed of resized) changed()
+  flush()
+  await settle()
+  expect(container.querySelector('[data-fit]')?.getAttribute('data-fit')).toBe('wide')
+  expect(container.querySelector('[aria-haspopup="menu"]')).toBeNull()
 })

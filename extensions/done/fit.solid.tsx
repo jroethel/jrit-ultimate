@@ -41,7 +41,9 @@ export function Fit(props: { children: JSX.Element; narrow: JSX.Element }) {
         </div>
       </div>
       <Show when={!fits()}>
-        <div class="flex min-w-0 items-center gap-2 [grid-area:1/1]">{props.narrow}</div>
+        <div class="-m-0.5 flex min-w-0 items-center gap-2 overflow-x-auto p-0.5 [grid-area:1/1] [scrollbar-width:none]">
+          {props.narrow}
+        </div>
       </Show>
     </div>
   )
