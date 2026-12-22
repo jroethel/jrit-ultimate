@@ -1,8 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { ignoring, isMissing } from '../../lib/errors.shared.ts'
+import { storedFonts } from './fonts.ts'
+import type { Face } from './fonts.ts'
 
-export type Brand = { slug: string; folder: string; css: string; fonts: string }
+export type Brand = { slug: string; folder: string; css: string; faces: Face[] }
+export type Packs = { roots: string[]; fontStore: string }
 
 const readIfThere = (path: string) => readFile(path, 'utf8').catch(ignoring(isMissing))
 
@@ -14,13 +17,20 @@ export function keyIn(frontMatter: string, key: string) {
     .replace(/^(["'])(.*)\1$/, '$2')
 }
 
-export async function packRoots(cwd: string, userHome: string) {
+export async function packsFor(cwd: string, userHome: string): Promise<Packs> {
   const config = join(userHome, '.config/jrit')
   const pointer = (await readIfThere(join(config, 'inventory-pointer.md'))) ?? ''
   const team = keyIn(pointer, 'team-inventory-home')?.replace(/^~(?=\/|$)/, userHome)
-  return [cwd, config, ...(team ? [team] : []), join(userHome, '.ultimate/skills/craft-build')].map(
-    (root) => join(root, 'brand-packs'),
-  )
+  const homes = [
+    cwd,
+    config,
+    ...(team ? [team] : []),
+    join(userHome, '.ultimate/skills/craft-build'),
+  ]
+  return {
+    roots: homes.map((home) => join(home, 'brand-packs')),
+    fontStore: join(userHome, '.ultimate/brand-fonts'),
+  }
 }
 
 async function packsIn(root: string) {
@@ -36,7 +46,7 @@ async function packsIn(root: string) {
   return packs
 }
 
-export async function loadBrand(slug: string, roots: string[]): Promise<Brand> {
+export async function loadBrand(slug: string, { roots, fontStore }: Packs): Promise<Brand> {
   const packs = (await Promise.all(roots.map(packsIn))).flat()
   const pack = packs.find((found) => found.slug === slug)
   if (!pack)
@@ -63,7 +73,7 @@ export async function loadBrand(slug: string, roots: string[]): Promise<Brand> {
   const fonts = link[0].replace(/family=([^:&]+)[^&]*&?/g, (family, name: string) =>
     stacks.includes(`"${name.replaceAll('+', ' ')}"`) ? family : '',
   )
-  return { slug, folder: pack.folder, css, fonts }
+  return { slug, folder: pack.folder, css, faces: await storedFonts(fonts, fontStore) }
 }
 
 function problemIn(css: string) {
