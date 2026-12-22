@@ -7,6 +7,7 @@ import { hastToHtml } from 'shiki/core'
 import { unified } from 'unified'
 import { PAGE_CSS, keyIn } from './brands.ts'
 import type { Brand } from './brands.ts'
+import { facesFor } from './fonts.ts'
 
 const MARKDOWN = /\.(md|markdown)$/i
 export const isMarkdown = (name: string) => MARKDOWN.test(name)
@@ -68,7 +69,7 @@ export function renderMarkdown(markdown: string, title: string, brand?: Brand) {
   const head = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title>`
   const matter = front?.[1] ?? ''
   if (brand)
-    return `${head}<link rel="stylesheet" href="${escape(brand.fonts)}"><style>${brand.css}${PAGE_CSS}</style>${hastToHtml(brandedPage(tree, title, matter.replace(/^brand:.*\n?/m, '').trim()))}`
+    return `${head}<style>${facesFor(title + markdown, brand.faces)}${brand.css}${PAGE_CSS}</style>${hastToHtml(brandedPage(tree, title, matter.replace(/^brand:.*\n?/m, '').trim()))}`
   const details = front
     ? `<details><summary>Front matter</summary><pre>${escape(matter)}</pre></details>`
     : ''

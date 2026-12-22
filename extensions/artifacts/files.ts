@@ -14,6 +14,7 @@ import {
 import { basename, extname, join, sep } from 'node:path'
 import { ignoring, isMissing, settled } from '../../lib/errors.shared.ts'
 import { loadBrand } from './brands.ts'
+import type { Packs } from './brands.ts'
 import { asPage, brandIn, isMarkdown, renderMarkdown } from './markdown.ts'
 import type { Scope } from './refs.ts'
 
@@ -142,11 +143,11 @@ export function copyInto(
   source: string,
   slug: string,
   fields: Fields,
-  packRoots: string[] = [],
+  packs: Packs = { roots: [], fontStore: '' },
 ) {
   const target = join(root, slug)
   const turn = settled(publishing.get(target) ?? Promise.resolve()).then(() =>
-    copyOnce(root, source, slug, fields, packRoots),
+    copyOnce(root, source, slug, fields, packs),
   )
   publishing.set(target, turn)
   return turn.finally(() => {
@@ -198,13 +199,7 @@ export async function sourceState(source: string, stamp: string) {
   return (await stampOf(files)) === stamp ? 'same' : 'changed'
 }
 
-async function copyOnce(
-  root: string,
-  source: string,
-  slug: string,
-  fields: Fields,
-  packRoots: string[],
-) {
+async function copyOnce(root: string, source: string, slug: string, fields: Fields, packs: Packs) {
   const { files, skipped } = await sourceFiles(source)
   const pages = files.map(([, to]) => to).filter((to) => isPage(to) && !to.includes(sep))
   if (!pages.length)
@@ -225,7 +220,7 @@ async function copyOnce(
         const brand =
           wanted === undefined
             ? undefined
-            : await loadBrand(wanted, packRoots).catch((error: Error) => {
+            : await loadBrand(wanted, packs).catch((error: Error) => {
                 throw new Error(
                   `Not published, because of the brand: line in ${from}. ${error.message}`,
                   { cause: error },

@@ -1,4 +1,5 @@
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -48,6 +49,14 @@ function get(port: number, path: string, headers: Record<string, string> = {}) {
       sent.end()
     },
   )
+}
+
+async function portOutsideTheSharedRange() {
+  const probe = createServer()
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
+  const { port } = probe.address() as AddressInfo
+  await new Promise((resolve) => probe.close(resolve))
+  return port
 }
 
 async function publishedSet() {
@@ -169,15 +178,17 @@ it('admits a tailnet request only through the mapped host with a login the tails
 
 it('lets one holder serve the shared root and another take over on the same port when it stops', async () => {
   const { root } = await publishedSet()
+  const port = await portOutsideTheSharedRange()
+  await writeFile(join(root, '.server.json'), JSON.stringify({ port }))
   const first = await serving(root)
-  const port = first.port()
+  expect(first.port()).toBe(port)
   const second = artifactServer(root)
   cleanups.push(() => second.close())
   expect(await second.hold()).toBe(false)
   await first.close()
   expect(await second.hold()).toBe(true)
   expect(second.port()).toBe(port)
-  expect((await get(port!, '/packs/b.html')).status).toBe(200)
+  expect((await get(port, '/packs/b.html')).status).toBe(200)
 })
 
 it('serves global and trusted project pages under their prefixes, and a moved page redirects from its old address', async () => {

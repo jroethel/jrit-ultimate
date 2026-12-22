@@ -26,7 +26,9 @@ or no line is the plain look. Each file in a folder decides for itself.
   `kit/<folder name>.css` with the variables and classes `brands.ts` checks for.
 - **A snapshot:** the stylesheet is copied into the page, so the page keeps its look when the pack changes or goes.
   Publishing or refreshing it takes the pack as it is then; a changed pack alone does not mark the page as changed.
-- **Fonts** load from Google each time the page is opened, as the brand book asks; offline the page uses system fonts.
+- **Fonts** are downloaded from Google once, on a brand's first publish, and stored in `~/.ultimate/brand-fonts/`. Each page
+  carries the alphabets its text uses (about 150 KB for Latin with Elucid Flow), so opening it contacts nobody and works
+  offline. Delete the folder to download them again. A first publish without a connection is refused.
 - **Refused, never plain:** an unknown brand, a pack without a kit stylesheet or a broken one fails the publish or
   refresh with the fix, and a page that is already live stays as it was.
 - **Left out:** scripts stay blocked, so the pack's animated figures and light/dark switch do not run.

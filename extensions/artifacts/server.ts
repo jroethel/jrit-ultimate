@@ -14,7 +14,7 @@ import { safeToRerun } from '../../lib/replay.ts'
 import { strEnum } from '../../lib/schema.ts'
 import { every } from '../../lib/timers.shared.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
-import { packRoots } from './brands.ts'
+import { packsFor } from './brands.ts'
 import { copyInto, leaveRedirect, published, readMeta, slugOf, sourceState } from './files.ts'
 import { allPages, pagesIn, prefixOf, register, rootsOf } from './scopes.ts'
 import { artifactServer, readStored } from './serve.ts'
@@ -179,7 +179,7 @@ export const actions = {
       )
     const { pages: _pages, movedTo: _moved, updated: _updated, stamp: _stamp, ...meta } = page
     const { slug, scope, path: _path, folder, projectKey: _key, ...fields } = meta
-    const packs = await packRoots(page.cwd ?? dirname(page.source), userHome)
+    const packs = await packsFor(page.cwd ?? dirname(page.source), userHome)
     await copyInto(dirname(folder), page.source, slug, { ...fields, scope }, packs)
     return { path: page.path }
   }),
@@ -336,7 +336,7 @@ export default function artifacts(host: ExtensionHost) {
               machine: machineHostname(),
               ...(scope !== 'project' && { source, cwd }),
             },
-            await packRoots(cwd, host.userHome),
+            await packsFor(cwd, host.userHome),
           )
           if (args.keep && scope === 'local') await setKept(root, slug, true)
           await tick()
