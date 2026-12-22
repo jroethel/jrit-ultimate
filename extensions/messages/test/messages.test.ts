@@ -445,6 +445,7 @@ async function fixture(sendGate?: {
   }
   return {
     host,
+    faux: prepared.faux!,
     provided,
     get opened() {
       return opened
@@ -2466,4 +2467,87 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
   const stopped = await remoteFixture()
   await stopped.send('project:poe2-rust', 'Hi')
   expect(await lastResult(stopped)).toContain('poe2-rust is not running on this machine')
+})
+const card = (text = 'Ship it?', question = 'Go?') =>
+  fauxToolCall('ask', { text, questions: [{ text: question, kind: 'confirm' }] })
+const typed = { kind: 'pi.user', data: { device: 'desktop chrome on macos' } }
+async function askRun(
+  entry: { kind: string; data: JsonValue } | undefined,
+  ...rounds: Parameters<typeof fauxAssistantMessage>[0][]
+) {
+  const f = await fixture()
+  f.faux.setResponses([
+    ...rounds.map((content) => fauxAssistantMessage(content, { stopReason: 'toolUse' })),
+    fauxAssistantMessage('Ended without a card'),
+  ])
+  await (
+    await f.opened.root.submit(
+      { type: 'input', content: 'What is left?', ...(entry ? { entry } : {}) },
+      context,
+    )
+  ).wait(context)
+  const results = (await f.opened.root.context(context)).entries.filter(
+    (e) => e.kind === 'pi.tool-result',
+  )
+  return { messages: (await f.log())!.messages, results: JSON.stringify(results) }
+}
+// Card 1652: the user asked a question and got a card instead of an answer.
+it('refuses a card in a run the user typed that has no answer yet, leaving no card', async () => {
+  const { messages, results } = await askRun(typed, [card()])
+  expect(messages).toEqual([])
+  expect(results).toContain('this run has no answer yet')
+})
+// Card 1632: "The before/after table is in my message above", which was never written.
+it.each([
+  ['its text', card('The table is in my message above; nothing changes until you answer.')],
+  ['a question', card('Decide', 'Pick from the list above?')],
+])('refuses a card when %s points above a message without text', async (_where, call) => {
+  const { messages, results } = await askRun(
+    undefined,
+    [fauxText('Checking.'), fauxToolCall('noop', {})],
+    [call],
+  )
+  expect(messages).toEqual([])
+  expect(results).toContain('points at something')
+})
+it.each([
+  ['the answer beside the card', typed, [[fauxText('Two are left.'), card('Details above. Go?')]]],
+  [
+    'text earlier in the run',
+    typed,
+    [[fauxText('Two are left.'), fauxToolCall('noop', {})], [card()]],
+  ],
+  [
+    'a refused card asked again with the answer',
+    typed,
+    [[card()], [fauxText('Two are left.'), card()]],
+  ],
+  [
+    'an automation',
+    { kind: 'automations.fired', data: { id: 'a', name: 'n', text: 't' } },
+    [[card()]],
+  ],
+  [
+    "a branch's report",
+    { kind: 'board.message', data: { id: 9, from: 7, text: 'Built' } },
+    [[card()]],
+  ],
+  [
+    'another project',
+    { kind: 'board.message', data: { id: 9, from: 'remote', text: 'Hi' } },
+    [[card()]],
+  ],
+  [
+    'a card answer',
+    { kind: 'board.message', data: { id: 9, from: 'user', text: '1a', device: 'phone' } },
+    [[card()]],
+  ],
+  [
+    'a place in the UI named with above',
+    undefined,
+    [[card('The search box sits above the chips.')]],
+  ],
+])('shows the card with or after %s', async (_name, entry, rounds) => {
+  const { messages } = await askRun(entry, ...rounds)
+  expect(messages).toMatchObject([{ to: 'user', state: 'delivered' }])
 })

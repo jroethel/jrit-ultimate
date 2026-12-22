@@ -23,6 +23,7 @@ import inboxExtension, { Inbox, V2MigrationRecorded } from '../extensions/inbox/
 import automationsExtension, { Automations } from '../extensions/automations/server.ts'
 import { Standing } from '../extensions/subagents/api.ts'
 import type { SubagentsService } from '../extensions/subagents/api.ts'
+import { concludedIn } from '../extensions/conversations/projection.ts'
 import { Workspaces } from '../extensions/workspaces/workspaces.ts'
 import { apis, eventHost, openers, temp, until } from './helpers.ts'
 
@@ -214,6 +215,7 @@ async function openWithExtensions(home: string) {
     standing: async () => ROOT_CONVERSATION_ID,
   } satisfies Partial<SubagentsService>)
   provided.set('workspaces', { doc: Workspaces })
+  provided.set('conversations', { concludedIn })
   prepared.registry.install(await inboxExtension(host as never))
   prepared.registry.install(automationsExtension(host as never))
 
