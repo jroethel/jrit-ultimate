@@ -10,10 +10,16 @@ results, the pause's parked runs, armed automations) and stores nothing.
   such as the upstream sync, and the user's to-dos.
 - **Goals** (while the goal extension is on): each open goal of any conversation, with its criteria (met, open,
   blocked), its tasks and the branch each task links, with that branch's state from the other groups (or
-  `concluded`). A branch's own goal that a task of an open goal links is drawn inside that task, not as a goal of its
-  own; a branch goal whose parent goal has ended stands alone and says which goal it was a step of. Goals of
-  concluded conversations sort last. **Finished**, folded: ended goals newest first with their outcome and summary,
-  ten at a time. The column reads every conversation's `goal` document through the `goals` action (`server.ts`),
+  `concluded`). A branch's own goal that a task links is drawn inside that task, not as a goal of its own: in full
+  while it is open, as one folded line with its outcome once it ended, under an open parent goal and under a finished
+  one. Only an open branch goal whose parent goal has ended stands alone, and says which goal it was a step of. Goals
+  of concluded conversations sort last. Below, both folded, newest first and ten at a time: **Finished**, the ended
+  goals of the user's own conversations (@ultimate's, a thread's, any that no other conversation started), and
+  **Branch work**, the ended goals of branches and subagents that no task links. Every ended goal is in exactly one of
+  the three places. A goal the app ended because its branch was concluded says **landed** or **not landed** instead of
+  a count: the branch has a landing in the worktree index (`ultimate.workspaces`) or a `landed` row in Done. "Not
+  landed" covers this repository only, which its tooltip says; a branch that delivered elsewhere finishes its goal
+  itself. The column reads every conversation's `goal` document through the `goals` action (`server.ts`),
   polled every 20 s while the tab is open. Each goal folds to its title and met count (a lone goal starts open); inside
   it, **Criteria** (met/total, folded at first) and **Phases** (the goal's tasks, by status) fold on their own. The
   folds are kept per goal in durable UI state (`ext.open-board.opened`). A long item shows two lines; a click opens

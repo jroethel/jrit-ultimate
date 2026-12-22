@@ -24,12 +24,12 @@ import { AskButton, AskedLink } from './ask.solid.tsx'
 import { ColumnEdge, columnClass, useColumnWidth } from './columns.solid.tsx'
 import type { AskItem } from './ask.solid.tsx'
 import { goalsOf } from './goals.web.ts'
-import type { GoalCard } from './goals.web.ts'
+import type { GoalCard, GoalFacts } from './goals.web.ts'
 import type { State } from './groups.web.ts'
 import { GoalsAction } from './refs.ts'
 import { StateLine } from './state.solid.tsx'
 
-const FINISHED = 10
+const SHOWN = 10
 
 export type StateOf = (id: ConversationId) => State | undefined
 
@@ -53,6 +53,49 @@ const outcomeClass = {
   blocked: 'text-warning',
   ended: 'text-muted-foreground',
   concluded: 'text-muted-foreground',
+}
+
+function Outcome(props: { card: GoalCard }) {
+  const ended = () => props.card.goal.ended!
+  const total = () => props.card.goal.criteria.length
+  return (
+    <Show
+      when={ended().outcome === 'concluded' && props.card.landed !== undefined}
+      fallback={
+        <>
+          <span class={cn('shrink-0', outcomeClass[ended().outcome])}>{ended().outcome}</span>
+          <Show when={total() && ended().outcome !== 'concluded'}>
+            <span class="shrink-0 tabular-nums">
+              {met(props.card)}/{total()}
+            </span>
+          </Show>
+        </>
+      }
+    >
+      <span
+        class={cn('shrink-0', { 'text-success': props.card.landed === true })}
+        title={
+          props.card.landed
+            ? 'The branch landed and closed without ticking its checklist'
+            : 'The branch closed without landing here; work it delivered elsewhere, such as a page, is not counted'
+        }
+      >
+        {props.card.landed ? 'landed' : 'not landed'}
+      </span>
+    </Show>
+  )
+}
+
+function Summary(props: { card: GoalCard }) {
+  return (
+    <Show when={props.card.goal.ended?.summary}>
+      {(summary) => (
+        <p class="text-[0.75rem] leading-snug whitespace-pre-wrap text-foreground/90">
+          {summary()}
+        </p>
+      )}
+    </Show>
+  )
 }
 
 function Owner(props: { card: GoalCard }) {
@@ -141,6 +184,13 @@ function TaskLine(props: {
   stateOf: StateOf
 }) {
   const task = () => props.item.task
+  const state = () => {
+    const { child, status } = task()
+    const drawnByOpenGoal = props.item.goals.some((card) => !card.goal.ended)
+    return child === undefined || status === 'done' || drawnByOpenGoal
+      ? undefined
+      : props.stateOf(child)
+  }
   const ask = (): AskItem => ({
     key: `${props.card.key}:t${props.n}`,
     conversation: props.card.conversation,
@@ -162,7 +212,7 @@ function TaskLine(props: {
         <AskButton item={ask()} />
       </div>
       <AskedLink item={ask()} />
-      <Show when={task().child !== undefined && !props.item.child && task().child}>
+      <Show when={!props.item.goals.length && task().child}>
         {(child) => (
           <div class="ml-3 flex min-w-0 flex-col gap-0.5">
             <Button
@@ -174,20 +224,59 @@ function TaskLine(props: {
             >
               <ConversationRef class="min-w-0" id={child()} />
             </Button>
-            <Show when={task().status !== 'done' && props.stateOf(child())}>
-              {(state) => <StateLine state={state()} />}
-            </Show>
           </div>
         )}
       </Show>
-      <Show when={props.item.child}>
-        {(child) => (
-          <div class="ml-3 border-l border-border/60 pl-2" data-goal-nested={child().key}>
-            <GoalBody card={child()} nested stateOf={props.stateOf} />
+      <For each={props.item.goals} keyed={(card) => card.key}>
+        {(card) => (
+          <Show
+            when={card().goal.ended}
+            fallback={
+              <div
+                class="ml-3 flex flex-col gap-1.5 border-l border-border/60 pl-2"
+                data-goal-nested={card().key}
+              >
+                <GoalHead card={card()} nested />
+                <GoalBody card={card()} stateOf={props.stateOf} />
+              </div>
+            }
+          >
+            <PhaseChecklist card={card()} />
+          </Show>
+        )}
+      </For>
+      <Show when={state()}>
+        {(line) => (
+          <div class="ml-3 flex min-w-0">
+            <StateLine state={line()} />
           </div>
         )}
       </Show>
     </li>
+  )
+}
+
+function PhaseChecklist(props: { card: GoalCard }) {
+  return (
+    <Collapsible class="ml-3 flex min-w-0 flex-col gap-1.5" data-goal-nested={props.card.key}>
+      <div class="flex min-w-0 items-center gap-1.5 font-mono text-[0.6563rem] text-muted-foreground">
+        <CollapsibleTrigger
+          aria-label={`Checklist of #${props.card.conversation}, goal ${props.card.goal.id}`}
+          class="group/checklist flex shrink-0 items-center gap-1 text-left outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/checklist:rotate-90" />
+          <Outcome card={props.card} />
+        </CollapsibleTrigger>
+        <Owner card={props.card} />
+      </div>
+      <CollapsibleContent class="flex flex-col gap-1.5 border-l border-border/60 pl-2">
+        <p class="text-[0.75rem] leading-snug break-words text-foreground">
+          {props.card.goal.text}
+        </p>
+        <Summary card={props.card} />
+        <GoalLists card={props.card} stateOf={() => undefined} />
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -226,18 +315,23 @@ function phaseCount(card: GoalCard) {
     .join(' · ')
 }
 
-function GoalBody(props: { card: GoalCard; nested?: boolean; stateOf: StateOf }) {
-  const fold = useFolds()
-  const total = () => props.card.goal.criteria.length
+function GoalBody(props: { card: GoalCard; stateOf: StateOf }) {
   return (
     <div class="flex flex-col gap-1.5">
-      <Show when={props.nested}>
-        <GoalHead card={props.card} nested />
-      </Show>
       <Owner card={props.card} />
       <Show when={props.stateOf(props.card.conversation)}>
         {(state) => <StateLine state={state()} />}
       </Show>
+      <GoalLists card={props.card} stateOf={props.stateOf} />
+    </div>
+  )
+}
+
+function GoalLists(props: { card: GoalCard; stateOf: StateOf }) {
+  const fold = useFolds()
+  const total = () => props.card.goal.criteria.length
+  return (
+    <>
       <Show
         when={total()}
         fallback={<p class="text-[0.75rem] text-muted-foreground">No criteria written down yet</p>}
@@ -271,7 +365,7 @@ function GoalBody(props: { card: GoalCard; nested?: boolean; stateOf: StateOf })
           </ol>
         </Group>
       </Show>
-    </div>
+    </>
   )
 }
 
@@ -330,7 +424,6 @@ function OpenGoal(props: { card: GoalCard; alone: boolean; stateOf: StateOf }) {
 
 function Finished(props: { card: GoalCard; now: number }) {
   const ended = () => props.card.goal.ended!
-  const total = () => props.card.goal.criteria.length
   return (
     <li data-goal-finished={props.card.key}>
       <Collapsible class="flex flex-col gap-1 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
@@ -344,23 +437,14 @@ function Finished(props: { card: GoalCard; now: number }) {
               {props.card.goal.text}
             </span>
             <span class="flex items-center gap-1.5 font-mono text-[0.625rem] text-muted-foreground/80">
-              <span class={outcomeClass[ended().outcome]}>{ended().outcome}</span>
-              <Show when={total()}>
-                <span class="tabular-nums">
-                  {met(props.card)}/{total()}
-                </span>
-              </Show>
+              <Outcome card={props.card} />
               <span class="truncate">#{props.card.conversation}</span>
               <time class="ml-auto shrink-0 tabular-nums">{formatAgo(ended().at, props.now)}</time>
             </span>
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent class="flex flex-col gap-1.5 border-t border-border/60 pt-1.5">
-          <Show when={ended().summary}>
-            <p class="text-[0.75rem] leading-snug whitespace-pre-wrap text-foreground/90">
-              {ended().summary}
-            </p>
-          </Show>
+          <Summary card={props.card} />
           <GoalBody card={props.card} stateOf={() => undefined} />
         </CollapsibleContent>
       </Collapsible>
@@ -368,19 +452,65 @@ function Finished(props: { card: GoalCard; now: number }) {
   )
 }
 
-export function GoalsColumn(props: {
-  concluded: ReadonlySet<number>
-  stateOf: StateOf
+function Ended(props: {
+  name: string
+  label: string
+  items: string
+  hint?: string
+  cards: readonly GoalCard[]
   now: number
 }) {
+  const [all, setAll] = createSignal(false)
+  const more = () => props.cards.length - SHOWN
+  return (
+    <Show when={props.cards.length}>
+      <Collapsible class="mt-1 flex flex-col gap-1.5">
+        <CollapsibleTrigger
+          aria-label={props.label}
+          class="group/done flex h-6 items-center gap-1 px-1 section-label outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <ChevronRight class="size-3 transition-transform group-data-open/done:rotate-90" />
+          {props.name}
+          <span class="text-muted-foreground/60">{props.cards.length}</span>
+        </CollapsibleTrigger>
+        <CollapsibleContent class="flex flex-col gap-1.5">
+          <Show when={props.hint}>
+            <p class="px-1 font-mono text-[0.625rem] text-muted-foreground/70">{props.hint}</p>
+          </Show>
+          <ul class="flex flex-col gap-1.5">
+            <For
+              each={all() ? props.cards : props.cards.slice(0, SHOWN)}
+              keyed={(card) => card.key}
+            >
+              {(card) => <Finished card={card()} now={props.now} />}
+            </For>
+          </ul>
+          <Show when={more() > 0}>
+            <Button
+              aria-label={
+                all() ? `Show fewer ${props.items}` : `Show ${more()} more ${props.items}`
+              }
+              class="h-6 justify-start px-1 font-mono text-[0.625rem] font-normal text-muted-foreground/70 hover:text-foreground"
+              onClick={() => void setAll(!all())}
+              size={null}
+              variant={null}
+            >
+              {all() ? 'fewer' : `+${more()} more`}
+            </Button>
+          </Show>
+        </CollapsibleContent>
+      </Collapsible>
+    </Show>
+  )
+}
+
+export function GoalsColumn(props: { facts: GoalFacts; stateOf: StateOf; now: number }) {
   const read = useAction(GoalsAction, null, {
     conversation: ROOT,
     onError: keepLast,
     every: 20_000,
   })
-  const goals = createMemo(() => goalsOf(read.data() ?? [], props.concluded))
-  const [all, setAll] = createSignal(false)
-  const finished = () => (all() ? goals().finished : goals().finished.slice(0, FINISHED))
+  const goals = createMemo(() => goalsOf(read.data() ?? [], props.facts))
   const width = useColumnWidth(() => 'goals')
   return (
     <section aria-label="Goals" class={columnClass} data-open-group="goals" style={width.style()}>
@@ -411,40 +541,21 @@ export function GoalsColumn(props: {
             )}
           </For>
         </ul>
-        <Show when={goals().finished.length}>
-          <Collapsible class="mt-1 flex flex-col gap-1.5">
-            <CollapsibleTrigger
-              aria-label="Finished goals"
-              class="group/done flex h-6 items-center gap-1 px-1 section-label outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <ChevronRight class="size-3 transition-transform group-data-open/done:rotate-90" />
-              Finished
-              <span class="text-muted-foreground/60">{goals().finished.length}</span>
-            </CollapsibleTrigger>
-            <CollapsibleContent class="flex flex-col gap-1.5">
-              <ul class="flex flex-col gap-1.5">
-                <For each={finished()} keyed={(card) => card.key}>
-                  {(card) => <Finished card={card()} now={props.now} />}
-                </For>
-              </ul>
-              <Show when={goals().finished.length > FINISHED}>
-                <Button
-                  aria-label={
-                    all()
-                      ? 'Show fewer finished goals'
-                      : `Show ${goals().finished.length - FINISHED} more finished goals`
-                  }
-                  class="h-6 justify-start px-1 font-mono text-[0.625rem] font-normal text-muted-foreground/70 hover:text-foreground"
-                  onClick={() => void setAll(!all())}
-                  size={null}
-                  variant={null}
-                >
-                  {all() ? 'fewer' : `+${goals().finished.length - FINISHED} more`}
-                </Button>
-              </Show>
-            </CollapsibleContent>
-          </Collapsible>
-        </Show>
+        <Ended
+          cards={goals().finished}
+          items="finished goals"
+          label="Finished goals"
+          name="Finished"
+          now={props.now}
+        />
+        <Ended
+          cards={goals().branchWork}
+          hint="Checklists branches kept for their own work, outside your goals"
+          items="branch checklists"
+          label="Branch work"
+          name="Branch work"
+          now={props.now}
+        />
       </div>
     </section>
   )

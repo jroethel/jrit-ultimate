@@ -63,12 +63,29 @@ const goals: GoalsOf[] = [
           { text: 'A family is a named group', status: 'met' },
           { text: 'Each provider + model has a model card', status: 'open' },
         ],
-        tasks: [{ title: 'Stage 1: families on screen', status: 'done' }],
+        tasks: [
+          { title: 'Stage 1: families on screen', status: 'done', child: parseConversationId(110) },
+        ],
         decisions: 0,
       },
     ],
   },
 ]
+const closedGoal = (conversation: number, text: string): GoalsOf => ({
+  conversation: parseConversationId(conversation),
+  goals: [
+    {
+      id: 1,
+      text,
+      startedAt: 1,
+      criteria: [{ text: 'Never ticked', status: 'open' }],
+      tasks: [],
+      decisions: 0,
+      ended: { at: 5, by: 'agent', outcome: 'concluded' },
+    },
+  ],
+})
+goals.push(closedGoal(110, 'Stage 1 checklist'), closedGoal(95, 'A loose checklist'))
 const key = 'goal:62:2'
 const agent = createAgent()
 const control = (label: string) =>
@@ -77,7 +94,11 @@ const control = (label: string) =>
 const mount = async () => {
   const view = renderSolid(() => (
     <ExtensionName value="open-board">
-      <GoalsColumn concluded={new Set()} now={0} stateOf={() => undefined} />
+      <GoalsColumn
+        facts={{ concluded: new Set(), own: new Set([62]), landed: new Set([110]) }}
+        now={0}
+        stateOf={() => undefined}
+      />
     </ExtensionName>
   ))
   await settle()
@@ -115,6 +136,28 @@ it('starts a lone goal open with its criteria folded, and remembers what was fol
     [key]: false,
   })
   expect(view.querySelector('[data-goal-task]')).toBeNull()
+})
+
+it('keeps an ended checklist folded under its phase and a loose one in Branch work', async () => {
+  const view = await mount()
+  const phase = view.querySelector('[data-goal-task] [data-goal-nested="goal:110:1"]')!
+  expect(phase.textContent).toContain('landed')
+  expect(phase.textContent).not.toContain('Stage 1 checklist')
+  expect(control('Finished goals')).toBeUndefined()
+
+  const opened = await agent.act({
+    steps: [
+      { ref: control('Checklist of #110, goal 1')!.ref, action: 'setOpen', args: [true] },
+      { ref: control('Branch work')!.ref, action: 'setOpen', args: [true] },
+    ],
+  })
+  expect(opened.ok).toBe(true)
+  flush()
+  expect(phase.textContent).toContain('Stage 1 checklist')
+  const loose = view.querySelectorAll('[data-goal-finished]')
+  expect(loose).toHaveLength(1)
+  expect(loose[0].textContent).toContain('not landed')
+  expect(loose[0].textContent).not.toContain('0/1')
 })
 
 it('sends one question to the goal’s conversation with the item quoted', async () => {
