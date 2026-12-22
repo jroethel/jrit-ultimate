@@ -55,6 +55,9 @@ background compaction 32k below the blocking threshold), which suit a ~200k wind
 recent context and start compacting in the background earlier. `compaction.modelOverrides` in those settings files, keyed by exact `"provider/modelId"` (fields
 `reserveTokens`, `keepRecentTokens`, `backgroundTokens`, `enabled`), replaces them field by field. Pi's settings files
 are read when the server starts.
+`hooks` (project over user, field by field) switches and words what the harness does to agents by itself: `checklist`
+(`on`, `text`), `memoryLookup` (`on`), `wakeNote` (`text`), `compactionNudge` (`on`, `percent`) and `keepWarm` (`on`); its
+section in Settings edits them (`extensions/hooks/README.md`). Changes apply live.
 The compaction nudge (an agent that can compact itself gets a prompt above its composer at N% context, 40 by default) is the built-in
 automation `compaction-nudge`; change its percent or pause it in its dialog (`extensions/automations/README.md`).
 User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` commands and, optionally, where they live (`path`) and

@@ -17,7 +17,8 @@ Branches fork it for one feature or fix.
 - **Compaction.** The `compact` tool compacts its caller's own context (not a subagent's) and wakes it once the
   summary is placed. Top-level conversations are summarized with their own model: @ultimate's summary keeps the idea,
   standing decisions, open work and each branch's id, intent, outcome and landed commits; a branch's focuses on its
-  intent and progress. Subagents keep Pi's default.
+  intent and progress. Subagents keep Pi's default. The user's compacting checklist joins
+  @ultimate's, and the wake-up note is the user's to word ([Hooks](../hooks/README.md)).
 
 ## Project memory
 
