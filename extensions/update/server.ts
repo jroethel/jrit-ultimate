@@ -18,9 +18,9 @@ import { compareUrl } from '../../lib/compare.shared.ts'
 import { exec } from '../../lib/exec.ts'
 import {
   cloneWideUpdateLock,
-  installedSince,
   installOwed,
   installPackages,
+  packagesChanged,
 } from '../../lib/packages.ts'
 import { fastForward, Refusal } from '../../lib/fast-forward.ts'
 import type { Git, Standing } from '../../lib/fast-forward.ts'
@@ -235,9 +235,7 @@ export default function update(host: ExtensionHost) {
   const lastFile = join(host.home, 'update-auto-restart.json')
   const readAttempt = () => readJson<RestartAttempt | undefined>(lastFile, undefined)
   const pending = host.resource<{ current?: Promise<void> }>('update.auto-restart', () => ({}))
-  const stale = async () =>
-    host.coreChanged() ||
-    (await installedSince(host.ultimateRoot, Date.parse(host.system().process.startedAt)))
+  const stale = async () => host.coreChanged() || (await packagesChanged(host))
   const onLoadError = restartOnStaleLoad({
     stale,
     restart: () => host.restart(async () => {}, { force: true, drain: false }),
@@ -488,7 +486,6 @@ async function refresh(host: ExtensionHost, fetchAndSummarizeUnderLock: boolean,
   const error = checked ? checked.error : shared.latest?.error
   const clone = await cloneState(git, root, cloneOptions)
   const repo = clone.remoteHead ? await githubRepo(root) : undefined
-  const startedAt = Date.parse(host.system().process.startedAt)
   const { head, remoteHead, diverged, ...rest } = clone
   const summary = remoteHead
     ? await summaryFor(summaryFile, `${head}..${remoteHead}`, () =>
@@ -507,7 +504,7 @@ async function refresh(host: ExtensionHost, fetchAndSummarizeUnderLock: boolean,
     ...(error ? { error } : {}),
     ...(repo && remoteHead ? { compare: compareUrl(repo, head, remoteHead) } : {}),
     install: !!shared.failed || (await installOwed(root)),
-    restart: host.coreChanged() || (await installedSince(root, startedAt)),
+    restart: host.coreChanged() || (await packagesChanged(host)),
     ...(shared.updated ? { updated: shared.updated } : {}),
   }
   if (!next.refused) delete next.refused

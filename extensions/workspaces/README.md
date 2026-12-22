@@ -126,7 +126,7 @@ For each submission it:
    when the landing touches `server/`, `shared/`, `patches/` or `pnpm-lock.yaml` of the running clone
    (`needsRestart`, `lib/layers.ts`) and neither failed its package install nor runs in a preview instance. A
    `restart-landed` reactor on `workspaces.landed` triggers the core swap automatically whenever the host clone has no
-   install owed and its core changed or packages were installed since boot (whether or not `update` is enabled;
+   install owed and its core or installed packages differ from what it booted with (`packagesChanged`; whether or not `update` is enabled;
    previews skip it). Every write carries the request id `lander:<submission>`, so a replay writes once.
    - A failure wakes the submitter (`workspaces.lander-report`), which fixes the cause and submits again.
    - A landing ends the branch's work. The report is a note in the submitter. A later commit concludes the branch

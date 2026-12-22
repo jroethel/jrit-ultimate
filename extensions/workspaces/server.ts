@@ -19,7 +19,7 @@ import { implementAction } from '../../lib/actions.ts'
 import { hostDefault } from '../../lib/agents.ts'
 import type { ActionInput } from '../../lib/actions.ts'
 import { git, isolatable } from '../../lib/git.ts'
-import { installedSince, installOwed } from '../../lib/packages.ts'
+import { installOwed, packagesChanged, rememberBootPackages } from '../../lib/packages.ts'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { DEFAULT_DRAIN_TIMEOUT_MS } from '../../shared/protocol.ts'
@@ -39,7 +39,7 @@ import type { GithubRepo } from './refs.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
 import { sweepChecks } from './lander.ts'
 import { landingPending, Workspaces, workspaces } from './workspaces.ts'
-import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
+import { inProcess, rebuiltOnOpen } from '../../lib/errors.shared.ts'
 export const order = -200
 export const docs = [Workspaces]
 const githubReposOncePerProcess = new Map<string, Promise<GithubRepo>>()
@@ -134,16 +134,13 @@ export const actions = {
 export async function restartAfterLanding(
   host: Pick<
     ExtensionHost,
-    'projectRoot' | 'ultimateRoot' | 'coreChanged' | 'system' | 'restart' | 'notice'
+    'projectRoot' | 'ultimateRoot' | 'coreChanged' | 'resource' | 'restart' | 'notice'
   >,
 ) {
   if (process.env.ULTIMATE_INSTANCE_OWNER) return
   if ((await realpath(host.projectRoot)) !== (await realpath(host.ultimateRoot))) return
   if (await installOwed(host.ultimateRoot)) return
-  const stale =
-    host.coreChanged() ||
-    (await installedSince(host.ultimateRoot, Date.parse(host.system().process.startedAt)))
-  if (!stale) return
+  if (!host.coreChanged() && !(await packagesChanged(host))) return
   const error = await host.restart(async () => {}, {
     drain: { timeoutMs: DEFAULT_DRAIN_TIMEOUT_MS, reason: 'Restarting for landed core changes' },
   })
@@ -154,6 +151,7 @@ export async function restartAfterLanding(
 export default function workspaceExtension(host: ExtensionHost) {
   host.want(Branches)
   host.want(CheckCache)
+  inProcess('the next process remembers the packages it boots with', rememberBootPackages(host))
   const conversations = host.need(ConversationsApi)
   const service = serviceFor(host)
   host.implement(WorkspacesApi, {
