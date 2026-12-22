@@ -186,10 +186,8 @@ function TaskLine(props: {
   const task = () => props.item.task
   const state = () => {
     const { child, status } = task()
-    const drawnByOpenGoal = props.item.goals.some((card) => !card.goal.ended)
-    return child === undefined || status === 'done' || drawnByOpenGoal
-      ? undefined
-      : props.stateOf(child)
+    const saidByGoal = props.item.goals.some((card) => !card.goal.ended || card.concluded)
+    return child === undefined || status === 'done' || saidByGoal ? undefined : props.stateOf(child)
   }
   const ask = (): AskItem => ({
     key: `${props.card.key}:t${props.n}`,
@@ -267,7 +265,9 @@ function PhaseChecklist(props: { card: GoalCard }) {
           <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/checklist:rotate-90" />
           <Outcome card={props.card} />
         </CollapsibleTrigger>
-        <Owner card={props.card} />
+        <div class="flex min-w-0 flex-1">
+          <Owner card={props.card} />
+        </div>
       </div>
       <CollapsibleContent class="flex flex-col gap-1.5 border-l border-border/60 pl-2">
         <p class="text-[0.75rem] leading-snug break-words text-foreground">
