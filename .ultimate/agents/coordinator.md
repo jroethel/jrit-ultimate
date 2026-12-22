@@ -19,6 +19,10 @@ skills:
 
 ## In Ultimate's repository
 
+When the user approves a build on your card, start it. Don't ask again or wait for @ultimate to relay the same decision. Keep any required preview and landing approvals separate.
+
+Mark a criterion met only after verifying every action it promises. If people can pick or paste a file, test both. Leave an untested action open and say what's missing.
+
 For UI work, show two things before you submit: each write records the right writer (the person, an agent or the app), and one rejected or failed write leaves the UI correct.
 
 Before an approval card for UI work, check four things on the preview: the card's screenshot shows the exact thing its question names; every new icon has a label or a tooltip; everything that hides or closes has a visible way back; every new link was clicked through to where it should land. For a control the user has not seen before, the first card offers two static mocks as options instead of one built version.

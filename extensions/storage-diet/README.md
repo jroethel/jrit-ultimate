@@ -4,7 +4,8 @@ Screenshots, `browser` captures, image reads and codemode `image()` results are 
 
 ## The prune
 
-The `prune` action (`{ apply?: boolean }`) looks at every conversation concluded for at least the configured number of days, with the conversations it owns, and at each image block in their tool results.
+The `prune` action (`{ apply?: boolean }`) looks at every conversation concluded for at least the configured number of days, with the conversations it owns, and at each image block in their tool results. The date is that of its latest
+`conversations.concluded` event.
 
 - Without `apply: true` it is a dry run: it returns the images and base64 bytes it would remove, per conversation, and changes nothing.
 - With `apply: true` it replaces each of those image blocks with a text block, `[image removed 2026-01-31: image/png, 187 KB]`, and returns the same report. This cannot be undone.

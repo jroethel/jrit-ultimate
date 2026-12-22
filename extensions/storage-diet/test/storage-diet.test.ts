@@ -42,14 +42,18 @@ async function project(settings: unknown = {}) {
       .model[0].content
   const host = createTestExtensionHost({
     userHome: home,
-    uiState: async () => ({
-      'ext.conversations.concluded': [2, 4],
-      'ext.conversations.concludedAt': {
-        2: NOW - 8 * DAY,
-        4: NOW - DAY,
-        5: NOW - 30 * DAY,
-      },
-    }),
+    uiState: async () => ({ 'ext.conversations.concluded': [2, 4] }),
+    eventLog: {
+      recent: async () =>
+        [
+          { conversations: [4, 5], at: NOW - 30 * DAY },
+          { conversations: [2, 3], at: NOW - 8 * DAY },
+          { conversations: [4], at: NOW - DAY },
+        ].map(({ conversations, at }) => ({
+          at: new Date(at).toISOString(),
+          data: { conversations, by: 'user' },
+        })),
+    },
     sql: async (statements: [string, SQLInputValue[]][]) =>
       statements.map(([query, params]) => db.prepare(query).all(...params)),
   })

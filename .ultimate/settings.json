@@ -11,7 +11,7 @@
     }
   },
   "tester": {
-    "select": "PATH=\"$PWD/node_modules/.bin:$PATH\" node scripts/test.ts affected --list --json"
+    "select": "pnpm --silent test:affected --list --json"
   },
   "lander": {
     "checks": [
