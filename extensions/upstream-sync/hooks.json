@@ -1,0 +1,13 @@
+[
+  {
+    "name": "Upstream sync",
+    "does": "Merges upstream and tells @ultimate",
+    "when": "Once a day",
+    "who": "This app and @ultimate",
+    "group": "alone",
+    "open": "upstream-sync.open",
+    "code": {
+      "server.ts": 3
+    }
+  }
+]

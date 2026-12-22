@@ -11,6 +11,7 @@ import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { isInput } from '../../lib/entries.shared.ts'
+import { hookInForce } from '../../lib/hook-settings.ts'
 import { ClassifyApi } from '../classify/api.ts'
 import type { ClassifyQuestion } from '../classify/api.ts'
 import { ContextUsageDoc } from '../conversations/api.ts'
@@ -24,8 +25,6 @@ import { MessageEntry } from '../entries/api.ts'
 import type { Recalled } from './types.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
-export const FROM_PERCENT = 20
-const memoryStillFreshInPrompt = (percent: number) => percent < FROM_PERCENT
 const RECALLED_MEMORY_FRESH_WINDOW_SHARE = 0.3
 export const CALIBRATED_RECALL_PROBABILITY = 0.25
 const TOP = 3
@@ -155,16 +154,13 @@ export default function recall(host: ExtensionHost) {
           }
           const usage = await api.snapshot(ContextUsageDoc, id, ctx)
           const memories = await host.need(LineageApi).memories(ctx)
-          const tokens = usage?.tokens
-          const percent = usage?.percent
+          const lookup = await hookInForce(host, 'memoryLookup')
           const signal = AbortSignal.any([
             ...(ctx.abortSignal ? [ctx.abortSignal] : []),
             AbortSignal.timeout(3000),
           ])
           if (
-            !tokens ||
-            percent === undefined ||
-            memoryStillFreshInPrompt(percent) ||
+            !lookup.value.on ||
             !Object.keys(memories).length ||
             (await classify.paused(signal))
           ) {
@@ -199,7 +195,7 @@ export default function recall(host: ExtensionHost) {
               throw error
             }
           }
-          const window = usage?.window ?? tokens / (percent / 100)
+          const window = usage?.window ?? Infinity
           const recent = recentlyRecalled(
             liveContextAfterCompaction,
             RECALLED_MEMORY_FRESH_WINDOW_SHARE * window,
@@ -219,7 +215,10 @@ export default function recall(host: ExtensionHost) {
             const doc = await tx.doc(Recall, id)
             delete doc.pending
             doc.last = input.id
+            doc.counted ??= { since: Date.now(), messages: 0, withMemory: 0 }
+            doc.counted.messages++
             if (!picked.length) return
+            doc.counted.withMemory++
             appendedBeyondRequestCutoff = {
               role: 'user',
               content: recallText(picked),

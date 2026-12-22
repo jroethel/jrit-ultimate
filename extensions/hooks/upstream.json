@@ -1,0 +1,1029 @@
+{
+  "attachments": [
+    {
+      "name": "Provider bookkeeping",
+      "does": "Reads plan limits, passes audio, guards stalled streams",
+      "when": "Every request",
+      "who": "Every agent, adds no text",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "automations": [
+    {
+      "name": "Compaction nudge",
+      "does": "Shows a bar with Compact now",
+      "when": "Context reaches the percent you set",
+      "who": "Agents that can compact",
+      "group": "alone",
+      "control": "compactionNudge",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Automation-changed note",
+      "does": "Says who changed an automation",
+      "when": "One is edited or deleted",
+      "who": "Its other subscribers",
+      "group": "notes",
+      "entry": "automations.changed",
+      "reason": "Always on: a silent change looks like a fault",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Cleanup",
+      "does": "Offers to archive old conversations",
+      "when": "Every 14 days",
+      "who": "@ultimate",
+      "group": "alone",
+      "automation": "cleanup",
+      "open": "automations.open",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Night watch",
+      "does": "Wakes @ultimate while it works overnight",
+      "when": "Every 30 minutes",
+      "who": "@ultimate",
+      "group": "alone",
+      "automation": "night-watch",
+      "open": "automations.open",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Automations agents made",
+      "does": "Wakes agents on a schedule or event",
+      "when": "Their own schedule",
+      "who": "Their subscribers",
+      "group": "alone",
+      "entry": "automations.fired",
+      "open": "automations.open",
+      "code": {
+        "scheduler.ts": 1,
+        "triggers.ts": 2
+      }
+    },
+    {
+      "name": "Automation list",
+      "does": "Lists the automations that wake it",
+      "when": "Every request",
+      "who": "Their subscribers",
+      "group": "prompt",
+      "open": "automations.open",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "browser": [
+    {
+      "name": "Tool guidance",
+      "does": "Says how to use each tool",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "classify": [
+    {
+      "name": "Tool guidance",
+      "does": "Says how to use each tool",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Classifier billing stop",
+      "does": "Stops asking after a billing or login error",
+      "when": "Each classifier call",
+      "who": "Every agent",
+      "group": "safety",
+      "reason": "Limits spending",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "claude-code": [
+    {
+      "name": "Provider bookkeeping",
+      "does": "Reads plan limits, passes audio, guards stalled streams",
+      "when": "Every request",
+      "who": "Every agent, adds no text",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "server.ts": 2
+      }
+    }
+  ],
+  "cloud": [
+    {
+      "name": "Records for the screen",
+      "does": "Keeps the Inbox, Done, titles and the event log up to date",
+      "when": "Those events",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Display only",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "codemode": [
+    {
+      "name": "Tool guidance",
+      "does": "Says how to use each tool",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Model-call limits in scripts",
+      "does": "At most 1000 calls, and none to a model you switched off",
+      "when": "Scripts",
+      "who": "Every agent",
+      "group": "safety",
+      "reason": "Limits spending",
+      "code": {
+        "models.ts": 2,
+        "server.ts": 1
+      }
+    }
+  ],
+  "coding-tools": [
+    {
+      "name": "Skill hint",
+      "does": "Points to the skill for the file being edited",
+      "when": "First edit of an extension or a UI file",
+      "who": "Agents that edit",
+      "group": "notes",
+      "reason": "Always on: one short line per skill",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Edit and timeout advice",
+      "does": "Says what to do next after a failed edit or a timeout",
+      "when": "On that error",
+      "who": "Every agent",
+      "group": "notes",
+      "reason": "Always on: part of the error itself",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Background and test results",
+      "does": "Wakes the agent with the result",
+      "when": "A background command or test run ends",
+      "who": "The agent that started it",
+      "group": "reports",
+      "entry": "coding-tools.background-ended",
+      "reason": "Always on: the agent would wait forever",
+      "code": {
+        "server.ts": 2
+      }
+    },
+    {
+      "name": "Secrets stay unread",
+      "does": "Refuses to read the secrets file, and unsafe commands",
+      "when": "Each command, read or edit",
+      "who": "Every agent",
+      "group": "safety",
+      "reason": "Protects your keys",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Cleanup after an ended conversation",
+      "does": "Stops its commands and closes its goal and failures",
+      "when": "A conversation is concluded",
+      "who": "That conversation",
+      "group": "safety",
+      "reason": "Would leave commands running",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "conversations": [
+    {
+      "name": "Titles and reply summaries",
+      "does": "A small model names conversations and sums up answers",
+      "when": "A run starts and ends",
+      "who": "Every agent, for you only",
+      "group": "alone",
+      "open": "conversations.summary-model",
+      "code": {
+        "summary.ts": 2
+      }
+    },
+    {
+      "name": "Messages and other agents",
+      "does": "Says who can be reached and how",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "reason": "Comes from the agent definitions",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Conversation number and cache keys",
+      "does": "Tells each agent its number and shares the cache",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Run-finished event",
+      "does": "Records that a run answered",
+      "when": "A run ends",
+      "who": "Every agent",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "submit.ts": 2
+      }
+    },
+    {
+      "name": "Records for the screen",
+      "does": "Keeps the Inbox, Done, titles and the event log up to date",
+      "when": "Those events",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Display only",
+      "code": {
+        "projection.ts": 1,
+        "compactions.ts": 1
+      }
+    }
+  ],
+  "diff": [
+    {
+      "name": "What someone sends",
+      "does": "Delivers prompts, reviews, pins and handoffs",
+      "when": "You or an agent sends it",
+      "who": "The recipient",
+      "group": "safety",
+      "reason": "Not automatic",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "fast": [
+    {
+      "name": "Fast tier",
+      "does": "Asks for priority processing",
+      "when": "Requests of a family marked fast",
+      "who": "OpenAI models",
+      "group": "alone",
+      "open": "model.families",
+      "code": {
+        "server.ts": 3
+      }
+    }
+  ],
+  "goal": [
+    {
+      "name": "Goal note",
+      "does": "Repeats the open goal",
+      "when": "When the goal changed, and at each reminder",
+      "who": "Agents with a goal",
+      "group": "notes",
+      "entry": "goal.note",
+      "reason": "Stops when the goal ends",
+      "code": {
+        "server.ts": 2
+      }
+    },
+    {
+      "name": "Goal reminder",
+      "does": "Wakes @ultimate while a hands-off goal is open",
+      "when": "Every 30 minutes",
+      "who": "@ultimate",
+      "group": "alone",
+      "reason": "Stops when the goal ends or pauses",
+      "code": {
+        "reminder.ts": 1
+      }
+    },
+    {
+      "name": "Cleanup after an ended conversation",
+      "does": "Stops its commands and closes its goal and failures",
+      "when": "A conversation is concluded",
+      "who": "That conversation",
+      "group": "safety",
+      "reason": "Would leave commands running",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "inbox": [
+    {
+      "name": "To-do note",
+      "does": "Lists what changed on the to-do list",
+      "when": "Before a message, when something changed",
+      "who": "@ultimate",
+      "group": "notes",
+      "entry": "todos.note",
+      "reason": "Always on: without it to-dos are forgotten",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Cleanup after an ended conversation",
+      "does": "Stops its commands and closes its goal and failures",
+      "when": "A conversation is concluded",
+      "who": "That conversation",
+      "group": "safety",
+      "reason": "Would leave commands running",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Records for the screen",
+      "does": "Keeps the Inbox, Done, titles and the event log up to date",
+      "when": "Those events",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Display only",
+      "code": {
+        "server.ts": 2
+      }
+    }
+  ],
+  "instance": [
+    {
+      "name": "Tool guidance",
+      "does": "Says how to use each tool",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "keep-warm": [
+    {
+      "name": "Cache keep-warm",
+      "does": "Keeps the prompt cache alive while you are away",
+      "when": "54 minutes after an answer",
+      "who": "@ultimate",
+      "group": "alone",
+      "control": "keepWarm",
+      "code": {
+        "server.ts": 2
+      }
+    }
+  ],
+  "lib": [
+    {
+      "name": "Service timers",
+      "does": "Heartbeats, time limits and trace pruning",
+      "when": "On timers",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "timers.shared.ts": 6,
+        "spawn-helper.ts": 1
+      }
+    },
+    {
+      "name": "What someone sends",
+      "does": "Delivers prompts, reviews, pins and handoffs",
+      "when": "You or an agent sends it",
+      "who": "The recipient",
+      "group": "safety",
+      "reason": "Not automatic",
+      "code": {
+        "settled.ts": 2
+      }
+    }
+  ],
+  "limits": [
+    {
+      "name": "Provider bookkeeping",
+      "does": "Reads plan limits, passes audio, guards stalled streams",
+      "when": "Every request",
+      "who": "Every agent, adds no text",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "name": "Compacting checklist",
+      "does": "Tells the summarizer what to keep",
+      "when": "Every compaction",
+      "who": "@ultimate",
+      "group": "notes",
+      "control": "checklist",
+      "code": {
+        "server.ts": 2
+      }
+    },
+    {
+      "name": "Wake-up note",
+      "does": "Says how to carry on after compacting",
+      "when": "After a compaction it or you started",
+      "who": "@ultimate and branches",
+      "group": "notes",
+      "control": "wakeNote",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Branch and landing rules",
+      "does": "Says how branches work and land",
+      "when": "Every request",
+      "who": "@ultimate and branches",
+      "group": "prompt",
+      "reason": "Always on: landings depend on it",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Records for the screen",
+      "does": "Keeps the Inbox, Done, titles and the event log up to date",
+      "when": "Those events",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Display only",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "What someone sends",
+      "does": "Delivers prompts, reviews, pins and handoffs",
+      "when": "You or an agent sends it",
+      "who": "The recipient",
+      "group": "safety",
+      "reason": "Not automatic",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "messages": [
+    {
+      "name": "Open-questions note",
+      "does": "Lists cards still waiting for you",
+      "when": "When they change, after compacting, or once a day",
+      "who": "Agents that asked",
+      "group": "notes",
+      "entry": "board.open",
+      "reason": "Always on: without it questions are asked twice",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Report to whoever started it",
+      "does": "Sends an answer back to its starter",
+      "when": "A run ends",
+      "who": "Branches and helpers",
+      "group": "reports",
+      "reason": "Always on: results would be lost",
+      "code": {
+        "server.ts": 1,
+        "route.ts": 1,
+        "delivery.ts": 2,
+        "send.ts": 1
+      }
+    },
+    {
+      "name": "Report about an ended branch",
+      "does": "Tells the starter that someone else ended it",
+      "when": "A branch is concluded",
+      "who": "The starter",
+      "group": "reports",
+      "reason": "Always on: the starter would wait forever",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Messages and other agents",
+      "does": "Says who can be reached and how",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "reason": "Comes from the agent definitions",
+      "code": {
+        "server.ts": 2
+      }
+    },
+    {
+      "name": "A card ends the run",
+      "does": "Stops the agent after it asks you something",
+      "when": "Each question card",
+      "who": "Every agent",
+      "group": "safety",
+      "reason": "Cards depend on it",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Records for the screen",
+      "does": "Keeps the Inbox, Done, titles and the event log up to date",
+      "when": "Those events",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Display only",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "models": [
+    {
+      "name": "Replace a model without a login",
+      "does": "Moves to a model that is logged in, and says so",
+      "when": "Before a message",
+      "who": "Every agent",
+      "group": "failures",
+      "open": "auth.login",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "open": [
+    {
+      "name": "Tool guidance",
+      "does": "Says how to use each tool",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "pause": [
+    {
+      "name": "Pause and play on a rate limit",
+      "does": "Holds that provider until you press Play",
+      "when": "A rate limit",
+      "who": "Every agent on that provider",
+      "group": "failures",
+      "entry": "pause.note",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 6
+      }
+    }
+  ],
+  "prompt": [
+    {
+      "name": "Build-changed note",
+      "does": "Says the app, instructions or docs changed",
+      "when": "After such a change",
+      "who": "Every agent",
+      "group": "notes",
+      "entry": "prompt.build",
+      "reason": "Always on: agents would trust outdated instructions",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Who it is and how it works",
+      "does": "The opening part of every prompt",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "reason": "Edit AGENTS.md or a skill to add to it",
+      "code": {
+        "server.ts": 8
+      }
+    }
+  ],
+  "push": [
+    {
+      "name": "Phone notifications",
+      "does": "Sends questions, landings and failures to your phone",
+      "when": "Those events",
+      "who": "You",
+      "group": "alone",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 3
+      }
+    }
+  ],
+  "recall": [
+    {
+      "name": "Memory lookup",
+      "does": "Adds project memories that fit a message",
+      "when": "Each message from you or a branch",
+      "who": "@ultimate",
+      "group": "notes",
+      "control": "memoryLookup",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "self": [
+    {
+      "name": "File-watch failure",
+      "does": "Wakes @ultimate when live reload stops",
+      "when": "A watch error",
+      "who": "@ultimate",
+      "group": "failures",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 2
+      }
+    },
+    {
+      "name": "Branch and landing rules",
+      "does": "Says how branches work and land",
+      "when": "Every request",
+      "who": "@ultimate and branches",
+      "group": "prompt",
+      "reason": "Always on: landings depend on it",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "server": [
+    {
+      "name": "Provider bookkeeping",
+      "does": "Reads plan limits, passes audio, guards stalled streams",
+      "when": "Every request",
+      "who": "Every agent, adds no text",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "tool-arguments.ts": 3
+      }
+    },
+    {
+      "name": "Records for the screen",
+      "does": "Keeps the Inbox, Done, titles and the event log up to date",
+      "when": "Those events",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Display only",
+      "code": {
+        "api.ts": 2,
+        "events.ts": 1
+      }
+    },
+    {
+      "name": "Service timers",
+      "does": "Heartbeats, time limits and trace pruning",
+      "when": "On timers",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "drain.ts": 1,
+        "system.ts": 1,
+        "tool-arguments.ts": 1,
+        "main.ts": 1,
+        "trace.ts": 1,
+        "api.ts": 1
+      }
+    },
+    {
+      "name": "What someone sends",
+      "does": "Delivers prompts, reviews, pins and handoffs",
+      "when": "You or an agent sends it",
+      "who": "The recipient",
+      "group": "safety",
+      "reason": "Not automatic",
+      "code": {
+        "api.ts": 1
+      }
+    }
+  ],
+  "setup": [
+    {
+      "name": "Setup note",
+      "does": "Names setup problems on this machine",
+      "when": "When they change",
+      "who": "@ultimate",
+      "group": "notes",
+      "entry": "setup.note",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "showme": [
+    {
+      "name": "Preview walkthrough",
+      "does": "Records a walkthrough for a question card",
+      "when": "A branch asks while its preview runs",
+      "who": "Branches with a preview",
+      "group": "alone",
+      "entry": "event.showme.verified",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1,
+        "verdict.ts": 1
+      }
+    }
+  ],
+  "status-line": [
+    {
+      "name": "Records for the screen",
+      "does": "Keeps the Inbox, Done, titles and the event log up to date",
+      "when": "Those events",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Display only",
+      "code": {
+        "server.ts": 2
+      }
+    }
+  ],
+  "subagents": [
+    {
+      "name": "Running-subagents note",
+      "does": "Lists helpers that are still working",
+      "when": "Before a message",
+      "who": "Agents with helpers",
+      "group": "notes",
+      "entry": "subagents.note",
+      "reason": "Always on: work would be started twice",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Role rules",
+      "does": "The instructions of the agent’s role",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "prompt",
+      "open": "subagents.open",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Config files only",
+      "does": "Keeps @ultimate from editing code directly",
+      "when": "Each edit or write",
+      "who": "@ultimate",
+      "group": "safety",
+      "reason": "Protects your code and landings",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "tailscale": [
+    {
+      "name": "Service timers",
+      "does": "Heartbeats, time limits and trace pruning",
+      "when": "On timers",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "tester": [
+    {
+      "name": "Tests go through the test tool",
+      "does": "Refuses a test command in bash without a reason",
+      "when": "Each bash call",
+      "who": "Every agent",
+      "group": "failures",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Background and test results",
+      "does": "Wakes the agent with the result",
+      "when": "A background command or test run ends",
+      "who": "The agent that started it",
+      "group": "reports",
+      "reason": "Always on: the agent would wait forever",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "threads": [
+    {
+      "name": "Thread notes",
+      "does": "Tells a thread what it is and its source how it went",
+      "when": "A thread starts, branches, lands or closes",
+      "who": "Threads and their source",
+      "group": "notes",
+      "entry": "threads.note",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 6
+      }
+    },
+    {
+      "name": "Conversation number and cache keys",
+      "does": "Tells each agent its number and shares the cache",
+      "when": "Every request",
+      "who": "Every agent",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "update": [
+    {
+      "name": "Update check",
+      "does": "Looks for updates and restarts a stale app when idle",
+      "when": "On a timer, and after an answer",
+      "who": "This app",
+      "group": "alone",
+      "open": "update.settings",
+      "code": {
+        "server.ts": 6
+      }
+    },
+    {
+      "name": "Records for the screen",
+      "does": "Keeps the Inbox, Done, titles and the event log up to date",
+      "when": "Those events",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Display only",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ],
+  "watchdog": [
+    {
+      "name": "Continue after a provider error",
+      "does": "Tries again after 1, 5, 15 and 30 minutes, then reports it",
+      "when": "A temporary provider error",
+      "who": "Every agent",
+      "group": "failures",
+      "entry": "watchdog.failure",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 4
+      }
+    },
+    {
+      "name": "Stop a run that repeats itself",
+      "does": "Ends a run after the same call fails three times in a row",
+      "when": "Three identical failures",
+      "who": "Every agent",
+      "group": "failures",
+      "open": "manager.open",
+      "code": {}
+    },
+    {
+      "name": "Leave out a refused message",
+      "does": "Takes a refused turn out of later requests",
+      "when": "A provider refuses",
+      "who": "Every agent",
+      "group": "failures",
+      "open": "manager.open",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "Service timers",
+      "does": "Heartbeats, time limits and trace pruning",
+      "when": "On timers",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "wake.ts": 1
+      }
+    }
+  ],
+  "workspaces": [
+    {
+      "name": "Landing report",
+      "does": "Reports a landing or failure and ends the branch",
+      "when": "The lander finishes",
+      "who": "The branch and its starter",
+      "group": "reports",
+      "entry": "workspaces.lander-report",
+      "reason": "Always on: landings would go unnoticed",
+      "code": {
+        "lander.ts": 4,
+        "workspaces.ts": 1
+      }
+    },
+    {
+      "name": "Branch and landing rules",
+      "does": "Says how branches work and land",
+      "when": "Every request",
+      "who": "@ultimate and branches",
+      "group": "prompt",
+      "reason": "Always on: landings depend on it",
+      "code": {
+        "server.ts": 1
+      }
+    },
+    {
+      "name": "No work in a missing checkout",
+      "does": "Stops tools when the checkout is gone",
+      "when": "Each call",
+      "who": "Branches",
+      "group": "safety",
+      "reason": "Would damage work",
+      "code": {
+        "server.ts": 2
+      }
+    },
+    {
+      "name": "Restart after a landing",
+      "does": "Restarts the app when its core changed",
+      "when": "A landing here",
+      "who": "This app",
+      "group": "safety",
+      "reason": "Old core on new code would break",
+      "code": {
+        "server.ts": 2
+      }
+    },
+    {
+      "name": "Service timers",
+      "does": "Heartbeats, time limits and trace pruning",
+      "when": "On timers",
+      "who": "No agent",
+      "group": "safety",
+      "reason": "Plumbing",
+      "code": {
+        "lander.ts": 2
+      }
+    },
+    {
+      "name": "What someone sends",
+      "does": "Delivers prompts, reviews, pins and handoffs",
+      "when": "You or an agent sends it",
+      "who": "The recipient",
+      "group": "safety",
+      "reason": "Not automatic",
+      "code": {
+        "server.ts": 1
+      }
+    }
+  ]
+}

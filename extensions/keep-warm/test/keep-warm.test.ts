@@ -22,7 +22,16 @@ import { Metadata } from '../../../server/metadata.ts'
 import { accountResponse } from '../../conversations/summary.ts'
 import { Standing } from '../../subagents/api.ts'
 import { readOnly } from '../../../lib/replay.ts'
-import { apis, createTestExtensionHost, eventHost, openers, until } from '../../../test/helpers.ts'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  apis,
+  createTestExtensionHost,
+  eventHost,
+  openers,
+  temp,
+  until,
+} from '../../../test/helpers.ts'
 import keepWarm from '../server.ts'
 
 const MINUTE = 60_000
@@ -68,7 +77,11 @@ async function fixture(
   const services = apis()
   services.provided.set('conversations', { accountResponse })
   const notices: string[] = []
+  const userHome = await temp()
+  await mkdir(join(userHome, '.ultimate'))
   const host = createTestExtensionHost({
+    userHome,
+    projectRoot: userHome,
     ...services,
     ...events,
     harness: () => harness,
@@ -113,6 +126,11 @@ async function fixture(
     (await harness.commit((tx) => tx.scanTasks({ kind: 'keep-warm.renew' }, 100), context)).items
   return {
     calls: () => faux.state.callCount,
+    set: (on: boolean) =>
+      writeFile(
+        join(userHome, '.ultimate/settings.json'),
+        JSON.stringify({ hooks: { keepWarm: { on } } }),
+      ),
     sent: () => sent,
     tasks,
     advance: async (ms: number) => {
@@ -179,6 +197,20 @@ it('a newer answer takes over and the older task ends without pinging', async ()
   expect(f.calls()).toBe(calls)
   await f.advance(10 * MINUTE)
   await until(async () => f.calls() === calls + 1)
+})
+
+it('a ping already waiting sends nothing once keep-warm is switched off', async () => {
+  const f = await fixture('priced')
+  await f.talk()
+  const calls = f.calls()
+  await f.set(false)
+  await f.advance(54 * MINUTE)
+  await until(async () => (await f.tasks())[0].state.status === 'terminal')
+  expect(f.calls()).toBe(calls)
+  await f.set(true)
+  await f.talk()
+  await f.advance(54 * MINUTE)
+  await until(async () => f.calls() === calls + 2)
 })
 
 it('sends nothing when pi-ai finds the ping does not pay for itself', async () => {

@@ -12,6 +12,7 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
+import { hookInForce } from '../../lib/hook-settings.ts'
 import { conversationIdentity } from '../../lib/ids.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
@@ -51,6 +52,7 @@ const stop = { status: 'terminal', outcome: { status: 'completed', result: null 
 
 async function request(host: ExtensionHost, input: Input, now: number, ctx: Context) {
   const { conversation, answer } = input
+  if (!(await hookInForce(host, 'keepWarm')).value.on) return undefined
   const harness = host.harness()
   if ((await harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate !== conversation)
     return undefined
