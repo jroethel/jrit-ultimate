@@ -221,6 +221,20 @@ it('leads from a card asked with final: false to its full answer, and shows noth
   expect(received).toHaveBeenCalledExactlyOnceWith({ conversation: sender, entry: full })
 })
 
+// A run stopped before its full answer left the line on its card, back during every later run of the conversation.
+it('says the full answer is being written only during the run that asked', () => {
+  const asked: Message = { ...message, at: 100, reply: true, final: false }
+  const running = (inputAt: number) => {
+    sources.at(-1)!.send('conversations', [{ id: sender, busy: true, inputAt }])
+    flush()
+  }
+  const view = renderSolid(() => <Bubble from={sender} message={asked} running={false} />)
+  running(50)
+  expect(view.querySelector('[data-full-answer]')?.textContent).toContain('being written')
+  running(150)
+  expect(view.querySelector('[data-full-answer]')).toBeNull()
+})
+
 it('names each bubble of one codemode script by its board message, so an agent can copy either', async () => {
   const script = {
     id: parseEntryId(54),
