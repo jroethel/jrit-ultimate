@@ -326,11 +326,20 @@ function Sheet(props: { onLeave: () => void }) {
   )
 }
 
+function SheetWithNames(props: { onLeave: () => void }) {
+  const { data, error } = useNames()
+  return (
+    <Show when={data() ?? error()}>
+      <Sheet onLeave={props.onLeave} />
+    </Show>
+  )
+}
+
 export function Pointing() {
   const [open, setOpen] = useDialog(POINT)
   return (
     <Show when={open()}>
-      <Sheet onLeave={() => setOpen(false)} />
+      <SheetWithNames onLeave={() => setOpen(false)} />
     </Show>
   )
 }
