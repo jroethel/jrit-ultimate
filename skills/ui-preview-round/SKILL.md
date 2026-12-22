@@ -17,7 +17,8 @@ screenshots: send them with the request.
    When the user wants to try a flow themselves, leave them an untouched instance and the exact first prompt to paste.
    Personal files (`~/.ultimate/agents`, `skills`, `extensions`) are written into the preview's `<home>/user/.ultimate`
    copy, which the preview loads and reloads like the live home. They move into `~/.ultimate` only after the user's
-   approval on the preview card, in one step, and the card names each one.
+   approval on the preview card, in one step, and the card names each one. Keep a copy of changed personal files outside
+   the preview: a host restart deletes it.
 3. **Seed it like a user**: open @ultimate (the first row of the sidebar) and send real prompts until the state the user should
    judge exists: a long transcript, a running tool, a skill run, an error. Never fake state by writing entries; drive
    it as `verify-ui` describes (`send`, then `until`).

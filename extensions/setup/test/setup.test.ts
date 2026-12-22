@@ -6,6 +6,8 @@ import { fallbackModel, summaryModelStatus } from '../../conversations/summary-m
 import { check, noteFor } from '../server.ts'
 import type { SetupIssue } from '../refs.ts'
 import { git } from '../../../lib/git.ts'
+import { projectSkills } from '../../../server/skills.ts'
+import { skillInfo } from '../../../server/system.ts'
 import { writeSecret } from '../../secrets/store.ts'
 import { removeTemps, temp } from '../../../test/helpers.ts'
 
@@ -119,6 +121,8 @@ async function checkHost(options: { logins: string[]; oauth?: string[]; openaiBa
       }),
     }),
     want: () => undefined,
+    conversations: () => [],
+    system: () => ({ skills: [], skillDiagnostics: [] }),
     harness: () => ({ snapshot: async () => undefined }),
     resource: <T>(_key: string, create: () => T) => create(),
   } as unknown as Parameters<typeof check>[0]
@@ -303,6 +307,92 @@ it('flags an unavailable model even when the family provider has a login', async
   const issue = (await check(host)).find((item) => item.area === 'Agent models')
   expect(issue?.summary).toBe('scout → openai-codex/gpt-6-astra unavailable')
   expect(issue?.fix).toBeUndefined()
+})
+
+it('says an agent starts on the next model of its family, not on the parent', async () => {
+  // 2026-12-21: hosts without Opus 5.6 said "claude-opus-5-6 unavailable → parent model", but agents ran on Opus 5.5.
+  const host = await checkHost({ logins: ['openai-codex'] })
+  await writeFile(
+    join(host.userHome, '.ultimate/agents/scout.md'),
+    '---\nname: scout\ndescription: Scouts\nfamily: lead\n---\nScout.',
+  )
+  const order = [{ model: 'claude-code/claude-opus-5-6' }, { model: 'openai-codex/gpt-6.1-sol' }]
+  await writeFile(
+    join(host.userHome, '.ultimate/settings.json'),
+    JSON.stringify({ modelFamilies: { families: { lead: { order } } } }),
+  )
+  expect((await check(host)).find((issue) => issue.area === 'Agent models')).toMatchObject({
+    summary: 'scout → claude-code/claude-opus-5-6 unavailable',
+    impact: 'Starts on openai-codex/gpt-6.1-sol instead.',
+  })
+})
+
+it('names the open conversations whose family no longer exists', async () => {
+  // 2026-12-19: the fable family was removed, and @ultimate and two threads stayed on it for days.
+  const host = await checkHost({ logins: ['openai-codex'] })
+  const families: Record<number, string | null> = {
+    2: 'fable',
+    3: 'fable',
+    4: 'fast',
+    5: null,
+    6: 'fable',
+  }
+  const read: number[] = []
+  const issues = await check({
+    ...host,
+    conversations: () =>
+      [
+        { id: 2, title: 'Ultimate' },
+        { id: 3, title: 'Concluded' },
+        { id: 4, title: 'On a real family' },
+        { id: 5, title: 'On a model' },
+        { id: 6, title: 'Child of the concluded', parentConversationId: 3 },
+      ] as never,
+    need: () => ({ concluded: async () => new Set([3]) }) as never,
+    harness: () =>
+      ({
+        snapshot: async (_doc: unknown, id: number) => {
+          read.push(id)
+          return { name: families[id] }
+        },
+      }) as never,
+  })
+  expect(issues.filter((issue) => issue.area === 'Model families')).toEqual([
+    expect.objectContaining({
+      status: 'warn',
+      summary: "family fable doesn't exist, but is set on #2 Ultimate",
+    }),
+  ])
+  expect(read).toEqual([2, 4, 5])
+})
+
+it('names a skill that does not load until its file is fixed', async () => {
+  // 2026-12-19: an unquoted colon in a description kept a skill from every agent for three days, unseen.
+  const host = await checkHost({ logins: ['openai-codex'] })
+  const write = async (name: string, frontmatter: string) => {
+    const folder = join(host.userHome, '.ultimate/skills', name)
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\n${frontmatter}\n---\nDo it.\n`)
+  }
+  const skills = async () =>
+    (await check({ ...host, system: () => skillInfo(projectSkills(host)) as never }))
+      .filter((issue) => issue.area === 'Skills')
+      .toSorted((a, b) => a.summary.localeCompare(b.summary))
+  await write('surprise', 'description: a: b')
+  await write('nameless', 'license: MIT')
+  await write('Loads-With-A-Warning', 'description: Fine')
+  expect(await skills()).toEqual([
+    expect.objectContaining({
+      summary: "Skill nameless doesn't load: description is required",
+      impact: expect.stringContaining('~/.ultimate/skills/nameless/SKILL.md, fix its frontmatter'),
+    }),
+    expect.objectContaining({
+      summary: expect.stringMatching(/^Skill surprise doesn't load: Nested mappings.*$/),
+    }),
+  ])
+  await write('surprise', "description: 'a: b'")
+  await write('nameless', 'description: Named')
+  expect(await skills()).toEqual([])
 })
 
 it('has no agent warning once the pinned provider has a login', async () => {

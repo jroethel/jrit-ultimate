@@ -1,12 +1,13 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { decisionRoot } from '../lib/project-setup.ts'
-import { checkProjects, compareSnapshots, oldClone } from '../scripts/scope-check.ts'
+import { checkProjects, checkRunning, compareSnapshots, oldClone } from '../scripts/scope-check.ts'
 import type { Snapshot } from '../scripts/scope-check.ts'
 import { temp } from './helpers.ts'
 
 const clone = resolve(import.meta.dirname, '..')
+afterEach(() => vi.unstubAllGlobals())
 
 async function home(files: Record<string, unknown> = {}) {
   const path = await temp('ultimate-scope-check-')
@@ -87,6 +88,38 @@ it("reads this clone's families as current and an older clone's as old", async (
       /^old-clone .*too old to skip the models off on this host \(zai\/glm-5\.3\)/,
     ),
   ])
+})
+
+it('names a family model a running host does not list, but not one switched off', async () => {
+  // 2026-12-21: the check read the catalog on disk and said ok while three running hosts did not list Opus 5.6.
+  const order = ['opus-5-6', 'fable', 'opus-5-5'].map((id) => ({
+    model: `claude-code/${id}`,
+  }))
+  const path = await home({
+    '.ultimate/settings.json': {
+      modelsOff: ['claude-code/fable'],
+      modelFamilies: {
+        families: Object.fromEntries(
+          ['lead', 'review', 'fast', 'tiny', 'design', 'visual'].map((name) => [name, { order }]),
+        ),
+      },
+    },
+  })
+  const project = join(path, 'app')
+  await mkdir(project)
+  await mkdir(join(path, '.ultimate/projects/app'), { recursive: true })
+  await writeFile(
+    join(path, '.ultimate/projects/app/ultimate.lock'),
+    JSON.stringify({ pid: process.pid, port: 4999, project }),
+  )
+  const models = [{ provider: 'claude-code', id: 'opus-5-5', available: true }]
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(url.endsWith('/api/models') ? { models } : { result: [] }),
+  )
+  expect((await checkRunning(path)).problems).toEqual([
+    "host-model     ~/app: doesn't list claude-code/opus-5-6 (review, fast, tiny, design, visual, lead) -> run Refresh model catalog (⌘K) there",
+  ])
+  expect((await checkRunning(path, [clone])).problems).toEqual([])
 })
 
 it('compares two snapshots: changed rows, a host gone down, a stale host', () => {

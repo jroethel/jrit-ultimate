@@ -140,7 +140,9 @@ it("skips a model that is off on this host for agents, and fails loudly when a f
       { ...designer, runs: definitionRuns({ family: 'lead' }, families) },
       available,
     ),
-  ).toContain('every model of family lead is switched off')
+  ).toMatchObject({
+    reason: expect.stringContaining('every model of family lead is switched off'),
+  })
 })
 
 it('names a family that resolves to no model instead of running it on the parent quietly', () => {
@@ -156,7 +158,9 @@ it('names a family that resolves to no model instead of running it on the parent
   }
   expect(
     definitionFallback({ ...scout, runs: definitionRuns({ family: 'scouting' }, families) }, []),
-  ).toBe('family scouting has no model: give it a model in Settings › Agents & model families')
+  ).toEqual({
+    reason: 'family scouting has no model: give it a model in Settings › Agents & model families',
+  })
   const worker = { ...scout, family: undefined }
   expect(definitionFallback({ ...worker, runs: definitionRuns({}, families) }, [])).toBeUndefined()
 })

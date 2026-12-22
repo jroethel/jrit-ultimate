@@ -10,7 +10,7 @@ system prompt lists each skill's name, description and path after the project co
 when a task matches (`disable-model-invocation: true` leaves a skill out of that list; an agent definition's `skills:`
 list narrows it for that agent, and the Agent card shows the result as pills). The user runs one with
 `/skill:name request` in the composer or ⌘K → Run a skill: the server sends the skill's body in Pi's `<skill>` block
-ahead of the request. Codemode's `ultimate.system()` lists skills with their scope, overrides and Pi's load warnings; a read of a
+ahead of the request. Codemode's `ultimate.system()` lists skills with their scope, overrides and Pi's load warnings, and a skill that doesn't load is a setup issue; a read of a
 `SKILL.md` shows as `skill <name>` in the transcript. Personal instructions load from `~/.ultimate/AGENTS.md`
 (or `CLAUDE.md`) ahead of the project's. Pi's own `~/.pi/agent/skills/` and `~/.pi/agent/AGENTS.md` and the shared
 `~/.agents/skills/` are not read: they belong to other agents, so link a skill into `~/.ultimate/skills/` to use it here.
@@ -94,7 +94,7 @@ project's `.ultimate/` stay unloaded until that project is local; tests seed the
 `pnpm scope-check` (`scripts/scope-check.ts`; `~/.ultimate/bin/ultimate-scope-check` runs it from `~/create/jrit-ultimate`) is
 read-only and prints problems as `<check> <project>: <what> -> <what to do>`, or `ok: no problems` with exit 0; any problem exits 1.
 With no arguments it checks every project with saved families plus the clone: unknown families, unparsable layers, models no
-provider lists, duplicate aliases, frozen copies and shadowed overrides of agents, uncommitted project agents and routes that point
+provider lists, models a running Ultimate on this machine doesn't list or has no login for (switched-off ones excepted), duplicate aliases, frozen copies and shadowed overrides of agents, uncommitted project agents and routes that point
 nowhere. `--host <ssh> [--agents <dir>] [--exclude a.md,b.md] [--clone <path under home>]` reads a host over one ssh
 connection and lists every agent whose model or thinking would change if `<dir>` (default `~/.ultimate/agents`) were synced
 there, and an `old-clone` when the host's clone predates family orders or its `off` list.

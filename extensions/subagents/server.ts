@@ -877,8 +877,10 @@ export default function subagents(
         const available = host.modelRuntime.getAvailableSnapshot()
         const definitions = discovered.definitions
           .map((agent) => {
-            const reason = definitionFallback(agent, available)
-            const runs = reason ? `${reason} → parent model` : runsLabel(agent.runs)
+            const fallback = definitionFallback(agent, available)
+            const runs = fallback
+              ? `${fallback.reason} → ${fallback.startsOn ?? 'parent model'}`
+              : runsLabel(agent.runs)
             return `${agent.name}${runs ? ` (${runs})` : ''}: ${agent.description}`
           })
           .join('\n')
@@ -1136,11 +1138,12 @@ export default function subagents(
               return createdAction
             }, context)
             const isolate = await workspaces.get(action.conversationId, context)
-            const reason =
+            const fellBack =
               definition && definitionFallback(definition, host.modelRuntime.getAvailableSnapshot())
+            const startsOn = fellBack?.startsOn ?? (parent.model && refName(parent.model))
             const fallback =
-              reason && parent.model
-                ? `\n${definition.name}: ${reason}, running on ${refName(parent.model)}`
+              fellBack && startsOn
+                ? `\n${definition.name}: ${fellBack.reason}, running on ${startsOn}`
                 : ''
             const startInfo =
               fallback +

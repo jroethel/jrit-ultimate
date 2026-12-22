@@ -8,7 +8,7 @@ description: 'Check the running Ultimate host after a landing card arrives, befo
 This instance self-hosts on `main` from its own checkout, so the landing card is one line,
 `#<id> <title> landed as <sha> on main · pushed · restarts the host`, then its divergence. It says what was merged; it
 does not prove the host runs it. Read it back, then report only what you
-read back (memory `verify-cross-project-status`): the sha, the errors, the models, the proof.
+read back: the sha, the errors, the models, the proof.
 
 ## Steps
 
@@ -60,4 +60,5 @@ keep it in `jq`, out of your context.
 ## Report
 
 The landed sha, whether it restarted and why, the health line (`generation`, extension errors, Claude Code models,
-own model), the feature proof, and anything unverified named as such.
+own model), the feature proof, and anything unverified named as such. If one call can prove a line you would report as
+not tried, make the call first. In the browser, wait for something only the new version shows.
