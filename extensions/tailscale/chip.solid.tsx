@@ -23,7 +23,7 @@ const problems: Record<Problem, { title: string; link?: { href: string; label: s
     link: { href: 'https://tailscale.com/download', label: 'Download Tailscale' },
   },
   'not-running': { title: 'Tailscale is not running' },
-  'not-operator': { title: 'Not a Tailscale operator' },
+  'not-operator': { title: 'Tailscale refuses this account' },
   'https-disabled': {
     title: 'HTTPS certificates are off',
     link: { href: 'https://login.tailscale.com/admin/dns', label: 'Open the admin console' },
@@ -77,10 +77,17 @@ function split(hint: string) {
   return { text: text.replace(' ()', '').trim(), command: match[0] }
 }
 
+const localTime = (at: string) =>
+  new Date(at).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
 const dot = (tone: string) => <span class={cn('size-1.5 rounded-full', tone)} />
 const actionClass = 'h-7 gap-1.5 px-2 font-mono text-[0.7188rem]'
 
-function Ready(props: { url: string; allow: string[]; hint?: string; kept?: boolean }) {
+function Ready(props: { url: string; allow: string[]; hint?: string; verifiedAt?: string }) {
   const { copied, copy } = useCopy()
   return (
     <>
@@ -118,18 +125,17 @@ function Ready(props: { url: string; allow: string[]; hint?: string; kept?: bool
       <p class="mt-1 pl-5 text-[0.75rem] leading-snug text-muted-foreground/80">
         Tailnet only, never on the public internet.
       </p>
-      <Show when={props.kept && props.hint}>
-        {(hint) => (
+      <Show when={props.verifiedAt}>
+        {(at) => (
           <>
             <p class="mt-3 flex items-center gap-1.5 text-[0.8125rem] text-foreground">
               <TriangleAlert class="size-3.5 shrink-0 text-warning" />
-              Kept from the last check
+              {props.allow.length ? 'Working. ' : ''}Last checked {localTime(at())}.
             </p>
-            <p class="mt-1 text-[0.75rem] leading-snug break-words text-muted-foreground">
-              {split(hint()).text}
-            </p>
-            <Show when={split(hint()).command}>
-              {(command) => <CopyCommand value={command()} />}
+            <Show when={props.allow.length}>
+              <p class="mt-1 text-[0.75rem] leading-snug break-words text-muted-foreground">
+                {props.hint}
+              </p>
             </Show>
           </>
         )}
@@ -227,7 +233,7 @@ function Details(props: { status: ReturnType<typeof useStatus>; problem?: Proble
         <Switch>
           <Match when={state() === 'ready' && data()?.verifiedAt}>
             <span class="flex items-center gap-1.5 text-warning">
-              {dot('bg-warning')} reachable, CLI refused
+              {dot('bg-warning')} reachable
             </span>
           </Match>
           <Match when={state() === 'ready'}>
@@ -263,8 +269,8 @@ function Details(props: { status: ReturnType<typeof useStatus>; problem?: Proble
           <Ready
             allow={data()!.allow}
             hint={data()?.hint}
-            kept={!!data()?.verifiedAt}
             url={url()}
+            verifiedAt={data()?.verifiedAt}
           />
         )}
       </Show>
@@ -320,7 +326,7 @@ export function TailnetSummary() {
       {(data) => (
         <Show when={problem() || data().verifiedAt} fallback={<>tailnet {data().state}</>}>
           <span class="text-warning">
-            {problem() ? 'tailnet needs a fix' : 'tailnet ready, CLI refused'}
+            {problem() ? 'tailnet needs a fix' : 'tailnet ready, check waiting'}
           </span>
         </Show>
       )}
@@ -354,7 +360,7 @@ export function Chip() {
             problem()
               ? 'Tailnet needs a fix'
               : warn()
-                ? 'Reachable from the last verified check; the Tailscale CLI is refused'
+                ? "Reachable on your tailnet; Tailscale can't be checked right now"
                 : 'Reachable on your tailnet'
           }
         >

@@ -43,11 +43,18 @@ type RetainedProjectOrTemporaryPortClaim = {
   temporary?: true
   verified?: Verified
 }
-const cliFix =
-  'On macOS the Tailscale app runs its CLI only for accounts in the admin group: use one, or grant operator rights (untested here) with sudo tailscale set --operator=$USER'
+const operatorFix = 'Grant operator rights: sudo tailscale set --operator=$USER'
+const macAppRefusesNonAdmin = (reason: string) => /admin\W+group/i.test(reason)
+const deniedByCli = (reason: string) => /permission|denied|not permitted|operator/i.test(reason)
+const cliFix = (reason: string) =>
+  macAppRefusesNonAdmin(reason)
+    ? 'The Tailscale app answers only accounts with admin rights: once this account has them, choose Check again under tailnet in the status line. The address then keeps working without them.'
+    : deniedByCli(reason)
+      ? operatorFix
+      : 'Fix what it reports, then choose Check again under tailnet in the status line.'
 const cliFailure = (error: unknown) => {
-  const { stderr, stdout, code } = error as { stderr?: string; stdout?: string; code?: unknown }
-  return (stderr?.trim() || stdout?.trim() || `exit code ${String(code)}`).slice(0, 300)
+  const { stderr, stdout } = error as { stderr?: string; stdout?: string }
+  return (stderr?.trim() || stdout?.trim() || String(error)).slice(0, 300)
 }
 const stored = (entry: RetainedProjectOrTemporaryPortClaim | undefined, proxy: string) =>
   entry?.verified?.target === proxy && new URL(entry.verified.url).port === String(entry.port)
@@ -89,7 +96,7 @@ export default function tailscale(host: ExtensionHost) {
     status = ownerLogin ? { ...next, owner: ownerLogin } : next
   }
   let ready: Status | undefined
-  let kept: { verified: Verified; since: string; reason: string; recheck: Cancel } | undefined
+  let kept: { verified: Verified; reason: string; recheck: Cancel } | undefined
   const stopKeeping = () => {
     kept?.recheck()
     kept = undefined
@@ -139,7 +146,11 @@ export default function tailscale(host: ExtensionHost) {
           url,
           allow: allow ?? [],
           verifiedAt: kept.verified.at,
-          hint: `${allow ? '' : 'No one can open it: the kept registration names no owner login and tailscale.allow is unset. '}Kept the registration verified at ${kept.verified.at}, because the Tailscale CLI fails since ${kept.since} (${kept.reason}); a changed owner or mapping shows only once it runs again, checked every 30 s. ${cliFix}`,
+          hint: `${allow ? '' : 'No one can open it: the last check found no owner login. Set tailscale.allow to your login in ~/.ultimate/settings.json. '}${
+            macAppRefusesNonAdmin(kept.reason)
+              ? 'Ultimate checks again when this account has admin rights.'
+              : `The Tailscale CLI fails (${kept.reason}); Ultimate checks again every 30 s.`
+          }`,
         }
       : allow
         ? { state: 'ready', url, allow }
@@ -225,36 +236,42 @@ export default function tailscale(host: ExtensionHost) {
     })
   }
   async function keepVerified(failure: unknown, proxy: string) {
-    if (kept) return true
-    const verified = await withRegistry(async (registry) => {
-      const found = stored(registry.ports[key], proxy)
-      if (found) registry.ports[key].owner = ownerToken
-      return found
-    })
-    if (!verified) return false
-    kept = {
-      verified,
-      since: new Date().toISOString(),
-      reason: cliFailure(failure),
-      recheck: every(
-        30000,
-        () =>
-          inProcess(
-            'a recheck of the Tailscale CLI; the next tick or start reads it again',
-            startOrJoinCurrentRepair(),
-          ),
-        { unref: true },
-      ),
+    const reason = cliFailure(failure)
+    if (kept?.reason === reason) return true
+    if (kept) kept.reason = reason
+    else {
+      const verified = await withRegistry(async (registry) => {
+        const found = stored(registry.ports[key], proxy)
+        if (found) registry.ports[key].owner = ownerToken
+        return found
+      })
+      if (!verified) return false
+      kept = {
+        verified,
+        reason,
+        recheck: every(
+          30000,
+          () =>
+            inProcess(
+              'a recheck of the Tailscale CLI; the next tick or start reads it again',
+              startOrJoinCurrentRepair(),
+            ),
+          { unref: true },
+        ),
+      }
+      ownerLogin = verified.login
+      dnsName = new URL(verified.url).hostname
+      admit(verified.url)
+      ownedPort = undefined
     }
-    ownerLogin = verified.login
-    dnsName = new URL(verified.url).hostname
-    admit(verified.url)
-    ready = readyAt(
-      verified.url,
-      (await configuredAllow()) ?? (ownerLogin ? [ownerLogin] : undefined),
-    )
+    const { url, at } = kept.verified
+    const allow = (await configuredAllow()) ?? (ownerLogin ? [ownerLogin] : undefined)
+    ready = readyAt(url, allow)
     set(ready)
-    host.notice(`Tailscale: ${ready.hint}`)
+    console.warn(
+      `tailscale: still serving ${url}, verified at ${at}, because the CLI fails (${reason})`,
+    )
+    if (!allow) host.notice(`Tailscale: ${ready.hint}`)
     return true
   }
   const intact = () =>
@@ -269,18 +286,18 @@ export default function tailscale(host: ExtensionHost) {
   async function start() {
     if (closed) return
     try {
-      if (ownedPort !== undefined) {
-        const mapping = await intact()
-        if (mapping === 'own') set(ready!)
-        if (mapping) return
-        remove?.()
-        ownedPort = undefined
-      }
       const configured = await configuredAllow()
       const localPort = Number(new URL(host.system().process.url).port || '80')
-      if (!kept) set({ state: 'starting', allow: [] })
       let output: string
       try {
+        if (ownedPort !== undefined) {
+          const mapping = await intact()
+          if (mapping === 'own') set(ready!)
+          if (mapping) return
+          remove?.()
+          ownedPort = undefined
+        }
+        if (!kept) set({ state: 'starting', allow: [] })
         try {
           output = (await command(['status', '--json'])).stdout
         } catch (error) {
@@ -304,11 +321,10 @@ export default function tailscale(host: ExtensionHost) {
         const stderr = (error as { stderr?: string }).stderr ?? ''
         if (/not running|logged out|failed to connect|needslogin/i.test(stderr)) throw error
         if (await keepVerified(error, `http://127.0.0.1:${localPort}`)) return
+        const reason = cliFailure(error)
         fail(
-          /permission|denied|not permitted|operator|admin/i.test(cliFailure(error))
-            ? 'not-operator'
-            : 'error',
-          `The Tailscale CLI fails (${cliFailure(error)}) and no registration of this server verified before is stored, so no one can open it. ${cliFix}`,
+          macAppRefusesNonAdmin(reason) || deniedByCli(reason) ? 'not-operator' : 'error',
+          `The Tailscale CLI fails (${reason}) and no registration of this server verified before is stored, so no one can open it. ${cliFix(reason)}`,
         )
         return
       }
@@ -422,7 +438,7 @@ export default function tailscale(host: ExtensionHost) {
       const stderr = (error as { stderr?: string }).stderr ?? ''
       const message = String(stderr || error)
       if (/permission|access denied|not permitted|operator/i.test(stderr))
-        fail('not-operator', 'Grant operator rights: sudo tailscale set --operator=$USER')
+        fail('not-operator', operatorFix)
       else if (/not running|logged out|failed to connect|needslogin/i.test(stderr))
         fail('not-running', 'Start Tailscale and log in (tailscale up).')
       else fail('error', message.slice(0, 500))
@@ -449,7 +465,7 @@ export default function tailscale(host: ExtensionHost) {
         const found = stored(registry.ports[publishedKey], proxy)
         if (found?.url.startsWith(`https://${dns}:`) !== true)
           throw new Error(
-            `The Tailscale CLI fails (${cliFailure(error)}) and ${publishedKey} has no mapping to ${proxy} verified before; creating one needs the CLI. ${cliFix}`,
+            `The Tailscale CLI fails (${cliFailure(error)}) and ${publishedKey} has no mapping to ${proxy} verified before; creating one needs the CLI. ${cliFix(cliFailure(error))}`,
             { cause: error },
           )
         registry.ports[publishedKey].owner = `${process.pid}:${randomUUID()}`
@@ -514,8 +530,8 @@ export default function tailscale(host: ExtensionHost) {
           return undefined
         })
         if (refused)
-          host.notice(
-            `Tailscale: left the Serve mapping in place, because the CLI fails (${refused}); the next start keeps serving it, or removes it once the CLI runs.`,
+          console.warn(
+            `tailscale: left the Serve mapping in place, because the CLI fails (${refused}); the next start keeps serving it, or removes it once the CLI runs.`,
           )
       } catch (error) {
         fail('error', `Could not remove Serve mapping: ${String(error)}`)
