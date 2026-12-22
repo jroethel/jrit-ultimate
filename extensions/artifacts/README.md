@@ -15,6 +15,22 @@ sanitized as in the transcript, and the page forbids scripts; relative links to 
 pages. Front matter shows folded above the text. Each block (paragraph, heading, list item, table row, code block) carries `data-source-line`, its line
 in the `.md` file, for tools that annotate the page. The page follows the reader's light or dark scheme.
 
+**Brand.** A Markdown file whose first line is `brand: elucid-flow`, or whose front matter has that key, gets that brand
+pack's look: its type, colours and tables, and a contents list from the headings (a strip of tabs on a phone). `brand: none`
+or no line is the plain look. Each file in a folder decides for itself.
+
+- **Where packs are found:** the `craft-build` skill's order, first match wins: `brand-packs/` in the publishing agent's
+  working directory, `~/.config/jrit/brand-packs/`, the team folder named in `~/.config/jrit/inventory-pointer.md`, then
+  `~/.ultimate/skills/craft-build/brand-packs/`. The publish answer names the pack's folder.
+- **What a pack needs:** `pack.md`, the brand book it names (its Google Fonts link gives the type) and
+  `kit/<folder name>.css` with the variables and classes `brands.ts` checks for.
+- **A snapshot:** the stylesheet is copied into the page, so the page keeps its look when the pack changes or goes.
+  Publishing or refreshing it takes the pack as it is then; a changed pack alone does not mark the page as changed.
+- **Fonts** load from Google each time the page is opened, as the brand book asks; offline the page uses system fonts.
+- **Refused, never plain:** an unknown brand, a pack without a kit stylesheet or a broken one fails the publish or
+  refresh with the fix, and a page that is already live stays as it was.
+- **Left out:** scripts stay blocked, so the pack's animated figures and light/dark switch do not run.
+
 **Keeping it current.** For local and global pages, `.artifact.json` records the `source` path and a `stamp` of its files' names, sizes and
 modification times. On the machine that published it, `list` stamps the source again and reports `onDisk`
 (`same`, `changed`, `missing`); the Artifacts tab marks a changed page and its Refresh button calls `refresh {path}`,

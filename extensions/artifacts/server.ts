@@ -14,6 +14,7 @@ import { safeToRerun } from '../../lib/replay.ts'
 import { strEnum } from '../../lib/schema.ts'
 import { every } from '../../lib/timers.shared.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
+import { packRoots } from './brands.ts'
 import { copyInto, leaveRedirect, published, readMeta, slugOf, sourceState } from './files.ts'
 import { allPages, pagesIn, prefixOf, register, rootsOf } from './scopes.ts'
 import { artifactServer, readStored } from './serve.ts'
@@ -98,6 +99,7 @@ export const actions = {
           movedTo: _moved,
           projectKey: _key,
           renewed,
+          cwd: _cwd,
           stamp,
           ...page
         }): Promise<ArtifactPage> => ({
@@ -177,7 +179,8 @@ export const actions = {
       )
     const { pages: _pages, movedTo: _moved, updated: _updated, stamp: _stamp, ...meta } = page
     const { slug, scope, path: _path, folder, projectKey: _key, ...fields } = meta
-    await copyInto(dirname(folder), page.source, slug, { ...fields, scope })
+    const packs = await packRoots(page.cwd ?? dirname(page.source), userHome)
+    await copyInto(dirname(folder), page.source, slug, { ...fields, scope }, packs)
     return { path: page.path }
   }),
   move: implementAction(MoveAction, async (args) => {
@@ -296,7 +299,7 @@ export default function artifacts(host: ExtensionHost) {
       defineTool({
         name: 'publish',
         description:
-          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?, keep?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is local (default: this machine only), global (synced to the user's other machines) or project (copied into your checkout's .ultimate/artifacts/ for you to commit, so it travels with the repo; never for private content in a public repo). Publishing the same slug again replaces the content and keeps the address. A local page expires 30 days (the user's setting) after it was last published and goes to the trash; publishing it again restarts the days. keep: true exempts it: pass it only when the user asked to keep the page or a lasting record links to it. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the desktop link and, when mapped, the tailnet link: hand the user those, never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it.",
+          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?, keep?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped; a `brand: elucid-flow` line at its top gives it that brand pack's look); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is local (default: this machine only), global (synced to the user's other machines) or project (copied into your checkout's .ultimate/artifacts/ for you to commit, so it travels with the repo; never for private content in a public repo). Publishing the same slug again replaces the content and keeps the address. A local page expires 30 days (the user's setting) after it was last published and goes to the trash; publishing it again restarts the days. keep: true exempts it: pass it only when the user asked to keep the page or a lasting record links to it. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the desktop link and, when mapped, the tailnet link: hand the user those, never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it.",
         ...safeToRerun(
           'a rerun copies the same files again into the same slug and returns the same links',
         ),
@@ -321,14 +324,20 @@ export default function artifacts(host: ExtensionHost) {
           const slug = slugOf(args.title, args.slug)
           const key = scope === 'project' ? await register(root, host.projectRoot, cwd) : undefined
           const into = scope === 'local' ? root : scope === 'global' ? global : pagesIn(cwd)
-          const { pages, skipped } = await copyInto(into, source, slug, {
-            title: args.title,
-            scope,
-            project: basename(host.projectRoot),
-            conversation: api.conversationId,
-            machine: machineHostname(),
-            ...(scope !== 'project' && { source }),
-          })
+          const { pages, skipped, brands } = await copyInto(
+            into,
+            source,
+            slug,
+            {
+              title: args.title,
+              scope,
+              project: basename(host.projectRoot),
+              conversation: api.conversationId,
+              machine: machineHostname(),
+              ...(scope !== 'project' && { source, cwd }),
+            },
+            await packRoots(cwd, host.userHome),
+          )
           if (args.keep && scope === 'local') await setKept(root, slug, true)
           await tick()
           const base = `${prefixOf(scope, key)}/${slug}/`
@@ -356,6 +365,7 @@ export default function artifacts(host: ExtensionHost) {
                   `Files: ${join(into, slug)}; commit them in this checkout, or the page is lost when it is discarded (local keeps it on this machine).`,
                 ]
               : []),
+            ...brands.map((brand) => `Brand: ${brand}`),
             `Desktop: ${desktop}`,
             tailnet
               ? `Tailnet: ${tailnet}`
