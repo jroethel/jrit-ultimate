@@ -137,6 +137,9 @@ that call or name it.
    `meta.visual_preset` to `signal-flow` only when the request asks for Elucid Flow. When the script fails, say what it
    printed and deliver the untouched pages.
 
+   The brand book asks for every flow to be one of its own replay figures. The user accepted Archify diagrams of every
+   type as an exception; the rule stands for everything else made in the brand.
+
 8. Publish the `elucid-flow` folder (below) and look at every published page before you report it, with `screenshot` of its
    desktop link at `width: 1600` and a `path` outside the set folder: follow the main path with your eyes and check
    that a reader of the chosen audience could answer the diagram's question from it.
