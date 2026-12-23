@@ -8,7 +8,7 @@ import type { Face } from '../../extensions/artifacts/fonts.ts'
 
 const LOOK = 'elucid-flow-look'
 const NAME = 'Elucid Flow'
-const HINT = 'Slate, amber and square corners'
+const HINT = 'Slate, amber, square corners'
 
 export function restyle(page: string, css: string, faces: Face[]) {
   if (page.includes(`<style id="${LOOK}">`))
