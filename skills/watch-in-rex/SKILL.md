@@ -33,8 +33,8 @@ When either fails, answer that Rex is missing there and how to get it, then stop
 2. Tell the user the session name and the host, and that they attach from the Rex app's session list.
 3. Wait until they say they are attached. Do not drive the step before that.
 4. Read progress with `rex capture -s <name> --trim`.
-5. Keep the session open until they say to close it, then `rex kill <name>`. Kill only sessions you started;
-   never attach to, type into or close one of theirs.
+5. Close the session yourself with `rex kill <name>` once you have read the result; the user never has to close it or
+   ask. Kill only sessions you started; never attach to, type into or close one of theirs.
 
 For any other command, `rex skill show` prints the vendor's guide for the installed version, and `rex <command>
 --help` its options. Read them there rather than guessing.
