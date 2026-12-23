@@ -133,7 +133,7 @@ that call or name it.
 
    Pass every page of the set, so their links to each other keep working. The copies replace Signal Flow with Elucid
    Flow in the Style menu and leave Classic, Blueprint and Editorial as they were; each stays one file that loads
-   nothing from a server, about 150 KB larger for the brand's fonts. A page still opens in Classic: set
+   nothing from a server, about 160 KB larger for the brand's fonts. A page still opens in Classic: set
    `meta.visual_preset` to `signal-flow` only when the request asks for Elucid Flow. When the script fails, say what it
    printed and deliver the untouched pages.
 

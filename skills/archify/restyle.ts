@@ -35,6 +35,12 @@ export function restyle(page: string, css: string, faces: Face[]) {
     /(data-preset-value="signal-flow"[\s\S]*?<strong>)[^<]*(<\/strong><small>)[^<]*/,
     (_, open, middle) => `${open}${NAME}${middle}${HINT}`,
   )
+  const elsewhere = `document.documentElement.getAttribute('data-preset') !== 'signal-flow'`
+  swap(/(h = layout\.cardHeight, r = )16;/, (_, frame) => `${frame}${elsewhere} ? 16 : 0;`)
+  swap(
+    /if \(layout\.light\) \{(?=\s*ctx\.shadowColor)/,
+    () => `if (layout.light && ${elsewhere}) {`,
+  )
   swap(
     /(<style id="archify-fonts">[\s\S]*?)(<\/style>)/,
     (_, fonts, end) => `${fonts}${facesFor(NAME + shown, faces)}\n${end}`,
