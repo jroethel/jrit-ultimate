@@ -1,73 +1,293 @@
-[data-preset='signal-flow'][data-theme='light'] {
-  --bg: #f7f9fc;
-  --grid: #e9edf3;
-  --canvas-dot: #c3cbd9;
-  --text: #141a24;
-  --text-muted: #3f4a5e;
-  --text-dim: #66738b;
-  --text-faint: #566178;
-  --panel: #fff;
-  --panel-border: #c3cbd9;
-  --lane-fill: #e9edf3;
-  --lane-stroke: #66738b;
-  --arrow: #66738b;
-  --arrow-emphasis: #a8620a;
-  --arrow-security: #b3261e;
-  --arrow-dashed: #5a6a86;
-  --mask: #fff;
-  --reader-accent: #a8620a;
-  --frontend-fill: #fff0d6;
-  --frontend-stroke: #a8620a;
-  --backend-fill: #e3e8f1;
-  --backend-stroke: #4b5a76;
-  --database-fill: #fff;
-  --database-stroke: #141a24;
-  --cloud-fill: #fff;
-  --cloud-stroke: #66738b;
-  --security-fill: #fff;
-  --security-stroke: #b3261e;
-  --messagebus-fill: #dff0e6;
-  --messagebus-stroke: #1f7a4d;
-  --external-fill: #f7f9fc;
-  --external-stroke: #5a6a86;
+/* One line per role, light then dark: of --L and --D one is empty and the other invalid, so a line
+   resolves to plain values the export can copy. Print makes a dark page light by flipping the pair. */
+[data-preset='signal-flow'][data-theme] {
+  --L: initial;
+  --D: ;
+  --bg: var(--L, #f7f9fc) var(--D, #171b22);
+  --panel: var(--L, #fff) var(--D, #0f1216);
+  --panel-border: var(--L, #c3cbd9) var(--D, #2e3542);
+  --text: var(--L, #141a24) var(--D, #e9ecf1);
+  --text-muted: var(--L, #3f4a5e) var(--D, #aeb6c4);
+  --text-dim: var(--L, #566178) var(--D, #98a1b1);
+  --arrow: var(--L, #66738b) var(--D, #7c879b);
+  --arrow-emphasis: var(--L, #a8620a) var(--D, #ffa31a);
+  --arrow-dashed: var(--L, #5a6a86) var(--D, #8c99b0);
+  --security-stroke: var(--L, #b3261e) var(--D, #ff7a7a);
+  --frontend-fill: var(--L, #fff0d6) var(--D, #2b1f0a);
+  --backend-fill: var(--L, #e3e8f1) var(--D, #1c2331);
+  --backend-stroke: var(--L, #4b5a76) var(--D, #aeb6c4);
+  --database-fill: var(--L, #aab6cc) var(--D, #3d485c);
+  --struct: var(--L, #4b5a76) var(--D, #5b6b86);
+  --on-struct: #fff;
+  --ok: var(--L, #1f7a4d) var(--D, #5fd3a0);
+  --on-ok: var(--L, #fff) var(--D, #0a1a12);
+  --grid: transparent;
+  --mask: var(--panel);
+  --text-faint: var(--text-dim);
+  --reader-accent: var(--text);
+  --lane-fill: var(--bg);
+  --lane-stroke: var(--panel-border);
+  --frontend-stroke: var(--arrow-emphasis);
+  --database-stroke: var(--text);
+  --cloud-fill: var(--panel);
+  --cloud-stroke: var(--arrow-dashed);
+  --security-fill: var(--panel);
+  --messagebus-fill: var(--panel-border);
+  --messagebus-stroke: var(--text);
+  --external-fill: var(--bg);
+  --external-stroke: var(--text-dim);
+  --toolbar-bg: var(--panel);
+  --toolbar-menu-bg: var(--panel);
+  --toolbar-border: var(--arrow);
+  --toolbar-text: var(--text);
+  --toolbar-hover: var(--bg);
 }
 [data-preset='signal-flow'][data-theme='dark'] {
-  --bg: #171b22;
-  --grid: #2e3542;
-  --canvas-dot: #2e3542;
-  --text: #e9ecf1;
-  --text-muted: #aeb6c4;
-  --text-dim: #7c879b;
-  --text-faint: #98a1b1;
-  --panel: #0f1216;
-  --panel-border: #2e3542;
-  --lane-fill: #0f1216;
-  --lane-stroke: #7c879b;
-  --arrow: #7c879b;
-  --arrow-emphasis: #ffa31a;
-  --arrow-security: #ff7a7a;
-  --arrow-dashed: #8c99b0;
-  --mask: #0f1216;
-  --frontend-fill: #2b1f0a;
-  --frontend-stroke: #ffa31a;
-  --backend-fill: #1c2331;
-  --backend-stroke: #aeb6c4;
-  --database-fill: #0f1216;
-  --database-stroke: #e9ecf1;
-  --cloud-fill: #0f1216;
-  --cloud-stroke: #7c879b;
-  --security-fill: #0f1216;
-  --security-stroke: #ff7a7a;
-  --messagebus-fill: #0f2219;
-  --messagebus-stroke: #5fd3a0;
-  --external-fill: #171b22;
-  --external-stroke: #8c99b0;
+  --L: ;
+  --D: initial;
 }
-html[data-preset='signal-flow'] :is(.diagram-container, .card) {
-  border-radius: 0;
+@media print {
+  [data-preset='signal-flow'][data-theme='dark'] {
+    --L: initial;
+    --D: ;
+  }
+}
+
+/* The seven kinds differ in fill, outline, weight and dash, so each reads without its colour. */
+svg[data-preset='signal-flow'] rect,
+html[data-preset='signal-flow'] .overview-map rect {
+  --box: var(--panel);
+  --line: var(--text);
+  --weight: 1.5px;
+  --dash: none;
+  rx: 0 !important;
+}
+svg[data-preset='signal-flow'] .c-frontend {
+  --box: var(--frontend-fill);
+  --line: var(--arrow-emphasis);
+}
+svg[data-preset='signal-flow'] .c-backend {
+  --box: var(--struct);
+  --line: var(--struct);
+}
+svg[data-preset='signal-flow'] .c-database {
+  --box: var(--database-fill);
+}
+svg[data-preset='signal-flow'] .c-cloud {
+  --line: var(--arrow-dashed);
+  --dash: 5 3;
+}
+svg[data-preset='signal-flow'] .c-security {
+  --line: var(--security-stroke);
+  --weight: 2px;
+  --dash: 2 2;
+}
+svg[data-preset='signal-flow'] .c-messagebus {
+  --weight: 2.5px;
+}
+svg[data-preset='signal-flow'] .c-external {
+  --box: var(--bg);
+  --line: var(--arrow);
+  --weight: 1px;
+}
+svg[data-preset='signal-flow'] rect[style^='fill'] {
+  --weight: 1px;
+  --dash: none;
+}
+svg[data-preset='signal-flow'] .c-backend[style^='fill'] {
+  --line: var(--on-struct);
+}
+svg[data-preset='signal-flow']
+  rect[class]:is(
+    [class='c-frontend'],
+    [class='c-backend'],
+    [class='c-database'],
+    [class='c-cloud'],
+    [class='c-security'],
+    [class='c-messagebus'],
+    [class='c-external'],
+    .wf-solid
+  ),
+svg[data-preset='signal-flow'][data-node-ui] [data-node-kind] > rect[data-animate]:not(.c-mask) {
+  fill: var(--box);
+  stroke: var(--line);
+  stroke-width: var(--weight);
+  stroke-dasharray: var(--dash);
+}
+svg[data-preset='signal-flow']
+  [data-node-kind]:is(
+    :hover,
+    :focus-visible,
+    [data-focus-selected],
+    [data-route-start],
+    [data-route-end],
+    [data-reach-origin]
+  )
+  > rect[data-animate]:not(.c-mask) {
+  stroke: var(--text);
+  stroke-width: 3.5px;
+  stroke-dasharray: none;
+}
+svg[data-preset='signal-flow']
+  :is([data-node-kind='success'], [data-legend-semantic-kind='success']) {
+  --struct: var(--ok);
+  --on-struct: var(--on-ok);
+}
+svg[data-preset='signal-flow']
+  [data-node-id]:has(> rect[class='c-backend'])
+  > :not([data-animate], .archify-drilldown-mark) {
+  --text: var(--on-struct);
+  --text-muted: var(--text);
+  --backend-stroke: var(--text);
+}
+svg[data-preset='signal-flow'] .tree-hue-database > *,
+svg[data-preset='signal-flow']
+  [data-node-id]:has(> rect:is([class='c-frontend'], [class='c-database'], .tl-card))
+  > * {
+  --text-muted: var(--text);
+  --frontend-stroke: var(--text);
+}
+svg[data-preset='signal-flow'] :is(.er-band-pill, .archify-drilldown-mark-disc) {
+  fill: var(--panel);
+}
+svg[data-preset='signal-flow'] .archify-drilldown-mark-disc {
+  stroke: var(--text);
+}
+svg[data-preset='signal-flow'] .archify-drilldown-mark-arrow {
+  stroke: var(--text);
+}
+svg[data-preset='signal-flow'][data-node-ui] g[data-edge-from] > rect.c-mask {
+  stroke: none;
+}
+svg[data-preset='signal-flow'],
+svg[data-preset='signal-flow'] .cl-member {
+  font-family: 'Geist Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+svg[data-preset='signal-flow']:not([data-erd-ui], [data-class-ui]) text[data-node-label],
+svg[data-preset='signal-flow'] [data-legend] > text {
+  font-family: 'Archivo', system-ui, sans-serif;
+  font-weight: 700;
+}
+
+/* Motion: still until the reader turns Live on. Then each line draws on in amber once, in the
+   diagram's order, and fades. Boxes never fade in, pulse or glow; no comet travels; no loop. */
+svg[data-preset='signal-flow'] * {
+  filter: none !important;
+}
+svg[data-preset='signal-flow'] [data-animate='node'] {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}
+svg[data-preset='signal-flow'] .intent-trace-flow {
+  animation: none;
+  stroke-dasharray: none;
+}
+svg[data-preset='signal-flow'] .ambient-edge-flow:not(.ambient-flow-fill) {
+  --flow-peak: 1;
+  stroke: #f6a123;
+}
+svg[data-preset='signal-flow'] .ambient-flow-fill:not(.ambient-flow-fill-failed) {
+  fill: #f6a123;
+}
+svg[data-preset='signal-flow'] .ambient-edge-flow {
+  animation-iteration-count: 1 !important;
+  animation-fill-mode: both !important;
+}
+svg[data-preset='signal-flow']
+  .ambient-edge-flow:not(.ambient-flow-wake, .ambient-flow-playhead, .ambient-flow-fill),
+html[data-preset='signal-flow'][data-ambient-entry] .diagram-container::before {
+  display: none !important;
+}
+html[data-preset='signal-flow'] .motion-control-dot {
+  animation: none !important;
+}
+
+html[data-preset='signal-flow'] :not(.preset-option-swatch, .page-feedback-mark),
+html[data-preset='signal-flow'] :not(.preset-option-swatch, .page-feedback-mark)::before,
+html[data-preset='signal-flow'] :not(.preset-option-swatch, .page-feedback-mark)::after,
+html[data-preset='signal-flow'] ::backdrop {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  filter: none !important;
+}
+html[data-preset='signal-flow'] body {
+  font-family: 'Archivo', system-ui, sans-serif;
+}
+html[data-preset='signal-flow'] code {
+  font-family: 'Geist Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html[data-preset='signal-flow'][data-theme] :is(.diagram-container, .card) {
+  border: 0;
+  background: var(--panel);
+}
+html[data-preset='signal-flow'][data-theme]
+  :is(.diagram-container, .card, .preset-menu, .export-menu, .focus-chip) {
   border-top: 3px solid var(--text);
 }
-svg[data-preset='signal-flow'] rect {
-  rx: 0;
-  ry: 0;
+html[data-preset='signal-flow'] h1 {
+  font-weight: 800;
+  font-stretch: 108%;
+  letter-spacing: -0.03em;
+}
+html[data-preset='signal-flow'] .header-row::after {
+  border: 0;
+  padding: 0;
+  color: var(--text-dim);
+  font:
+    700 0.75rem/1.2 'Archivo',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 1;
+}
+html[data-preset='signal-flow'] :focus-visible {
+  outline-color: var(--L, #1f3fbf) var(--D, #fff) !important;
+}
+html[data-preset='signal-flow'] :is(.parent-back-arrow, .page-feedback-star-arrow, :disabled) {
+  opacity: 1 !important;
+}
+html[data-preset='signal-flow']
+  :is(.diagram-nav-detail, .diagram-nav-percent, :disabled, #theme-icon) {
+  color: var(--text-dim) !important;
+}
+@media (max-width: 720px) {
+  html[data-preset='signal-flow'] h1 {
+    flex: 1 1 calc(100% - 2rem);
+  }
+  html[data-preset='signal-flow'] .toolbar-group button {
+    padding-inline: 0.3rem;
+  }
+  html[data-preset='signal-flow'] .toolbar #btn-motion {
+    min-width: 0;
+  }
+}
+html[data-preset='signal-flow'] .pulse-dot,
+#btn-preset[data-preset-option='signal-flow'] .preset-control-mark {
+  border-color: #f6a123;
+  border-radius: 0;
+  background: #f6a123;
+  box-shadow: none;
+  animation: none;
+}
+.preset-option-swatch.signal-flow {
+  border-top: 3px solid #141a24;
+  border-radius: 0;
+  background: #f7f9fc;
+  box-shadow: inset 0 0 0 1px #c3cbd9;
+}
+.preset-option-swatch.signal-flow::before,
+.preset-option-swatch.signal-flow::after {
+  inset: 0.35rem auto 0.35rem 0.35rem;
+  width: 0.7rem;
+  height: auto;
+  border-radius: 0;
+  background: #4b5a76;
+  box-shadow: none;
+}
+.preset-option-swatch.signal-flow::after {
+  inset-inline: auto 0.35rem;
+  background: #f6a123;
 }
