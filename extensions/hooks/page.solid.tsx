@@ -20,7 +20,10 @@ const HOOKS: Record<ControlId, [name: string, does: string]> = {
   checklist: ['Compacting checklist', 'What the summary must hold whenever @ultimate compacts.'],
   memoryLookup: ['Memory lookup', 'Adds the project memories that fit, before @ultimate answers.'],
   wakeNote: ['Wake-up note', 'What @ultimate is told right after a compaction, to carry on.'],
-  compactionNudge: ['Compaction nudge', 'Offers Compact now once an agent’s context is this full.'],
+  compactionNudge: [
+    'Compaction nudge',
+    'Offers Compact now once @ultimate’s context is this full.',
+  ],
   keepWarm: ['Cache keep-warm', 'Pings the model while you are away, on your plan.'],
 }
 const GROUPS: [Listed['group'], string][] = [
@@ -158,7 +161,7 @@ function Hook(props: { control: Control; view: HooksView; refetch: () => Promise
       </CollapsibleContent>
       <div class="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 section-label">
         <span class="mr-auto">
-          {id === 'compactionNudge' ? 'every agent' : '@ultimate'}
+          @ultimate
           {value().on === undefined && ' · always on'} · {used(props.control.lastUsed)} ·{' '}
           {LAYERS[props.control.from]}
           {own() ? '' : ', every project'}

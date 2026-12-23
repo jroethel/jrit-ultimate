@@ -25,7 +25,8 @@ import {
   useOverview,
 } from '../conversations/ui.solid.tsx'
 import { Waiting } from '../inbox/ui.solid.tsx'
-import { WaitTimers, useUnderway } from '../messages/ui.solid.tsx'
+import { MessagesDoc } from '../messages/refs.ts'
+import { WaitTimers, emptyMessages, useUnderway } from '../messages/ui.solid.tsx'
 import { DoneDoc } from '../done/refs.ts'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import { groupHint, groupWord, groupsOf } from './groups.web.ts'
@@ -45,7 +46,8 @@ function useGroups() {
   const parked = useProvided(ParkedRuns, () => null)
   const timers = useProvided(WaitTimers, () => null)
   const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
-  const { all, messages, failures } = Waiting()
+  const { all, failures } = Waiting()
+  const messages = useDocOf(() => ROOT, MessagesDoc)
   const now = useNow(60_000)
   const hidden = createMemo(() => hiddenConversationIds(conversations(), concluded()))
   const groups = createMemo(() =>
@@ -56,7 +58,7 @@ function useGroups() {
         overview: overview(),
         underway,
         parked: parked() ?? noParked,
-        messages: messages(),
+        messages: (messages() ?? emptyMessages).messages,
         waiting: all(),
         queue: workspaces()?.queue ?? [],
         landed: Object.values(workspaces()?.results ?? {}).map((r) => ({

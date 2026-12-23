@@ -59,7 +59,7 @@ async function applyNudge(host: ExtensionHost, overAutomationsTab = false) {
     await host.need(AutomationsApi).ensure(tx, {
       key: NUDGE,
       name: 'Compaction nudge',
-      condition: { metric: 'context', of: '*', above: value.percent },
+      condition: { metric: 'context', of: '@ultimate', above: value.percent },
       subscribers: [],
       enabled: value.on,
     })

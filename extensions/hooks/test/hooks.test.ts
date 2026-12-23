@@ -167,7 +167,8 @@ it('applies the nudge to its automation and leaves a later change in the Automat
     const { data } = await post(f.server, '/api/extensions/automations/actions/list', {})
     return (data.result as JsonObject[]).find(({ id }) => id === 'compaction-nudge')
   }
-  expect(await nudge()).toMatchObject({ enabled: true, condition: { above: 55 } })
+  const watched = { of: '@ultimate', above: 55 }
+  expect(await nudge()).toMatchObject({ enabled: true, condition: watched })
   await post(f.server, '/api/extensions/automations/actions/pause', {
     args: { id: 'compaction-nudge' },
   })
@@ -176,7 +177,7 @@ it('applies the nudge to its automation and leaves a later change in the Automat
     changedInAutomations: true,
   })
   await f.call('set', { id: 'compactionNudge', value: { on: true } })
-  expect(await nudge()).toMatchObject({ enabled: true, condition: { above: 55 } })
+  expect(await nudge()).toMatchObject({ enabled: true, condition: watched })
 })
 
 it('stands in for a setting it cannot use, and leaves off what sends messages or spends the plan', async () => {

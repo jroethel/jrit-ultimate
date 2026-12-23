@@ -109,9 +109,7 @@ export function createHarnessSettings(
     get retry() {
       return settings.getRetrySettings()
     },
-    get steeringMode() {
-      return settings.getSteeringMode()
-    },
+    steeringMode: 'all',
     followUpMode: 'all',
   }
 }

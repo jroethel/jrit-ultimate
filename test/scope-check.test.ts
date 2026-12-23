@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals())
 async function home(files: Record<string, unknown> = {}) {
   const path = await temp('ultimate-scope-check-')
   const store = {
-    'claude-code': { models: [{ id: 'claude-opus-5-5' }] },
+    'claude-code': { models: [{ id: 'claude-opus-5-6' }] },
     openrouter: {
       models: [{ id: 'google/gemini-nano-banana-3' }, { id: 'google/gemini-3-pro-image' }],
     },

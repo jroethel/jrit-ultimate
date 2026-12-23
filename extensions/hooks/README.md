@@ -20,8 +20,9 @@ wins for that project, field by field. `lib/hook-settings.ts` holds the built-in
   stay off, because they send messages out or spend the plan and the file may hold a switch turned off.
 - **A ping already waiting** when keep-warm is switched off sends nothing: it wakes at its time, sees the switch and ends.
   Switched on again before that time, it pings as if nothing happened; after it, @ultimate's next answer starts a new one.
-- **The nudge** is an automation of each project. The setting is applied to it when it changes and when the app starts. A
-  later change in the Automations tab stays, and the section says that the two differ.
+- **The nudge** is an automation of each project and shows only in @ultimate's conversation. The setting is
+  applied to it when it changes and when the app starts. A later change in the Automations tab stays, and the section
+  says that the two differ.
 - **The compacting checklist** joins the fixed instructions and the ones given to `compact`. What the last compaction was
   told is in the `lineage.compaction-instructions` document of the conversation.
 

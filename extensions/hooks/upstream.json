@@ -17,7 +17,7 @@
       "name": "Compaction nudge",
       "does": "Shows a bar with Compact now",
       "when": "Context reaches the percent you set",
-      "who": "Agents that can compact",
+      "who": "@ultimate",
       "group": "alone",
       "control": "compactionNudge",
       "code": {
