@@ -108,14 +108,16 @@ svg[data-preset='signal-flow']
     [class='c-external'],
     .wf-solid
   ),
-svg[data-preset='signal-flow'][data-node-ui] [data-node-kind] > rect[data-animate]:not(.c-mask) {
+svg[data-preset='signal-flow'][data-node-ui]
+  [data-node-id][data-node-kind]
+  > rect[data-animate]:not(.c-mask) {
   fill: var(--box);
   stroke: var(--line);
   stroke-width: var(--weight);
   stroke-dasharray: var(--dash);
 }
-svg[data-preset='signal-flow']
-  [data-node-kind]:is(
+svg[data-preset='signal-flow'][data-node-ui]
+  [data-node-id][data-node-kind]:is(
     :hover,
     :focus-visible,
     [data-focus-selected],
