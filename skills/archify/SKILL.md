@@ -8,7 +8,8 @@ description: Generate an Archify diagram set (explorable standalone HTML, backed
 [Archify](https://github.com/tt-a1i/archify) renders diagrams from JSON you write: you read the repository, write
 one candidate JSON per diagram, and its `finalize` command validates the JSON, checks every cited source range against
 the pinned commit, renders one standalone HTML file and checks it in a real browser. This skill wraps a local checkout
-of it. Nothing is installed, and its update check stays off.
+of it. Nothing is installed, and its update check stays off. The page a reader gets is a restyled copy, in which the
+look Archify calls Signal Flow is the Elucid Flow brand.
 
 ## Before you start
 
@@ -123,17 +124,33 @@ that call or name it.
    for it once: one position-only edit and one rerun, keeping the earlier candidate when the result is no better.
    Name crossings that remain in your report.
 
-7. Publish the set folder (below) and look at every published page before you report it, with `screenshot` of its
+7. Restyle the set once every diagram has passed: Archify's checks compare a page with the bytes it made, so they
+   run on the untouched page only, never on the copy.
+
+   ```bash
+   node <this skill's folder>/restyle.ts <name>.html … --out "<set folder>/elucid-flow"
+   ```
+
+   Pass every page of the set, so their links to each other keep working. The copies replace Signal Flow with Elucid
+   Flow in the Style menu and leave Classic, Blueprint and Editorial as they were; each stays one file that loads
+   nothing from a server, about 150 KB larger for the brand's fonts. A page still opens in Classic: set
+   `meta.visual_preset` to `signal-flow` only when the request asks for Elucid Flow. When the script fails, say what it
+   printed and deliver the untouched pages.
+
+8. Publish the `elucid-flow` folder (below) and look at every published page before you report it, with `screenshot` of its
    desktop link at `width: 1600` and a `path` outside the set folder: follow the main path with your eyes and check
    that a reader of the chosen audience could answer the diagram's question from it.
 
+**A page made earlier**, when the user asks for Elucid Flow on it: run step 7 alone on that page (for a published one, on
+its source), then publish the copy under a new slug unless the user asks to replace the old page.
+
 ## Hand it over
 
-Produced HTML is shared as a link, not only as a path. Call `publish` with the set folder, a title and a slug: it
+Produced HTML is shared as a link, not only as a path. Call `publish` with the `elucid-flow` folder, a title and a slug: it
 copies the pages (never the candidates or `finalize`'s JSON receipts, which name absolute local paths) to an address
 that outlives your conversation and restarts, and that the user can open on their phone over the tailnet. Publishing
 the same slug again replaces the set and keeps its address. Give one Markdown link per diagram (the overview first),
-desktop and tailnet, then the set folder's absolute path. Each page keeps a "Code Analysis" button and Archify's
+desktop and tailnet, then the set folder's absolute path, where the untouched pages stay. Each page keeps a "Code Analysis" button and Archify's
 project link: say so before anyone shares a page outside the user's devices.
 
 Add one or two sentences with the key takeaway, the steering you used, and anything that changes how a diagram should be
