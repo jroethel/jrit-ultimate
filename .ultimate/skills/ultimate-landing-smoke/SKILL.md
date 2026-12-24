@@ -57,6 +57,24 @@ return {
 `ultimate.system()` gives the host's clone (`code.ultimateRoot`) and URL (`process.url`). `/api/models` is large;
 keep it in `jq`, out of your context.
 
+## Who checks
+
+@ultimate checks a landing itself, with the steps above. When the landing changes something the user sees (a
+`.solid.tsx` file, CSS, a card, a page, a Settings section), a helper checks it instead; a trial of ten landings
+showed that a second pair of eyes finds visual flaws there and adds little elsewhere.
+
+1. Record the clone's `git status -sb`, HEAD and the shasums of both `settings.json` files (project and user).
+2. Start an isolated branch on family `fast` with the landing card word for word, the entry id of the branch's report
+   (never your retelling), the screens to look at, and these rules:
+   - Read-only: no edits, commits, settings, to-dos, restarts or subagents. Never `cd` into the live clone, use `git -C`.
+   - Screenshots of each changed screen at desktop and phone width. Never open the user's conversations in a browser:
+     it marks them as seen.
+   - Save every raw output and screenshot in `~/.ultimate/scratch/landing-checks/<sha>/`, output only with this skill's
+     `save.sh`; a codemode result goes through its stdin form from inside the script, never retyped.
+   - Report at most three lines: live or not, the proof, anything wrong or not checked. Each claim names its file.
+3. Open its raw files and every screenshot, not only the report. Compare the clone and both settings files with step 1
+   and look for new Inbox notices. Then conclude the helper and report the landing.
+
 ## Report
 
 The landed sha, whether it restarted and why, the health line (`generation`, extension errors, Claude Code models,
