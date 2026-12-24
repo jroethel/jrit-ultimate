@@ -36,7 +36,7 @@ const nameAt = (root: string) => {
   }
 }
 
-// Pi upstream: @earendil-works/pi-coding-agent@1.10.0 dist/core/extensions/loader.js — mirrors getAliases(): Pi gives the packages it loads its own @earendil-works/* copies, so the package's declared peers resolve to the host's instances instead of failing in Pi's npm dir.
+// Pi upstream: @earendil-works/pi-coding-agent@1.11.0 dist/core/extensions/loader.js — mirrors getAliases(): Pi gives the packages it loads its own @earendil-works/* copies, so the package's declared peers resolve to the host's instances instead of failing in Pi's npm dir.
 const peersFromHost = (root: string) => {
   const { peerDependencies = {} } = JSON.parse(
     readFileSync(join(root, 'package.json'), 'utf8'),

@@ -336,7 +336,7 @@ export default function prompt(host: ExtensionHost) {
   return defineExtension({
     name: 'prompt',
     hooks: [
-      // Pi upstream: @earendil-works/pi-durable@1.10.0 — patched transactional beforeInput hook.
+      // Pi upstream: @earendil-works/pi-durable@1.11.0 — patched transactional beforeInput hook.
       hook(GenerationTask, {
         prepareInput: ({ conversationId }, ctx) => prepareNote(conversationId, ctx),
         beforeInput: async function cachePreservingInputNote(_input, { tx, conversationId }) {

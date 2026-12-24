@@ -302,7 +302,8 @@ it('wakes @ultimate once after its manual compaction, never after an automatic o
   // It follows the manual summary, which now heads the context, and started a turn that answered it.
   expect(view.entries[0].kind).toBe('pi.compaction')
   expect(view.entries[0].data).toEqual({ reason: 'manual' })
-  const last = (await ultimate.context(context)).entries.at(-1)!
+  // A reply's sidebar summary is background work: its entry, which the model never reads, may land here at any time.
+  const last = (await ultimate.context(context)).entries.findLast((entry) => entry.model?.length)!
   expect(last.kind).toBe('pi.assistant')
 
   // A summary that goes stale, because a reset replaced its context while it was written, wakes nothing.
@@ -328,7 +329,9 @@ it('wakes @ultimate once after its manual compaction, never after an automatic o
     id: ultimate.id,
     compaction: stale,
   })
-  expect(await kinds()).toEqual(['pi.reset'])
+  const afterReset = await ultimate.context(context)
+  expect(afterReset.entries[0].kind).toBe('pi.reset')
+  expect(afterReset.messages).toEqual([])
 })
 
 it('lets any conversation compact itself with the tool and wakes it to continue', async () => {

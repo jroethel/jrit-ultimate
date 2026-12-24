@@ -462,7 +462,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
             (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
           if (recipient === undefined)
             throw new Error('Watchdog needs @ultimate to report a run it stopped')
-          // Pi upstream: @earendil-works/pi-durable@1.10.0 src/harness/generation.ts — holdRun settles a run's inputs before the run ends; settled here as failed, the terminated run does not count as an answer.
+          // Pi upstream: @earendil-works/pi-durable@1.11.0 src/harness/generation.ts — holdRun settles a run's inputs before the run ends; settled here as failed, the terminated run does not count as an answer.
           const { run } = await tx.doc(LiveDoc, id)
           if (run) {
             for (const input of run.inputs)

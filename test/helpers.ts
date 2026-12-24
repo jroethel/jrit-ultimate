@@ -52,7 +52,6 @@ const hostMembers = {
   restart: true,
   hold: true,
   release: true,
-  v2Migration: true,
   telemetry: true,
   access: true,
   notice: true,
