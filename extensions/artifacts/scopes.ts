@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { readDecision } from '../../lib/project-setup.ts'
 import { readJson, updateJson } from '../../lib/json-file.ts'
-import { published } from './files.ts'
+import { newestFirst, published } from './files.ts'
 import type { Meta } from './files.ts'
 import type { Scope } from './refs.ts'
 
@@ -83,7 +83,5 @@ export async function allPages(local: string, global: string, userHome: string) 
           pages.push({ ...page, project: page.project ?? basename(known.root) })
         }
   }
-  return pages.toSorted(
-    (a, b) => (b.updated ?? 0) - (a.updated ?? 0) || a.title.localeCompare(b.title),
-  )
+  return pages.toSorted(newestFirst)
 }

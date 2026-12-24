@@ -29,11 +29,14 @@ const HEADERS = {
 }
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 
-function list(title: string, links: [string, string][]) {
+function list(title: string, links: [href: string, label: string, at?: number][]) {
   const items = links
-    .map(([href, label]) => `<li><a href="${escape(href)}">${escape(label)}</a></li>`)
+    .map(
+      ([href, label, at]) =>
+        `<li><a href="${escape(href)}">${escape(label)}</a>${at ? ` <small>${dateOf(at)}</small>` : ''}</li>`,
+    )
     .join('')
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>body{font:16px system-ui;margin:2rem;color-scheme:light dark}li{margin:.4rem 0}</style><h1>${escape(title)}</h1><ul>${items}</ul>`
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>body{font:16px system-ui;margin:2rem;color-scheme:light dark}li{margin:.4rem 0}small{margin-left:.4rem;opacity:.7;white-space:nowrap}</style><h1>${escape(title)}</h1><ul>${items}</ul>`
 }
 
 const dateOf = (at: number) =>
@@ -105,7 +108,7 @@ export function artifactServer(root: string, roots: Roots = async () => []) {
         200,
         list(
           'Published pages',
-          (await published(root)).map((page) => [`/${page.slug}/`, page.title]),
+          (await published(root)).map((page) => [`/${page.slug}/`, page.title, page.updated]),
         ),
         html,
       )

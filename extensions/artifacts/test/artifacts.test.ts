@@ -105,6 +105,31 @@ it('copies pages and assets, skipping receipts, dotfiles and symlinks, and a re-
   expect(existsSync(join(root, 'mine'))).toBe(true)
 })
 
+it('lists the page published last at the top of the index, with its date', async () => {
+  const { root, source } = await publishedSet()
+  await copyInto(root, source, 'atlas', { title: 'Atlas' })
+  const publishedOn = async (slug: string, updated?: number) =>
+    writeFile(
+      join(root, slug, '.artifact.json'),
+      JSON.stringify({ ...(await readMeta(join(root, slug))), updated }),
+    )
+  await publishedOn('atlas', new Date(2026, 2, 5, 12).getTime())
+  await publishedOn('packs', new Date(2026, 1, 3, 12).getTime())
+  const port = (await serving(root)).port()!
+  const rows = async () =>
+    [...(await get(port, '/')).body.matchAll(/<li>(.*?)<\/li>/g)].map(([, row]) =>
+      row.replace(/<[^>]+>/g, ''),
+    )
+  expect(await rows()).toEqual(['Atlas March 5, 2026', 'Knowledge packs February 3, 2026'])
+
+  await copyInto(root, source, 'packs', { title: 'Knowledge packs' })
+  const today = new Date().toLocaleDateString('en', { dateStyle: 'long' })
+  expect(await rows()).toEqual([`Knowledge packs ${today}`, 'Atlas March 5, 2026'])
+
+  await publishedOn('atlas')
+  expect(await rows()).toEqual([`Knowledge packs ${today}`, 'Atlas'])
+})
+
 it('serves only published files inside the root, with nosniff and no CORS grant', async () => {
   const { dir, root } = await publishedSet()
   await mkdir(join(root, 'unlisted'))

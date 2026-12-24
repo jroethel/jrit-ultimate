@@ -104,8 +104,9 @@ the next holder serves them. Until something is published the root does not exis
 
 It serves `GET` and `HEAD` only, and only files inside a published slug (one holding `.artifact.json`), resolved with
 `realpath` and kept inside it; dotfiles and types off its allowlist (HTML, CSS, JS, text, images, PDF, fonts) are
-refused, and there are no directory listings: `/` lists published titles, `/<slug>/` opens the page or lists the
-folder's pages. Responses carry `X-Content-Type-Options: nosniff` and no CORS headers.
+refused, and there are no directory listings: `/` lists published titles with the
+date each was last published, newest first (a page without `updated` comes last, undated), and `/<slug>/` opens the
+page or lists the folder's pages. Responses carry `X-Content-Type-Options: nosniff` and no CORS headers.
 
 ## Tailnet
 

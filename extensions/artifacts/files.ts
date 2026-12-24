@@ -263,6 +263,9 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
   }
 }
 
+export const newestFirst = (a: Meta, b: Meta) =>
+  (b.updated ?? 0) - (a.updated ?? 0) || a.title.localeCompare(b.title)
+
 export async function published(root: string) {
   const entries = await readdir(root, { withFileTypes: true }).catch(ignoring(isMissing))
   const list: (Meta & { slug: string })[] = []
@@ -271,7 +274,7 @@ export async function published(root: string) {
     const meta = await readMeta(join(root, entry.name))
     if (meta && !meta.movedTo) list.push({ ...meta, slug: entry.name })
   }
-  return list.toSorted((a, b) => a.title.localeCompare(b.title))
+  return list.toSorted(newestFirst)
 }
 
 export async function leaveRedirect(root: string, slug: string, to: string) {
