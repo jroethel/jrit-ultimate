@@ -12,6 +12,8 @@ const seconds = (value: unknown) => {
   return at === undefined ? undefined : at * 1000
 }
 
+const resets = (resetsAt: number | undefined) => (resetsAt === undefined ? {} : { resetsAt })
+
 export function claudeReading(
   message: AssistantMessage,
   at: number,
@@ -30,7 +32,7 @@ export function claudeReading(
     windows.push({
       name,
       used: utilization * 100,
-      resetsAt: seconds(value.resetsAt),
+      ...resets(seconds(value.resetsAt)),
       ...(value.status === 'rejected' ? { limited: true as const } : {}),
     })
   }
@@ -58,7 +60,7 @@ export function codexReading(body: unknown, at: number): Reading | undefined {
     windows.push({
       name: windowName(number(value.limit_window_seconds)),
       used,
-      resetsAt: seconds(value.reset_at),
+      ...resets(seconds(value.reset_at)),
       ...(used >= 100 ? { limited: true as const } : {}),
     })
   }
@@ -87,7 +89,7 @@ export function zaiReading(body: unknown, at: number): Reading | undefined {
     windows.push({
       name,
       used,
-      resetsAt: number(value.nextResetTime),
+      ...resets(number(value.nextResetTime)),
       ...(used >= 100 ? { limited: true as const } : {}),
     })
   }

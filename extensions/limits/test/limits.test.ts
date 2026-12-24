@@ -14,7 +14,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { until } from '../../../test/helpers.ts'
 import { claudeReading, codexReading, zaiReading } from '../readings.ts'
 import limits, { apply, docs, fetchCodex, fetchZai } from '../server.ts'
-import type { LimitsState } from '../refs.ts'
+import type { LimitsState, Reading } from '../refs.ts'
 
 const now = Date.parse('2026-11-29T12:00:00Z')
 const cleanups: (() => Promise<void>)[] = []
@@ -188,6 +188,42 @@ async function launch(
   for (const opener of openers) await opener()
   return { harness, faux, storage }
 }
+
+it.each<[string, () => Reading | undefined]>([
+  [
+    'claude-code',
+    () => {
+      const details = { unifiedWindows: { five_hour: { utilization: 0.4 } } }
+      const diagnostics = [{ ...rateLimit, details }]
+      return claudeReading({ diagnostics } as unknown as AssistantMessage, now)
+    },
+  ],
+  [
+    'openai-codex',
+    () => {
+      const primary_window = { used_percent: 40, limit_window_seconds: 18000 }
+      return codexReading({ rate_limit: { primary_window } }, now)
+    },
+  ],
+  [
+    'zai',
+    () => {
+      const window = { type: 'CREDIT_LIMIT', unit: 3, number: 5, percentage: 40 }
+      return zaiReading({ data: { limits: [window] } }, now)
+    },
+  ],
+])('stores a %s reading whose window has no reset time', async (provider, read) => {
+  const { harness } = await launch()
+  await harness.commit(
+    async (tx) => apply(await tx.doc(docs[0], ROOT_CONVERSATION_ID), provider, read()!, now),
+    context,
+  )
+  const stored = await harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
+  expect(stored?.readings[provider]).toEqual({
+    at: now,
+    windows: [{ name: 'five_hour', used: 40 }],
+  })
+})
 
 it.each([
   ['openai-codex', 'codexAskedAt'],
