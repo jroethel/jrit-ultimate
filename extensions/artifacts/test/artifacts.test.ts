@@ -228,6 +228,23 @@ it('serves global and trusted project pages under their prefixes, and a moved pa
   expect((await allPages(root, global, dir)).some((page) => page.scope === 'local')).toBe(false)
 })
 
+it('records the conversation and machine of a local page, never of a project page', async () => {
+  const { dir, root, source } = await home()
+  await mkdir(source, { recursive: true })
+  await writeFile(join(source, 'index.html'), 'page')
+  const fields = { title: 'Plan', project: 'my-app', conversation: 7, machine: 'build-box' }
+
+  await copyInto(root, source, 'plan', { ...fields, scope: 'local' })
+  expect(await readMeta(join(root, 'plan'))).toMatchObject(fields)
+
+  const pages = pagesIn(join(dir, 'worktree'))
+  await copyInto(pages, source, 'plan', { ...fields, scope: 'project' })
+  const committed = await readMeta(join(pages, 'plan'))
+  expect(committed).toMatchObject({ title: 'Plan', project: 'my-app' })
+  expect(committed).not.toHaveProperty('conversation')
+  expect(committed).not.toHaveProperty('machine')
+})
+
 it('renders Markdown to a page without raw HTML, links sibling pages, and tells when its source changed', async () => {
   const { root, source } = await home()
   await mkdir(source, { recursive: true })

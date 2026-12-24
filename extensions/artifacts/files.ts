@@ -234,8 +234,10 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
     const target = join(root, slug)
     const before = await readMeta(target)
     const now = Date.now()
+    const { conversation, machine, ...shared } = fields
     const meta: Meta = {
-      ...fields,
+      ...shared,
+      ...(fields.scope !== 'project' && { conversation, machine }),
       pages: pages.toSorted(),
       published: fields.published ?? (before?.movedTo ? now : (before?.published ?? now)),
       updated: now,

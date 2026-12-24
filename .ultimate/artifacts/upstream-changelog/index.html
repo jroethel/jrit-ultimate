@@ -1,0 +1,162 @@
+<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'"><meta name="viewport" content="width=device-width"><title>What upstream added</title><style>:root{color-scheme:light dark;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--code:#f6f8fa;--link:#0969da}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--line:#3d444d;--code:#151b23;--link:#4493f8}}
+body{margin:0;font:16px/1.6 system-ui,sans-serif;color:var(--fg)}
+main{max-width:72rem;margin:0 auto;padding:2rem 1.25rem 4rem;overflow-wrap:break-word}
+main>:not(table){max-width:46rem;margin-inline:auto}
+a{color:var(--link)}h1,h2{border-bottom:1px solid var(--line);padding-bottom:.3em}
+code,pre{font:.875em ui-monospace,monospace;background:var(--code);border-radius:6px}
+code{padding:.15em .35em}pre{padding:1rem;overflow-x:auto}pre code{padding:0;background:none}
+table{display:block;max-width:max-content;margin-inline:auto;overflow-x:auto;border-collapse:collapse}th,td{border:1px solid var(--line);padding:.35em .75em;min-width:6em;overflow-wrap:normal}
+blockquote{margin:0;padding:0 1em;color:var(--muted);border-left:.25em solid var(--line)}
+img{max-width:100%}hr{border:0;border-top:1px solid var(--line)}
+details{color:var(--muted);margin-bottom:1.5rem}details pre{white-space:pre-wrap}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style><main><h1 data-source-line="1">What upstream added</h1>
+<p data-source-line="3">The last ten times this fork took in upstream's work, newest first. The fork's own features are not listed.</p>
+<p data-source-line="5"><strong>Try these first</strong></p>
+<ul>
+<li data-source-line="7"><strong>Quote a message into any chat:</strong> the Quote button beside Copy, under a message. (Dec 23)</li>
+<li data-source-line="8"><strong>Mention another conversation:</strong> type <code>#</code> in the prompt box. (Dec 21)</li>
+<li data-source-line="9"><strong>Zoom the System timeline:</strong> drag across it. (Dec 21)</li>
+<li data-source-line="10"><strong>Ask something on the side:</strong> the Thread button under a message of @ultimate's. (Dec 13)</li>
+</ul>
+<p data-source-line="12">The two newest updates were checked in a test copy of the app. The older ones were written from the code and its history. Commit counts leave out merge commits.</p>
+<h2 data-source-line="14">Dec 24: nothing new on screen, cheaper long conversations</h2>
+<p data-source-line="16"><strong>What you'll notice:</strong> nothing new to find.</p>
+<p data-source-line="18"><strong>What works differently for agents</strong></p>
+<ul>
+<li data-source-line="20">On Opus 5.6 and Sonnet 5.6 through Claude Code, a change to an agent's instructions mid-conversation no longer makes the model re-read everything at full price.</li>
+<li data-source-line="21">Two landings on the same checkout now wait for each other. Before, one could leave its files behind in the other's commit.</li>
+<li data-source-line="22">Agents building a new experience show you a rough version early, before long research. A bug check that never reached the bug now stays open instead of counting as cleared.</li>
+</ul>
+<p data-source-line="24"><strong>Under the hood:</strong> Pi, the engine underneath, moved to 1.11.0. The one-time converter for data from before v2 is gone; such a project is refused with instructions.</p>
+<p data-source-line="26"><strong>Kept our own way:</strong> the fork's shorter tool instructions for agents, its Telemetry tab, and its safer reading of the file that records which projects you trust.</p>
+<p data-source-line="28"><em>Merge f778e3dcb, 7 commits</em></p>
+<h2 data-source-line="30">Dec 23: quotes, live thinking and a tidier Inbox</h2>
+<p data-source-line="32"><strong>What you'll notice</strong></p>
+<ul>
+<li data-source-line="34"><strong>Quote:</strong> a button beside Copy under every message with text. Paste into any prompt box, also in another project, and it becomes a small chip; once sent, it shows as a card. The quote names its project and computer, so mind where you paste it.</li>
+<li data-source-line="35"><strong>Live thinking:</strong> while an agent works, up to five lines of its latest thinking roll by under "Working". Switch it off in Settings → Compact transcript → Live work summary.</li>
+<li data-source-line="36"><strong>Inbox history:</strong> answered questions, completed to-dos and dismissed items fold up below the open ones. Click a heading to open it.</li>
+<li data-source-line="37"><strong>Closing a thread:</strong> the X on the Thread panel only hides it. A running answer carries on, and the thread stays in the sidebar.</li>
+<li data-source-line="38"><strong>Project names:</strong> <code>project:my-app</code> in a message becomes a chip that opens that project, or says why it can't.</li>
+<li data-source-line="39"><strong>Compact now:</strong> the bar offering it appears only in @ultimate's conversation. Other conversations compact by themselves.</li>
+</ul>
+<p data-source-line="41"><img src="thinking.png" alt="Live thinking lines under &#x22;Working&#x22;, older lines dimmed above the newest"></p>
+<p data-source-line="43"><strong>What works differently for agents</strong></p>
+<ul>
+<li data-source-line="45">Several messages that arrive while an agent is busy now reach it together, not one per turn.</li>
+<li data-source-line="46">Opus 5.6 and Sonnet 5.6 turns show their price. They were recorded as $0.00 before; old entries stay that way.</li>
+<li data-source-line="47">Upstream's default for design work is now Opus 5.6.</li>
+</ul>
+<p data-source-line="49"><strong>Under the hood:</strong> your reading position survives a visit to another site, and leaving the page is faster on slow phones. Tailscale works when Ultimate starts at login on a Mac.</p>
+<p data-source-line="51"><strong>Kept our own way:</strong> the fork's image model family stays beside upstream's families, and the Compact now bar can still be set in Settings → Agent Harness.</p>
+<p data-source-line="53"><em>Merge c85ab7492, 27 commits</em></p>
+<h2 data-source-line="55">Dec 22: one voice for everything that speaks</h2>
+<p data-source-line="57"><strong>What you'll notice</strong></p>
+<ul>
+<li data-source-line="59"><strong>One chosen voice:</strong> Read aloud and the Narrator (under <strong>sounds</strong> in the bottom bar) use the same voice. Pick it in Read aloud's speech settings. OpenAI and Gemini voices are now separate extensions you can switch off.</li>
+<li data-source-line="60"><strong>Opening an outside link:</strong> the dialog's title and close button sit on one line again.</li>
+</ul>
+<p data-source-line="62"><strong>What works differently for agents</strong></p>
+<ul>
+<li data-source-line="64">When you answer a card in a branch that was closed and reopened, the agent that started the branch now hears about it. Before, the work could stall there.</li>
+<li data-source-line="65">Asking an agent about a video gets a quick first look by default; it watches closely when asked.</li>
+<li data-source-line="66">An agent that asks about another project gets an error when that isn't possible, instead of data from this one.</li>
+</ul>
+<p data-source-line="68"><strong>Under the hood:</strong> commands with huge output no longer pile up in memory, and extensions that depend on each other reload together.</p>
+<p data-source-line="70"><em>Merge 40475c477, 19 commits</em></p>
+<h2 data-source-line="72">Dec 21: point at conversations, zoom the timeline, attach videos</h2>
+<p data-source-line="74"><strong>What you'll notice</strong></p>
+<ul>
+<li data-source-line="76"><strong><code>#</code> in the prompt box</strong> opens a list of conversations; pick one to mention it. ⌘-click (Ctrl-click elsewhere) on a sidebar row does the same.</li>
+<li data-source-line="77"><strong>System tab:</strong> drag across the agent timeline to zoom it and the event list to that stretch. Clear the "zoomed" chip to go back to live.</li>
+<li data-source-line="78"><strong>Videos up to 256 MB</strong> can be attached, with progress and cancel. Other files stay at 8 MB.</li>
+</ul>
+<p data-source-line="80"><strong>What works differently for agents</strong></p>
+<ul>
+<li data-source-line="82">Watching videos became an extension of its own, called <code>video</code>. ShowMe, which records walkthroughs, switches it on.</li>
+<li data-source-line="83">Closing a thread together with its branch no longer reports the branch as failed.</li>
+</ul>
+<p data-source-line="85"><strong>Under the hood:</strong> other extensions can now hand finished work to the lander, the agent that merges it.</p>
+<p data-source-line="87"><em>Merge 9f0eed37e, 13 commits</em></p>
+<h2 data-source-line="89">Dec 20: see who told whom, and what changed</h2>
+<p data-source-line="91"><strong>What you'll notice</strong></p>
+<ul>
+<li data-source-line="93"><strong>Messages between agents</strong> stand on their own line in the conversation, with a one-line preview. Click to read the whole message.</li>
+<li data-source-line="94"><strong>Diff tab</strong> (right panel of a branch): files are grouped into Code, Tests and Markdown, each with its own count.</li>
+<li data-source-line="95"><strong>Speed, bottom left:</strong> tokens per second now moves while a reply is written, with a small graph beside it.</li>
+<li data-source-line="96"><strong>Links to places:</strong> an agent can put a link in its answer that opens the right screen or setting.</li>
+<li data-source-line="97"><strong>Steadier titles:</strong> a conversation keeps its title unless its subject really changes.</li>
+<li data-source-line="98"><strong>Small fixes:</strong> the Inbox list stays put when a tab is empty, the usage tip closes when you move away, the project picker no longer raises the phone keyboard, and removing a project's setup asks first.</li>
+</ul>
+<p data-source-line="100"><strong>What works differently for agents</strong></p>
+<ul>
+<li data-source-line="102">Error messages say what to do next, so agents recover by themselves more often.</li>
+<li data-source-line="103">Your secrets are blanked out of answers from MCP servers (outside tools).</li>
+<li data-source-line="104">@ultimate's prompt cache also stays warm after it asks you something.</li>
+</ul>
+<p data-source-line="106"><strong>Under the hood:</strong> extensions use one import name, <code>@ultimate/</code>, for shared code. Processes left over from a crash are cleaned up on Linux.</p>
+<p data-source-line="108"><strong>Kept our own way:</strong> upstream's place links and the fork's Open tab had the same internal name. Both are here; the Open tab was renamed inside and looks the same. @ultimate may still edit an extension's settings file, which upstream forbids.</p>
+<p data-source-line="110"><em>Merge 05b514214, 39 commits</em></p>
+<h2 data-source-line="112">Dec 19: watch subagents work, start a thread from a to-do</h2>
+<p data-source-line="114"><strong>What you'll notice</strong></p>
+<ul>
+<li data-source-line="116"><strong>Subagent cards:</strong> a subagent's card shows its work live, then shrinks to one line with result, time and cost.</li>
+<li data-source-line="117"><strong>Inbox to-dos</strong> have a button that has @ultimate work on them in a thread.</li>
+<li data-source-line="118"><strong>Compact now</strong> became a bar above the prompt box. Since Dec 23 it shows only for @ultimate.</li>
+<li data-source-line="119"><strong>The model shown</strong> is the one really running, also when it no longer matches its family.</li>
+<li data-source-line="120"><strong>Commit counts</strong> on sidebar branches count only the branch's own work.</li>
+<li data-source-line="121"><strong>First start:</strong> without a login you get a Connect a provider button instead of a dead end.</li>
+</ul>
+<p data-source-line="123"><strong>What works differently for agents</strong></p>
+<ul>
+<li data-source-line="125">Every agent can watch a video you attach (today through the <code>video</code> extension), using a ChatGPT login or an OpenAI key.</li>
+<li data-source-line="126">Agents are refused when they try to stop processes found by a search. One had stopped Ultimate itself that way.</li>
+<li data-source-line="127">A brief for a new feature carries your own words as its goal.</li>
+<li data-source-line="128">Browser checks no longer borrow your Google Chrome; they need Chromium installed.</li>
+</ul>
+<p data-source-line="130"><strong>Under the hood:</strong> the first message in a thread reuses more of the cached conversation, so it costs less. The sidebar does less work with many branches.</p>
+<p data-source-line="132"><strong>Kept our own way:</strong> the chip that shows a family beside the different model it is running, and extra care when the file of trusted projects is read half-written.</p>
+<p data-source-line="134"><em>Merge b0b88b161, 56 commits</em></p>
+<h2 data-source-line="136">Dec 17: bugs proven on video before they are fixed</h2>
+<p data-source-line="138"><strong>What you'll notice</strong></p>
+<ul>
+<li data-source-line="140"><strong>Verdict cards</strong> in a branch: a tester agent records whether you could really hit a bug, and shows before and after side by side once it is fixed. This is part of ShowMe.</li>
+<li data-source-line="141"><strong>Switching projects</strong> no longer flashes raw internal entries.</li>
+<li data-source-line="142"><strong>Narrow windows:</strong> the "Branched" line hides a title that would be cut to a few letters.</li>
+</ul>
+<p data-source-line="144"><strong>What works differently for agents:</strong> a visible bug goes to the tester first, and one it can't reproduce gets no extra code.</p>
+<p data-source-line="146"><strong>Under the hood:</strong> old browser recordings are cleaned up when a new one starts.</p>
+<p data-source-line="148"><em>Merge ae4436b5a, 10 commits</em></p>
+<h2 data-source-line="150">Dec 14: close long work from the bottom</h2>
+<p data-source-line="152"><strong>What you'll notice:</strong> an opened "Worked" or "Working" block has an arrow at its bottom edge, so you can close it without scrolling back up. For running work, clicking its status line closes it too.</p>
+<p data-source-line="154"><strong>What works differently for agents:</strong> nothing.</p>
+<p data-source-line="156"><strong>Under the hood:</strong> nothing else changed.</p>
+<p data-source-line="158"><em>Merge 7c2b49306, 7 commits</em></p>
+<h2 data-source-line="160">Dec 13: the move to v2</h2>
+<p data-source-line="162">A rebuild of Ultimate: fewer parts, and more in one place.</p>
+<p data-source-line="164"><strong>What you'll notice</strong></p>
+<ul>
+<li data-source-line="166"><strong>Threads replace Side chat.</strong> Use the Thread button under a message of @ultimate's, or the switch above the prompt box (Tab).</li>
+<li data-source-line="167"><strong>One Inbox</strong> for questions, to-dos, notices and failed runs.</li>
+<li data-source-line="168"><strong>One Settings page</strong> with folding sections, Memory and Keyboard shortcuts among them.</li>
+<li data-source-line="169"><strong>Right panel:</strong> Tasks, Activity and Automations are tabs there. A branch also gets <strong>Diff</strong>, where you comment on lines and send them back as a review. It replaces the Review screen.</li>
+<li data-source-line="170"><strong>Quieter conversations:</strong> steps and thinking fold into one "Working" or "Worked" line.</li>
+<li data-source-line="171"><strong>New project:</strong> the + at the bottom of the project strip on the left, or ⌘K → New project….</li>
+<li data-source-line="172"><strong>Open in editor:</strong> links from changed files to your code editor, once you set it up in Settings.</li>
+<li data-source-line="173"><strong>Updates</strong> come as numbered versions, on a stable or a nightly channel. Restarts wait for running work.</li>
+</ul>
+<p data-source-line="175"><strong>Gone:</strong> Side chat, the Review screen, chapters, the nightly "dream", screen recording, the screenshot slideshow, showing who else is online, sharing from a phone into Ultimate, and the Antigravity connection.</p>
+<p data-source-line="177"><strong>What works differently for agents</strong></p>
+<ul>
+<li data-source-line="179">@ultimate is one ongoing conversation that keeps the project's memory. Branches start from a written handoff instead of its whole history.</li>
+<li data-source-line="180">One <code>message</code> tool and one <code>goal</code> tool replace several older ones.</li>
+<li data-source-line="181">Automations only wake a conversation, on a schedule, an event or a context level. They no longer run scripts.</li>
+</ul>
+<p data-source-line="183"><strong>Under the hood:</strong> each project has one database instead of one per chapter.</p>
+<p data-source-line="185"><em>Merge 12ad86b7e, 347 commits. It took upstream's version whole; the fork's features were added back afterwards.</em></p>
+<h2 data-source-line="187">Dec 10: Antigravity runs in the sidebar, since removed</h2>
+<p data-source-line="189"><strong>What you'll notice:</strong> nothing today. This update showed running Antigravity agents in the sidebar, and v2 removed that connection three days later.</p>
+<p data-source-line="191"><strong>What works differently for agents:</strong> nothing that is still there.</p>
+<p data-source-line="193"><strong>Under the hood:</strong> Pi moved to 1.8.0 with a new storage format. Older versions can't open a database once it is converted.</p>
+<p data-source-line="195"><em>Merge 536ad14ec, 8 commits</em></p></main>

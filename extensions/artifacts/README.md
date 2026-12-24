@@ -71,8 +71,10 @@ looks once an hour and moves what is due in a durable task; a failure is a notic
   and the checkouts that published there, so their pages are served while their Ultimate is stopped; a project's
   pages are served only while it is trusted.
 
-Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms), `project`,
-`conversation` and `machine`. `<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock`
+Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms) and `project`.
+Local and global pages also record `conversation` and `machine`; a project page never does, since its file is committed
+and may be public. The Artifacts tab therefore shows no conversation or machine for a project page; its row in Done
+still opens the conversation. `<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock`
 says which Ultimate serves them.
 
 **Moving** a page between local and global (the `move` action, the Artifacts tab's Move button) copies it and leaves
