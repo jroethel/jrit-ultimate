@@ -150,8 +150,9 @@ code faults; a fault of the current code waits for the next submit, so a determi
 ### Landing lock
 
 Git writes a fast-forward's files and index before it moves the branch, so two landers fast-forwarding one checkout at
-once can leave the loser's files staged. The lander and `subagent land` therefore compare and move a branch only while
-holding a lock any program can take (`landing-lock.ts`); checks, installs and pushes run outside it.
+once can leave the loser's files staged. The lander, `subagent land` and upstream-sync (through
+`WorkspacesApi.whileHoldingLandingLock`) therefore compare and move a branch only while holding a lock any program can
+take (`landing-lock.ts`); checks, installs and pushes run outside it.
 
 - **Path:** `ultimate-landing.lock.db` in `git rev-parse --path-format=absolute --git-common-dir`, the same file for every
   worktree.

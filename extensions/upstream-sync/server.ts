@@ -11,6 +11,7 @@ import { readSettings, updateSettings, userSettingsPath } from '../../lib/settin
 import { deadline, every } from '../../lib/timers.shared.ts'
 import { PauseApi } from '../pause/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
+import { WorkspacesApi } from '../workspaces/api.ts'
 import {
   ApproveAction,
   CheckAction,
@@ -57,7 +58,7 @@ export const inputOf = (message: Message) => {
 
 const sharesHostCloneAsPreview = () => Boolean(process.env.ULTIMATE_INSTANCE_OWNER)
 
-type Host = Pick<ExtensionHost, 'userHome' | 'ultimateRoot' | 'projectRoot'>
+type Host = Pick<ExtensionHost, 'userHome' | 'ultimateRoot' | 'projectRoot' | 'need'>
 const stateDir = (host: Host) => stateDirOf(host.userHome)
 const syncOf = (host: Host, log?: (line: string) => void) =>
   new Sync({
@@ -65,6 +66,7 @@ const syncOf = (host: Host, log?: (line: string) => void) =>
     settingsPath: userSettingsPath(host.userHome),
     clone: host.ultimateRoot,
     projectRoot: host.projectRoot,
+    whileHoldingLandingLock: host.need(WorkspacesApi).whileHoldingLandingLock,
     log,
   })
 
@@ -192,6 +194,7 @@ type Shared = {
 
 export default function upstreamSync(host: ExtensionHost) {
   host.need(SubagentsApi)
+  host.need(WorkspacesApi)
   host.want(PauseApi)
   if (sharesHostCloneAsPreview()) return defineExtension({ name: 'upstream-sync' })
   const shared = host.resource<Shared>('upstream-sync.state', () => ({

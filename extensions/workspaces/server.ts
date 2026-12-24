@@ -38,6 +38,7 @@ import {
 import type { GithubRepo } from './refs.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
 import { sweepChecks } from './lander.ts'
+import { whileHoldingLandingLock } from './landing-lock.ts'
 import { landingPending, Workspaces, workspaces } from './workspaces.ts'
 import { inProcess, rebuiltOnOpen } from '../../lib/errors.shared.ts'
 export const order = -200
@@ -157,6 +158,7 @@ export default function workspaceExtension(host: ExtensionHost) {
   host.implement(WorkspacesApi, {
     ...service,
     git,
+    whileHoldingLandingLock,
     doc: Workspaces,
     landingPending,
   })

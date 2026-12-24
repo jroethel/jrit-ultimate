@@ -29,7 +29,11 @@ With `autoMerge` off (default) a new range is reported once and waits for Merge 
 `autoMerge` on) it merges in the scratch worktree and runs the lander's checks there: `pnpm install
 --frozen-lockfile --prefer-offline`, `pnpm check`, `pnpm test:affected` (one retry), with `ULTIMATE_LANDER_BASE` set
 to the clone's HEAD. Then it pushes the merge to `origin/<branch>` (non-force, retried once over the other
-transport) and only after a successful push fast-forwards the clone. When the push fails:
+transport) and only after a successful push fast-forwards the clone, comparing and moving it under the lander's
+[landing lock](../workspaces/README.md#landing-lock); checks, the scratch merge and the push run outside it. A landing
+that holds the lock makes it wait; after two minutes the pass ends with a notice and later passes try the fast-forward
+again, the merge kept. When that landing moved the clone, the sync leaves it there with the merge on origin; with
+`lander.push`, origin refuses the landing's push and the lander integrates the merge on its retry. When the push fails:
 
 - origin already holds the target (another machine merged it): the state is `current`, the merge is dropped and the
   clone is left for the `update` extension to fast-forward;

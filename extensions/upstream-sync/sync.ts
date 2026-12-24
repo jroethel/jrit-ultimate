@@ -6,6 +6,7 @@ import { exec } from '../../lib/exec.ts'
 import { fetchOrigin, otherTransport } from '../../lib/fast-forward.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
 import { needsRestart } from '../../lib/layers.ts'
+import type { WorkspaceService } from '../workspaces/api.ts'
 import type { Check, Freshness, HostFile, Message, Prefs, Status } from './refs.ts'
 
 export const FRESHNESS: readonly Freshness[] = ['latest', 'quiet', '24h', '48h']
@@ -199,6 +200,7 @@ export type Env = {
   settingsPath: string
   clone: string
   projectRoot: string
+  whileHoldingLandingLock: WorkspaceService['whileHoldingLandingLock']
   now?: () => Date
   log?: (line: string) => void
 }
@@ -316,21 +318,23 @@ export class Sync {
     return (await tryGit(this.env.clone, 'merge-base', '--is-ancestor', ancestor, ref)).ok
   }
 
-  private async fastForwardClone(config: Config, base: string, merge: string) {
+  private fastForwardClone(config: Config, base: string, merge: string) {
     const clone = this.env.clone
-    const head = await git(clone, 'rev-parse', 'HEAD')
-    if (head === merge) return true
-    if (
-      head !== base ||
-      (await git(clone, 'rev-parse', '--abbrev-ref', 'HEAD')) !== config.branch
-    ) {
-      this.log(
-        `pushed ${short(merge)}, but ${clone} moved from ${short(base)}; the update item fast-forwards it`,
-      )
-      return false
-    }
-    await git(clone, 'merge', '--quiet', '--ff-only', merge)
-    return true
+    return this.env.whileHoldingLandingLock(clone, async () => {
+      const head = await git(clone, 'rev-parse', 'HEAD')
+      if (head === merge) return true
+      if (
+        head !== base ||
+        (await git(clone, 'rev-parse', '--abbrev-ref', 'HEAD')) !== config.branch
+      ) {
+        this.log(
+          `pushed ${short(merge)}, but ${clone} moved from ${short(base)}; the update item fast-forwards it`,
+        )
+        return false
+      }
+      await git(clone, 'merge', '--quiet', '--ff-only', merge)
+      return true
+    })
   }
 
   private async mergedStatus(config: Config, info: Partial<Status>, merge: string, note: string) {

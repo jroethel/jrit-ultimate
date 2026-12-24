@@ -5,6 +5,7 @@ import { expect, it } from 'vitest'
 import { exec } from '../../../lib/exec.ts'
 import { git as runGit } from '../../../lib/git.ts'
 import { temp } from '../../../test/helpers.ts'
+import { whileHoldingLandingLock } from '../../workspaces/landing-lock.ts'
 import { conflictResolved, pickTarget, readConfig, Sync } from '../sync.ts'
 import { inputOf } from '../server.ts'
 
@@ -48,7 +49,14 @@ async function setup(
     )
   await writePrefs({})
   let now = new Date('2026-11-30T07:00:00Z')
-  const sync = new Sync({ settingsPath, stateDir, clone, projectRoot: clone, now: () => now })
+  const sync = new Sync({
+    settingsPath,
+    stateDir,
+    clone,
+    projectRoot: clone,
+    whileHoldingLandingLock,
+    now: () => now,
+  })
   const config = () => readConfig(settingsPath, stateDir)
   const flag = (name: string) => writeFile(join(stateDir, name), '')
   const texts = async (pass: Promise<{ text: string }[]>) => (await pass).map((m) => m.text)
@@ -501,4 +509,30 @@ it('a landing that moves the clone during the checks of a resolved merge is merg
   expect(await head(clone, 'HEAD^2')).toBe(target)
   expect(await readFile(join(clone, 'fork.txt'), 'utf8')).toBe('both')
   expect(await originHead(clone)).toBe(await head(clone))
+})
+
+it('waits for a landing that holds the landing lock, then leaves the clone it moved alone', async () => {
+  const { up, clone, sync, config } = await setup({ autoMerge: true })
+  await commit(up, 'up.txt', 'theirs')
+  const before = await head(clone)
+  const asked = Promise.withResolvers<void>()
+  sync.env.whileHoldingLandingLock = (source, move) => {
+    asked.resolve()
+    return whileHoldingLandingLock(source, move)
+  }
+  const { syncing, seen } = await whileHoldingLandingLock(clone, async () => {
+    const pass = sync.check(await config(), false)
+    await Promise.race([asked.promise, pass])
+    const headWhileHeld = await head(clone)
+    await commit(clone, 'landed.txt', 'landing')
+    return { syncing: pass, seen: headWhileHeld }
+  })
+  const landed = await head(clone)
+  expect((await syncing)!.text).toMatch(/^upstream-sync merged: .*the clone had moved/)
+  expect(seen).toBe(before)
+  expect(await head(clone)).toBe(landed)
+  expect(await git(clone, 'status', '--porcelain')).toBe('')
+  expect(await git(clone, 'log', '-1', '--format=%P', await originHead(clone))).toBe(
+    `${before} ${await head(up)}`,
+  )
 })
