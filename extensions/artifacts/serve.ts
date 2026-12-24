@@ -36,7 +36,7 @@ function list(title: string, links: [href: string, label: string, at?: number][]
         `<li><a href="${escape(href)}">${escape(label)}</a>${at ? ` <small>${dateOf(at)}</small>` : ''}</li>`,
     )
     .join('')
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>body{font:16px system-ui;margin:2rem;color-scheme:light dark}li{margin:.4rem 0}small{margin-left:.4rem;opacity:.7;white-space:nowrap}</style><h1>${escape(title)}</h1><ul>${items}</ul>`
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>:root{color-scheme:light dark}body{font:16px system-ui;margin:2rem}li{margin:.4rem 0}small{margin-left:.4rem;opacity:.7;white-space:nowrap}</style><h1>${escape(title)}</h1><ul>${items}</ul>`
 }
 
 const dateOf = (at: number) =>
@@ -53,7 +53,7 @@ function farewell({ slug, title, source, machine, conversation, project, gone }:
     gone.until > Date.now()
       ? `Restore it until ${dateOf(gone.until)}: in Ultimate, open Artifacts, then Trash.`
       : `It is no longer in the trash. Publish it again as <code>${escape(slug)}</code> to bring this address back.`
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>body{font:16px/1.5 system-ui;margin:15vh auto;padding:0 1.5rem;max-width:36rem;color-scheme:light dark}code{overflow-wrap:anywhere}</style><h1>${escape(title)}</h1><p>This page ${gone.why === 'expired' ? 'expired' : 'was deleted'} on ${dateOf(gone.at)}.</p><p>${next}</p><p>${origin.join(' ')}</p>`
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui;margin:15vh auto;padding:0 1.5rem;max-width:36rem}code{overflow-wrap:anywhere}</style><h1>${escape(title)}</h1><p>This page ${gone.why === 'expired' ? 'expired' : 'was deleted'} on ${dateOf(gone.at)}.</p><p>${next}</p><p>${origin.join(' ')}</p>`
 }
 
 const FIRST_PORT = 4790
