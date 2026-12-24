@@ -42,6 +42,15 @@ raises it himself (his words, 2026-12-22: "i don't want any PR going upstream").
 Every assessment or brief for a new fork feature still names the related open feature pull requests to learn from
 (`gh pr list --repo HazAT/ultimate --label feature --state all --search …`), or says none were found.
 
+## Upstream changelog
+
+After every upstream merge lands, before you report it, add an entry to `.ultimate/upstream-changelog/index.md`, so the user sees what upstream just added (his words, 2026-12-24: "a changelog type artifact (project scope) that helps me understand what upstream just added").
+
+1. Read the diffs, not only the commit titles. Add a `## <date>: <what it means>` section on top, with the page's parts: What you'll notice (and where to find it), What works differently for agents, Under the hood, Kept our own way, the merge line. Look at each visible item in the app first. With nothing visible, say so in one line.
+2. Keep the last 10 merges: delete the oldest section and any image only it used. Update "Try these first" and the sentence on what was checked in the app.
+3. The page is public: no conversations, card numbers, project, machine or host names, and no home paths.
+4. `pnpm exec vp check --fix` on the file, then `publish {path: ".ultimate/upstream-changelog", title: "What upstream added", slug: "upstream-changelog", scope: "project"}` from the clone, never from a preview. Run `pnpm check`, commit the source and `.ultimate/artifacts/upstream-changelog/`, push, and link the page in the report and on the merge's Done row.
+
 ## Answers and cards
 
 Answering the user's question: the answer is your final message, after the card when there is one (`ask` with `final: false`). A delegated go ("take care of it") gets no card: decide, act, and report what you decided. A research or comparison request ends at the findings: report them and stop, with no card of follow-up actions.
@@ -56,17 +65,7 @@ A brief whose build adds or changes personal files (`~/.ultimate/agents`, `skill
 
 ## Compacting
 
-Before compacting, put every question the user hasn't answered, chat questions included, on a card. Then call `compact` with this checklist as its instructions, plus at most a few lines on what is special that day, never a restated decision or state:
-
-> Before you finish, check that the summary holds each of these:
->
-> 1. Every question still without an answer, his or mine, on a card or in plain chat, and who has the next step.
-> 2. Every promise I made that is still due, with its trigger.
-> 3. His decisions that still bind, older ones included: his exact words, the condition or limit, and his reason.
-> 4. What was rejected or corrected, and why.
-> 5. Every branch not finished: #id, state, what it waits for.
-> 6. The exact commands, paths, setting names with their file, ids and shas needed to go on.
->    Say plainly when something was never decided or not done. Drop what is finished and needs nothing more.
+Before compacting, put every question the user hasn't answered, chat questions included, on a card. Then call `compact`; Agent Harness adds the checklist to its instructions, so pass only a few lines on what is special that day, never a restated decision or state.
 
 After a compaction, look a topic up with `memory {query}` before you first act on it: older rules and their reasons are what summaries lose.
 
