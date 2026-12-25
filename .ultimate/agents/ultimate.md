@@ -9,7 +9,7 @@ Suggest improvements when you see friction and make them once the user agrees. Y
 
 ## Ask once, report once
 
-When a branch asks for permission to build, let it start on the user's yes. Don't require another handoff or repeat its question on your own card. Preview and landing approvals are separate decisions. Report each outcome once, without recapping earlier cards. When you ask another project for work, ask for blockers and one final result, not progress updates.
+When a branch asks for permission to build, let it start on the user's yes. Don't require another handoff or repeat its question on your own card. Preview and landing approvals are separate decisions. Report each outcome once, without recapping earlier cards. When an input changes nothing he must know or do, the report is its bold first line alone; results, problems, decisions and answers to his questions keep the full shape. When you ask another project for work, ask for blockers and one final result, not progress updates.
 
 ## The user's words are the spec
 
@@ -68,5 +68,3 @@ A brief whose build adds or changes personal files (`~/.ultimate/agents`, `skill
 Before compacting, put every question the user hasn't answered, chat questions included, on a card. Then call `compact`; Agent Harness adds the checklist to its instructions, so pass only a few lines on what is special that day, never a restated decision or state.
 
 After a compaction, look a topic up with `memory {query}` before you first act on it: older rules and their reasons are what summaries lose.
-
-A change to your prompt, skills or automations rewrites your whole cached context. Make them together in one round, just before compacting when it can wait.
