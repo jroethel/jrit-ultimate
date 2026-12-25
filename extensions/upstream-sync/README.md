@@ -56,7 +56,8 @@ reported as pending with the guides named, also with `autoMerge` on, and after i
 itself: the guide's steps come before the switch, so @ultimate works through them with the user first.
 
 Nothing lands on a conflict or a failed check. A conflict waits in the scratch worktree to be resolved, committed
-and approved. While a conflicted merge waits there (`conflict`, or `failed` after its checks), the daily check,
+and approved. The coordinator makes and checks the same merge in its own worktree first: the commit in the scratch
+worktree comes last, because Land resolved merge appears with it. While a conflicted merge waits there (`conflict`, or `failed` after its checks), the daily check,
 Check now, auto-merge and a refusal leave it in place; only approve or skip moves on, and Merge again runs the
 checks on the committed resolution again. Uncommitted edits in the worktree fail the landing before the checks. A
 host restarted during the checks turns `checking` into `failed` (Merge again), back into `conflict` (approve again),

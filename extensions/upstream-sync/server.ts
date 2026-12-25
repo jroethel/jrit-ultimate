@@ -40,7 +40,7 @@ const GUIDANCE: Partial<Record<State | 'pushed', string>> = {
     'Tell the user briefly what landed and whether a restart is owed (Restart now on the update item or the Inbox item; with autoRestart on, the host restarts by itself).',
   pushed: 'Tell the user that the merge reached origin; nothing to click.',
   conflict:
-    'Start a coordinator branch that resolves the merge inside the named scratch worktree, never in the clone: it resolves what it safely can, asks the user about the rest, commits the merge there and calls upstream-sync approve, which runs the checks and lands it. Skip drops it.',
+    'Start a coordinator branch that makes the same merge in its own worktree first, never in the clone: it resolves what it safely can, asks the user about the rest, and finishes the project checks, the covering tests and, when the resolution is more than trivial, a review there. It does not submit that branch. Only then does it commit the checked result as the merge in the named scratch worktree, because the button to land it appears with that commit, and calls upstream-sync approve, which runs the checks again and lands it. Skip drops it.',
   failed:
     'Show the user the failing check and its output as plain text, and whether it looks flaky or needs a fix. No card: Merge again and Skip are in the Inbox item and the panel.',
   refused:
