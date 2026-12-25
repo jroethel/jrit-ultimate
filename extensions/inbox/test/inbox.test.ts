@@ -1,7 +1,6 @@
 import { validateToolArguments } from '@earendil-works/pi-ai/utils/validation'
 import type { ConversationId, GenerationHooks, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { expect, it } from 'vitest'
 import inboxExtension, {
   add,
@@ -14,8 +13,7 @@ import inboxExtension, {
   noteFor,
   update,
 } from '../server.ts'
-import { prepareHarness } from '../../../server/harness.ts'
-import { createTestExtensionHost, removeTemp, temp } from '../../../test/helpers.ts'
+import { createTestExtensionHost } from '../../../test/helpers.ts'
 import { Concluded } from '../../conversations/api.ts'
 import { RunFailed } from '../api.ts'
 
@@ -24,13 +22,8 @@ const ULTIMATE = 5 as ConversationId
 /** A transaction over plain documents, keyed by kind and conversation; @ultimate is conversation 5. */
 function fakeTx() {
   const docs = new Map<string, object>()
-  const heads: { id: number }[] = []
-  const placed = new Map<number, { entry: number }>()
   const owners = new Map<number, number>()
   return {
-    docs,
-    heads,
-    placed,
     owners,
     tx: {
       doc: async (
@@ -45,11 +38,7 @@ function fakeTx() {
           )
         return docs.get(key)
       },
-      latestHeadMarker: async () => heads.at(-1),
-      submission: async (id: number | undefined) => {
-        if (id === undefined) throw new TypeError('submission read without an id')
-        return placed.get(id)
-      },
+      latestHeadMarker: async () => undefined,
       conversation: async (id: number) =>
         owners.has(id) ? { owner: { conversationId: owners.get(id) } } : {},
     } as unknown as Tx,
@@ -146,102 +135,30 @@ it('updates an open to-do in place, refusing unknown ids, bad text and done ones
   await expect(update(tx, added.id, 'Too late')).rejects.toThrow('already done')
 })
 
-const noted = async (tx: Tx) => (await noteFor(tx, ULTIMATE, 0))?.entries[0].model[0].content
-
-it('tells @ultimate the whole list once, then only what changed', async () => {
+it('tells @ultimate the open list once, then only what changed', async () => {
   const { tx } = fakeTx()
-  expect(await noted(tx)).toBeUndefined()
+  const content = async () => (await noteFor(tx, ULTIMATE, 0))?.entries[0].model[0].content
+  expect(await content()).toBeUndefined()
   await add(tx, 'Mine', 'ultimate')
   await add(tx, 'Theirs', 'user')
-  await add(tx, 'Untouched', 'ultimate')
-  expect(await noted(tx)).toBe(
-    "Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine\n- 3: Untouched\nThe user's:\n- 2: Theirs",
+  expect(await content()).toBe(
+    "Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine\nThe user's:\n- 2: Theirs",
   )
-  expect(await noted(tx)).toBeUndefined()
+  expect(await content()).toBeUndefined()
   await update(tx, 1, 'Mine, now cheaper')
-  await mark(tx, 2)
-  await add(tx, 'New', 'user')
-  expect(await noted(tx)).toBe(
-    'To-do changes only, the rest is as you last heard it (3 open; todo list shows all):\n- Added 4 (user): New\n- Changed 1 (ultimate): Mine, now cheaper\n- Closed 2 (user): Theirs',
+  expect(await content()).toBe(
+    'To-dos changed (2 open; those not listed here are as before):\nYours:\n- 1: Mine, now cheaper',
   )
-  expect(await noted(tx)).toBeUndefined()
-  for (const id of [1, 3, 4]) await mark(tx, id)
-  expect(await noted(tx)).toBe('No to-dos are open.')
-  expect(await noted(tx)).toBeUndefined()
-})
-
-it.each([
-  ['never written', {}],
-  ['written before it held what was sent', { key: 'Yours:\n- 1: Mine' }],
-])('sends the whole list once over a last-sent record %s', async (_, seen) => {
-  const { tx, docs, heads } = fakeTx()
-  docs.set(`todos.seen:${ULTIMATE}`, seen)
-  expect(await noted(tx)).toBeUndefined()
-  heads.push({ id: 80 })
-  expect(await noted(tx)).toBeUndefined()
-  await add(tx, 'Mine', 'ultimate')
-  expect(await noted(tx)).toBe('Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine')
-  expect(await noted(tx)).toBeUndefined()
-  await add(tx, 'Next', 'ultimate')
-  expect(await noted(tx)).toMatch(/changes only.*\n- Added 2 \(ultimate\): Next$/)
-})
-
-it('repeats the whole list once when a compaction is placed with the input', async () => {
-  const { tx, docs, heads, placed } = fakeTx()
-  await add(tx, 'Mine', 'ultimate')
-  await noted(tx)
-  docs.set(`pi.inbox:${ULTIMATE}`, {
-    items: [{ id: 70, mode: 'write', entry: { kind: 'pi.compaction', head: 40 } }],
-  })
-  expect(await noted(tx)).toContain('Open to-dos')
-  docs.set(`pi.inbox:${ULTIMATE}`, { items: [] })
-  heads.push({ id: 80 })
-  placed.set(70, { entry: 80 })
-  expect(await noted(tx)).toBeUndefined()
-  await add(tx, 'Next', 'ultimate')
-  expect(await noted(tx)).toContain('changes only')
-})
-
-it('remembers what it sent across a restart, and sends the whole list after a compaction', async () => {
-  const home = await temp('ultimate-inbox-')
-  const open = async () =>
-    (await prepareHarness({ ultimateRoot: home, userHome: home, home, faux: fauxProvider() })).open(
-      false,
-    )
-  let opened = await open()
-  try {
-    const { id } = await opened.harness.createConversation(
-      { ownership: { kind: 'ownerless' } },
-      context,
-    )
-    const note = () =>
-      opened.harness.commit(
-        async (tx) => (await noteFor(tx, id, 0))?.entries[0].model[0].content,
-        context,
-      )
-    const addOne = (text: string) =>
-      opened.harness.commit((tx) => add(tx, text, 'ultimate'), context)
-    await addOne('First')
-    expect(await note()).toContain('Open to-dos')
-    await opened.close()
-    opened = await open()
-    expect(await note()).toBeUndefined()
-    await addOne('Second')
-    expect(await note()).toMatch(/changes only.*\n- Added 2 \(ultimate\): Second$/)
-    for (let compaction = 0; compaction < 2; compaction++) {
-      await opened.harness.commit(async (tx) => {
-        const kept = await tx.appendEntry(id, { kind: 'pi.user' })
-        await tx.appendEntry(id, { kind: 'pi.compaction', head: kept.id })
-      }, context)
-      expect(await note()).toBe(
-        'Open to-dos (todo tool: done when finished):\nYours:\n- 1: First\n- 2: Second',
-      )
-      expect(await note()).toBeUndefined()
-    }
-  } finally {
-    await opened.close()
-    await removeTemp(home)
-  }
+  expect(await content()).toBeUndefined()
+  await add(tx, 'Another', 'user')
+  await mark(tx, 1)
+  expect(await content()).toBe(
+    "To-dos changed (2 open; those not listed here are as before):\nThe user's:\n- 3: Another\nDone: 1",
+  )
+  await mark(tx, 2)
+  await mark(tx, 3)
+  expect(await content()).toBe('Done: 2, 3\nNo to-dos are open.')
+  expect(await content()).toBeUndefined()
 })
 
 it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async () => {
