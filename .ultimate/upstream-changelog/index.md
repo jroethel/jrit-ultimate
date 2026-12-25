@@ -23,7 +23,7 @@ The Dec 23 and Dec 24 updates were checked in a test copy of the app. The others
 
 **Kept our own way:** when a conversation is closed, its failed runs also leave the Inbox.
 
-_Merge 41888fd88, 3 commits_
+_Merge 1c085a515, 3 commits_
 
 ## Dec 24: nothing new on screen, cheaper long conversations
 
@@ -39,7 +39,7 @@ _Merge 41888fd88, 3 commits_
 
 **Kept our own way:** the fork's shorter tool instructions for agents, its Telemetry tab, and its safer reading of the file that records which projects you trust.
 
-_Merge f778e3dcb, 7 commits_
+_Merge 30db7d603, 7 commits_
 
 ## Dec 23: quotes, live thinking and a tidier Inbox
 
@@ -64,7 +64,7 @@ _Merge f778e3dcb, 7 commits_
 
 **Kept our own way:** the fork's image model family stays beside upstream's families, and the Compact now bar can still be set in Settings → Agent Harness.
 
-_Merge c85ab7492, 27 commits_
+_Merge 983e767d3, 27 commits_
 
 ## Dec 22: one voice for everything that speaks
 
@@ -81,7 +81,7 @@ _Merge c85ab7492, 27 commits_
 
 **Under the hood:** commands with huge output no longer pile up in memory, and extensions that depend on each other reload together.
 
-_Merge 40475c477, 19 commits_
+_Merge 9601ff162, 19 commits_
 
 ## Dec 21: point at conversations, zoom the timeline, attach videos
 
@@ -98,7 +98,7 @@ _Merge 40475c477, 19 commits_
 
 **Under the hood:** other extensions can now hand finished work to the lander, the agent that merges it.
 
-_Merge 9f0eed37e, 13 commits_
+_Merge 26f2a4576, 13 commits_
 
 ## Dec 20: see who told whom, and what changed
 
@@ -121,7 +121,7 @@ _Merge 9f0eed37e, 13 commits_
 
 **Kept our own way:** upstream's place links and the fork's Open tab had the same internal name. Both are here; the Open tab was renamed inside and looks the same. @ultimate may still edit an extension's settings file, which upstream forbids.
 
-_Merge 05b514214, 39 commits_
+_Merge 62ecb8788, 39 commits_
 
 ## Dec 19: watch subagents work, start a thread from a to-do
 
@@ -145,7 +145,7 @@ _Merge 05b514214, 39 commits_
 
 **Kept our own way:** the chip that shows a family beside the different model it is running, and extra care when the file of trusted projects is read half-written.
 
-_Merge b0b88b161, 56 commits_
+_Merge c77f8919a, 56 commits_
 
 ## Dec 17: bugs proven on video before they are fixed
 
@@ -159,7 +159,7 @@ _Merge b0b88b161, 56 commits_
 
 **Under the hood:** old browser recordings are cleaned up when a new one starts.
 
-_Merge ae4436b5a, 10 commits_
+_Merge f4d6a2c94, 10 commits_
 
 ## Dec 14: close long work from the bottom
 
@@ -169,7 +169,7 @@ _Merge ae4436b5a, 10 commits_
 
 **Under the hood:** nothing else changed.
 
-_Merge 7c2b49306, 7 commits_
+_Merge 986899cff, 7 commits_
 
 ## Dec 13: the move to v2
 
@@ -196,4 +196,4 @@ A rebuild of Ultimate: fewer parts, and more in one place.
 
 **Under the hood:** each project has one database instead of one per chapter.
 
-_Merge 12ad86b7e, 347 commits. It took upstream's version whole; the fork's features were added back afterwards._
+_Merge ca42e1c8a, 347 commits. It took upstream's version whole; the fork's features were added back afterwards._
