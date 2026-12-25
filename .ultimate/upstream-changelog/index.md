@@ -9,7 +9,21 @@ The last ten times this fork took in upstream's work, newest first. The fork's o
 - **Zoom the System timeline:** drag across it. (Dec 21)
 - **Ask something on the side:** the Thread button under a message of @ultimate's. (Dec 13)
 
-The two newest updates were checked in a test copy of the app. The older ones were written from the code and its history. Commit counts leave out merge commits.
+The Dec 23 and Dec 24 updates were checked in a test copy of the app. The others were written from the code and its history. Commit counts leave out merge commits.
+
+## Dec 25: nothing new on screen, shorter to-do updates for @ultimate
+
+**What you'll notice:** nothing new to find.
+
+**What works differently for agents**
+
+- @ultimate gets its whole to-do list once per context, then only what changed. This fork already worked that way with its own code; it now uses upstream's.
+- Every agent is told to put all you need into the card, message or final answer itself, because you may never see text it wrote along the way.
+- When @ultimate looks into a thread you started, it reads only what was said there, not the whole conversation the thread came from.
+
+**Kept our own way:** when a conversation is closed, its failed runs also leave the Inbox.
+
+_Merge 41888fd88, 3 commits_
 
 ## Dec 24: nothing new on screen, cheaper long conversations
 
@@ -183,13 +197,3 @@ A rebuild of Ultimate: fewer parts, and more in one place.
 **Under the hood:** each project has one database instead of one per chapter.
 
 _Merge 12ad86b7e, 347 commits. It took upstream's version whole; the fork's features were added back afterwards._
-
-## Dec 10: Antigravity runs in the sidebar, since removed
-
-**What you'll notice:** nothing today. This update showed running Antigravity agents in the sidebar, and v2 removed that connection three days later.
-
-**What works differently for agents:** nothing that is still there.
-
-**Under the hood:** Pi moved to 1.8.0 with a new storage format. Older versions can't open a database once it is converted.
-
-_Merge 536ad14ec, 8 commits_
