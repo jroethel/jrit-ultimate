@@ -212,10 +212,18 @@ it('keeps Enter and letters on a focused link in an option preview', async () =>
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   expect(await first()).toBe(true)
+  // The link opens a tab with the whole app, behind which this page can stall for a minute under load.
+  await section.evaluate((node) =>
+    node.addEventListener('click', (event) => {
+      event.preventDefault()
+      node.setAttribute('data-followed', '')
+    }),
+  )
   await section.focus()
   await page.keyboard.press('b')
   expect(await selected.allTextContents()).toEqual(before)
   await page.keyboard.press('Enter')
+  expect(await section.getAttribute('data-followed')).toBe('')
   expect(await first()).toBe(true)
 })
 
