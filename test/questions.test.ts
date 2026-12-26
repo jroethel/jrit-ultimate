@@ -549,6 +549,20 @@ describe('settling for the user', () => {
       'These questions are no longer open',
     )
   })
+
+  it("names @ultimate, not the user, as the sender when it closes a branch's question itself", async () => {
+    const f = await fixture()
+    const id = await f.ultimate()
+    const asker = await f.branch(id)
+    const { message } = await f.ask(asker, { text: 'Ship it?', questions: [decisions[2]] })
+    await f.settle(id, { messageId: message!.id, text: 'It landed already.', dismiss: true })
+    await f.settled()
+    const note = (await f.entries(asker)).findLast((e) => e.kind === 'board.message')!
+    expect(note.model?.[0]?.content).toMatch(
+      /^Note from @ultimate \(it closed your question itself; the user gave no answer\)/,
+    )
+    expect(note.model?.[0]?.content).toContain('closed without an answer: It landed already.')
+  })
 })
 
 describe('answer text', () => {
