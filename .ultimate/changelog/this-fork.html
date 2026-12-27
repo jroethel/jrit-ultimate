@@ -59,10 +59,19 @@
         <div>
           <p class="found" role="status" hidden></p>
           <!-- newest first: add an article here. Screenshots come from a preview with made-up content. -->
-          <article id="dec-26" class="quiet">
+          <article id="dec-26">
             <h2>
-              <time datetime="2026-12-26">Dec 26, 2026</time> Closed questions say who closed them
+              <time datetime="2026-12-26">Dec 26, 2026</time> A card @ultimate closed is no longer
+              put down to you
             </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="agent inbox">
+                <b>Closed cards:</b> when @ultimate closes a question itself, the card says
+                “@ultimate dismissed it for you” without the link “from your message”. An answer it
+                passed on for you keeps that link.
+              </li>
+            </ul>
             <details>
               <summary>What works differently for agents</summary>
               <ul>
@@ -71,8 +80,11 @@
                   so. Before, it read as your word.
                 </li>
               </ul>
-              <footer>Written from the code and its history.</footer>
             </details>
+            <footer>
+              The card was checked in a test copy of the app. What the agent is told is from the
+              code.
+            </footer>
           </article>
           <article id="dec-24">
             <h2>
@@ -123,16 +135,19 @@
             <ul>
               <li data-at="agent">
                 <b>Cards with a full answer:</b> a question card stays short, with More detail to
-                open. The long answer follows below it, and each links to the other.
+                open. The long answer follows below it, marked by a coloured bar on its left. Card
+                and answer link to each other.
                 <figure>
                   <a href="card.png"
                     ><img
                       src="card.png"
                       width="760"
                       height="636"
-                      alt="A question card with a short description, More detail opened and two options, and the full answer below it"
+                      alt="A question card with a short description, More detail opened and two options, and below it the full answer with a bar on its left"
                   /></a>
-                  <figcaption>The card on top, its full answer underneath.</figcaption>
+                  <figcaption>
+                    The card on top. The bar on the left marks its full answer.
+                  </figcaption>
                 </figure>
               </li>
               <li data-at="commands">
