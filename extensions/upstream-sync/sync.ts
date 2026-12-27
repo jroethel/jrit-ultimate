@@ -175,8 +175,8 @@ export function layersOf(files: string[]) {
 const restartNote = (config: Config, status: Pick<Status, 'restart' | 'migrations'>) =>
   status.restart
     ? config.autoRestart && !status.migrations?.length
-      ? 'the host restarts on the new core'
-      : 'the core changed: restart owed (Restart now on the update item)'
+      ? 'the host restarts by itself once the clone holds the merge'
+      : 'restart owed (Restart now on the update item)'
     : 'reloads by itself'
 const migrationGuides = (added: string[]) =>
   added.filter((file) => /^migrations\/[^/]+\.md$/.test(file) && file !== 'migrations/README.md')

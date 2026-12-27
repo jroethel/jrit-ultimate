@@ -61,7 +61,9 @@ worktree comes last, because Land resolved merge appears with it. While a confli
 Check now, auto-merge and a refusal leave it in place; only approve or skip moves on, and Merge again runs the
 checks on the committed resolution again. Uncommitted edits in the worktree fail the landing before the checks. A
 host restarted during the checks turns `checking` into `failed` (Merge again), back into `conflict` (approve again),
-or `merged` with the push still owed. With `autoRestart` on, a merge that changed the core restarts the host once.
+or `merged` with the push still owed. With `autoRestart` on, a merge that changed the core or
+the installed packages restarts the host that runs the sync once: when the clone holds the merge, it installs the
+packages still owed, then restarts. A failed install leaves the host running, with a notice.
 
 ## Preferences
 
