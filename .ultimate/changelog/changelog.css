@@ -328,7 +328,13 @@ article time {
   letter-spacing: 0;
 }
 article.quiet {
-  padding-block: 1.1rem 1.25rem;
+  padding-block: 0.9rem 1rem;
+}
+.quiet details {
+  margin-top: 0.5rem;
+}
+.quiet h2 {
+  margin-bottom: 0;
 }
 article.quiet h2 {
   font-size: 1.1875rem;
