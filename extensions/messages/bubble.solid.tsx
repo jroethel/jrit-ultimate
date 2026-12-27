@@ -248,7 +248,7 @@ export function SettledAnswer(props: {
                 ? `@ultimate ${props.closed ? 'dismissed it' : 'answered'} for you`
                 : 'You answered'}
             </span>
-            <Show when={via()?.entry}>
+            <Show when={!props.closed && via()?.entry}>
               {(entry) => (
                 <Navigate
                   aria-label={`Read your message #${entry()} behind answer ${reply().id}`}

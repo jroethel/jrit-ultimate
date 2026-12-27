@@ -13,7 +13,7 @@ import * as client from '../../../../web/src/sdk/client.ts'
 import { writerNow } from '../../../../web/src/sdk/writer.ts'
 import type { StreamedView } from '../../../../shared/protocol.ts'
 import { Transcript as TranscriptView } from '../../../../web/src/app/transcript.solid.tsx'
-import { Bubble } from '../../bubble.solid.tsx'
+import { Bubble, SettledAnswer } from '../../bubble.solid.tsx'
 import { MessagesDoc } from '../../refs.ts'
 import type { Message } from '../../refs.ts'
 import { MessageCall } from '../../tool-cards.solid.tsx'
@@ -218,6 +218,25 @@ it('leads from a card asked with final: false to its full answer, and shows noth
   })
   expect(result.ok).toBe(true)
   expect(received).toHaveBeenCalledExactlyOnceWith({ conversation: sender, entry: full })
+})
+
+it("links the user's message behind an answer @ultimate passed on, not behind a question it closed itself", () => {
+  const answer = {
+    id: 2,
+    at: 0,
+    text: 'Yes',
+    via: { conversation: recipient, entry: parseEntryId(57) },
+  }
+  const [closed, setClosed] = createSignal(false)
+  const view = renderSolid(() => (
+    <SettledAnswer answer={answer} closed={closed()} id={1} questions={[]} />
+  ))
+  expect(view.textContent).toContain('@ultimate answered for you')
+  expect(view.querySelector('[data-settled-from="57"]')).not.toBeNull()
+  setClosed(true)
+  flush()
+  expect(view.textContent).toContain('@ultimate dismissed it for you')
+  expect(view.querySelector('[data-settled-from]')).toBeNull()
 })
 
 // A run stopped before its full answer left the line on its card, back during every later run of the conversation.
