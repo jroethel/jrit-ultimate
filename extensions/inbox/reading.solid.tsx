@@ -3,12 +3,12 @@ import { createMemo, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { cn, column, formatAgo } from '@/sdk/solid'
+import { asOneParagraph } from '../../lib/markdown.shared.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { Answers, Body, FullAnswer, MessageImages } from '../messages/ui.solid.tsx'
 import type { JSX } from '@solidjs/web'
 import {
   amber,
-  asOneParagraph,
   closedWords,
   late,
   lead,

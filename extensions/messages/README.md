@@ -133,7 +133,7 @@ conversation, reset on fork).
 `questions` are declared by the `ask` and validated at the tool boundary (`questions.ts`): the tool refuses, naming the
 question, no questions, a choice or multi with fewer than two options or repeated labels or keys, an option that is
 "Something else"/"Other" (the card adds it), a scale without an ascending range of at most 10 steps, and repeated
-question texts or refs. A question's `text` is its title, `description` the one or two sentences always shown under it,
+question texts or refs. A question's `text` is its title, `description` the one or two sentences always shown under it (inline Markdown: code, links, emphasis),
 and `explanation` the Markdown behind them. The two-sentence limit is in the parameter's description only: counting
 sentences misreads "v2.0" or "e.g.", and a refused card costs the user more than a third sentence. The card renders exactly what was declared; nothing is extracted from text.
 

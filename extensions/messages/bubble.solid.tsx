@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { MessageEntry } from '../entries/refs.ts'
+import { inlineOnly } from '../../lib/markdown.shared.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
 import { choices, position } from './card-state.web.ts'
 import {
@@ -288,9 +289,13 @@ export function SettledAnswer(props: {
                     </CollapsibleTrigger>
                     <CollapsibleContent class="my-2 space-y-1.5 border-l border-border pl-3 text-xs text-muted-foreground">
                       <Show when={question().description}>
-                        <p class="text-[0.8125rem] leading-relaxed text-foreground/75">
-                          {question().description}
-                        </p>
+                        {(description) => (
+                          <Markdown
+                            class="!text-[0.8125rem] !leading-relaxed text-foreground/75"
+                            text={inlineOnly(description())}
+                            without={['img']}
+                          />
+                        )}
                       </Show>
                       <Show when={question().explanation}>
                         {(explanation) => (

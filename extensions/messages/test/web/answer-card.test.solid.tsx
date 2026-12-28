@@ -357,6 +357,27 @@ it('shows the description, opens the explanation on demand and still answers by 
   await vi.advanceTimersByTimeAsync(10)
 })
 
+it('renders a description as inline Markdown, whose link opens without picking an option', async () => {
+  const [first, second] = message.questions!
+  const description =
+    '# See `https://example.com/a` or <Card>\n- **now** ![x](https://example.com/x.png)'
+  const card = renderSolid(() => (
+    <MessageQuestions
+      message={{ ...message, id: 12, questions: [{ ...first, description }, second] }}
+    />
+  ))
+  const about = card.querySelector('[data-question-about]')!
+  expect(about.querySelector('strong')?.textContent).toBe('now')
+  expect(about.textContent).toContain('or <Card> - now')
+  expect(about.querySelector('h1, li, img')).toBeNull()
+  about.querySelector<HTMLElement>('[data-href="https://example.com/a"]')!.click()
+  flush()
+  expect(document.querySelector('[role="dialog"][data-open]')?.textContent).toContain(
+    'https://example.com/a',
+  )
+  expect(card.querySelector('[data-selected]')).toBeNull()
+})
+
 it('keeps typed drafts without recording them, and records a person picking and sending', async () => {
   const typed: Message = { ...message, id: 8 }
   const card = renderSolid(() => <MessageQuestions message={typed} keys={false} />)

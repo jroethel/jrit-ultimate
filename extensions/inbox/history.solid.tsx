@@ -9,17 +9,10 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
 import { formatAgo } from '@/sdk/solid'
+import { asOneParagraph } from '../../lib/markdown.shared.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { Body, MessageImages, SettledAnswer } from '../messages/ui.solid.tsx'
-import {
-  asOneParagraph,
-  closedWords,
-  lead,
-  sectionOf,
-  sections,
-  senderOf,
-  toRow,
-} from './items.web.ts'
+import { closedWords, lead, sectionOf, sections, senderOf, toRow } from './items.web.ts'
 import type { Entry, Section } from './items.web.ts'
 import { InboxRow } from './list.solid.tsx'
 
