@@ -17,6 +17,8 @@ import { useEntryOf } from './message-images.solid.tsx'
 import type { Message } from './refs.ts'
 
 const row = 'flex min-h-8 items-center gap-1.5 text-[0.8125rem] text-muted-foreground'
+const link =
+  'h-auto gap-1.5 p-0 text-[length:inherit] font-normal text-brand underline decoration-brand/40 underline-offset-2 hover:text-brand hover:decoration-brand max-md:min-h-11'
 
 function useBeingWritten(message: () => Message | undefined) {
   const from = () => {
@@ -39,7 +41,7 @@ export function QuestionPlace(props: { message?: Message; children: JSX.Element 
             <Shimmer>{`Writing the answer, then ${count()}…`}</Shimmer>
             <Button
               aria-label={`Answer question card ${props.message!.id} in the Inbox now`}
-              class="h-auto p-0 text-[length:inherit] font-normal underline underline-offset-2 hover:text-foreground max-md:min-h-11"
+              class={link}
               onClick={() => events.emit('inbox:open', { message: props.message!.id })}
               size={null}
               variant={null}
@@ -54,7 +56,7 @@ export function QuestionPlace(props: { message?: Message; children: JSX.Element 
         <div class={row} data-full-answer={entry()}>
           <Button
             aria-label={`Go to question card ${props.message!.id} below the answer`}
-            class="h-auto gap-1.5 p-0 text-[length:inherit] font-normal hover:text-foreground max-md:min-h-11"
+            class={link}
             onClick={() =>
               openMessage(props.message!.from as ConversationId, {
                 entry: entry(),
