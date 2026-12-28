@@ -7,9 +7,36 @@ The last ten times this fork took in upstream's work, newest first. The fork's o
 - **Quote a message into any chat:** the Quote button beside Copy, under a message. (Dec 23)
 - **Mention another conversation:** type `#` in the prompt box. (Dec 21)
 - **Zoom the System timeline:** drag across it. (Dec 21)
-- **Close long work from the bottom:** the arrow at the bottom edge of an opened "Worked" block. (Dec 14)
+- **Step through a card's images:** open one in the Inbox, then press the left and right arrow keys. (Dec 28)
 
-The Dec 23, Dec 24 and Dec 27 updates were checked in a test copy of the app. The others were written from the code and its history. Commit counts leave out merge commits.
+The Dec 23, Dec 24 and Dec 27 updates were checked in a test copy of the app, the Dec 28 one only in part. The others were written from the code and its history. Commit counts leave out merge commits.
+
+## Dec 28: small fixes for cards, phones and the Back button
+
+**What you'll notice**
+
+- **Images on a card:** in the Inbox, the left and right arrow keys step through all images of a card. Before, each opened alone.
+- **Previews on a card:** keys you press inside an option's preview, such as Enter on Copy code, no longer change your answer.
+- **Phone panels:** scrolling a wide table or code block sideways no longer closes the panel it is in, and neither does pinching.
+- **Back button:** going back to a page returns the cursor to the message box. Upstream's notes say Chrome 159 could reload the page instead.
+
+These come from the code and its tests; none was tried by hand.
+
+**What works differently for agents**
+
+- Stopping a subagent also stops the commands it left running in the background.
+- Looking something up with a misspelled option now fails and lists the valid ones, instead of ignoring it.
+- An automation that watches how full a conversation is can fire again as soon as the level drops below its line, not 10 points below.
+- Closing a branch no longer waits for its working copy to be removed. A copy with uncommitted changes stays.
+
+**Under the hood**
+
+- Searching the history no longer holds up the rest of the app, and the sidebar does less repeated work.
+- A working copy whose removal was cut short by a crash is rebuilt.
+
+**Kept our own way:** the short description and "More detail" on question cards, the full answer beside a card, and the usage and start times agents can look up.
+
+_Merge f502dc09a, 47 commits_
 
 ## Dec 27: nothing new on screen, security updates
 
@@ -175,13 +202,3 @@ _Merge c77f8919a, 56 commits_
 **Under the hood:** old browser recordings are cleaned up when a new one starts.
 
 _Merge f4d6a2c94, 10 commits_
-
-## Dec 14: close long work from the bottom
-
-**What you'll notice:** an opened "Worked" or "Working" block has an arrow at its bottom edge, so you can close it without scrolling back up. For running work, clicking its status line closes it too.
-
-**What works differently for agents:** nothing.
-
-**Under the hood:** nothing else changed.
-
-_Merge 986899cff, 7 commits_
