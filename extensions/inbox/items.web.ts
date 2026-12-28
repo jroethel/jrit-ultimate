@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { closedWord, openQuestion } from '../../lib/message-state.shared.ts'
+import { asOneParagraph } from '../../lib/markdown.shared.ts'
 import type { Message } from '../messages/refs.ts'
 import type { InboxItem } from './points.web.ts'
 import type { Item } from './refs.ts'
@@ -214,14 +215,6 @@ export function lead(text: string) {
     body: rest.join('\n').trim(),
   }
 }
-
-export const asOneParagraph = (title: string) =>
-  title
-    .replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2')
-    .replace(
-      /^(?:#{1,6}(?=\s|$)|[-+*](?=\s|$)|[-*_](?=[-*_\s]*$)|>|[`~](?=[`~]{2})|\[(?=[^\]]*\]:))/,
-      '\\$&',
-    )
 
 const inline = unified().use(remarkParse).use(remarkGfm)
 const textOf = (node: Nodes): string =>

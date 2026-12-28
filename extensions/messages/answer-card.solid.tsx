@@ -296,7 +296,7 @@ function AnswerCard(props: CardProps & { id: number }) {
     const focused = document.activeElement
     return (
       !root.closest('[data-receded]') &&
-      !focused?.closest('a, [data-option-preview]') &&
+      !focused?.closest('a, [data-option-preview], [data-question-about] .markdown') &&
       (!focused || root.contains(focused) || !focused.closest('[data-questions-card], button'))
     )
   }

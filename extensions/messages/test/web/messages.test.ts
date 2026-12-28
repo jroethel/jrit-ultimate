@@ -77,6 +77,8 @@ it('keeps inherited questions out of a fork, but still tracks its own questions'
       card: q.card,
     })),
   ).toEqual([{ key: 'm2', entry: 11, card: '[data-message-outgoing="2"]' }])
+  const underItsAnswer = { ...ownQuestion, full: 15 as EntryId }
+  expect(questionsOf(7, [underItsAnswer], [ownResponse])[0].entry).toBe(15)
 })
 
 describe('messages answer labels', () => {

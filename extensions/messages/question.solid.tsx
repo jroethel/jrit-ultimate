@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { cn, PromptBox } from '@/sdk/solid'
+import { inlineOnly } from '../../lib/markdown.shared.ts'
 import type { Question } from './refs.ts'
 import { answerOf, choices, keyOf, position } from './card-state.web.ts'
 import type { Draft } from './card-state.web.ts'
@@ -303,7 +304,13 @@ export function QuestionItem(props: {
             <Show when={props.question.description || props.question.explanation}>
               <div class="mb-3 pr-1 pl-7.5 text-sm leading-relaxed" data-question-about>
                 <Show when={props.question.description}>
-                  <p class="text-foreground/75">{props.question.description}</p>
+                  {(description) => (
+                    <Markdown
+                      class="!text-sm !leading-relaxed text-foreground/75"
+                      text={inlineOnly(description())}
+                      without={['img']}
+                    />
+                  )}
                 </Show>
                 <Show when={props.question.explanation}>
                   {(explanation) => (

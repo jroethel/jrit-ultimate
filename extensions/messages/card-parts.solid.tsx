@@ -52,7 +52,7 @@ export function Answers(props: { message: Message; keys?: boolean }) {
 
 export function openMessage(
   conversation: ConversationId,
-  target?: { entry: number } | { call: string },
+  target?: { entry: number; call?: string } | { call: string },
 ) {
   if (target) events.emit('messages:open', { conversation, ...target })
   showSurface('agent')

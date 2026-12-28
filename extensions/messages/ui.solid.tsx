@@ -33,8 +33,8 @@ export { BubbleHeader } from './bubble.solid.tsx'
 export { SettledAnswer } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
 /**
- * What a card asked with `final: false` shows of its full answer, in a frame of `class`: a line while it is written,
- * then the way to it in the transcript, or with `inline` the answer itself behind an expander. Nothing otherwise.
+ * The full answer of a card asked with `final: false`, in a frame of `class` above its questions: a line while it is
+ * written, then the answer itself, open and foldable. Nothing otherwise.
  */
 export { FullAnswer } from './full-answer.solid.tsx'
 export { MessageExtras, WaitTimers } from './points.web.ts'

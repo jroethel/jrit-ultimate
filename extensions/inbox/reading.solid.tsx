@@ -3,12 +3,12 @@ import { createMemo, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { cn, column, formatAgo } from '@/sdk/solid'
+import { asOneParagraph } from '../../lib/markdown.shared.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { Answers, Body, FullAnswer, MessageImages } from '../messages/ui.solid.tsx'
 import type { JSX } from '@solidjs/web'
 import {
   amber,
-  asOneParagraph,
   closedWords,
   late,
   lead,
@@ -144,7 +144,6 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
         {(question) => (
           <FullAnswer
             class="mt-4 rounded-lg border border-border/70 bg-card/60"
-            inline
             message={question()}
           />
         )}

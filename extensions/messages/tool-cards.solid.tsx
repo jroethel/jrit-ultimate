@@ -18,6 +18,7 @@ import { Bubble } from './bubble.solid.tsx'
 import { callerOf } from './caller.shared.ts'
 import { ASK } from './ask.shared.ts'
 import { Answers, Body, Navigate, Preview, openMessage } from './card-parts.solid.tsx'
+import { QuestionPlace } from './full-answer.solid.tsx'
 import { outgoingState } from './data.web.ts'
 import { MessagesDoc, type Question } from './refs.ts'
 import { Address } from './ui.solid.tsx'
@@ -143,18 +144,20 @@ export function MessageCall(props: CallProps) {
           </Fold>
         }
       >
-        <Bubble
-          entry={caller()}
-          archived={
-            props.call.name === ASK && sent() && !message() && log()
-              ? { id: Number(sent()![1]), questions: args().questions }
-              : undefined
-          }
-          from={sender()!}
-          message={message()}
-          running={running()}
-          text={args().text ?? ''}
-        />
+        <QuestionPlace message={message()}>
+          <Bubble
+            entry={caller()}
+            archived={
+              props.call.name === ASK && sent() && !message() && log()
+                ? { id: Number(sent()![1]), questions: args().questions }
+                : undefined
+            }
+            from={sender()!}
+            message={message()}
+            running={running()}
+            text={args().text ?? ''}
+          />
+        </QuestionPlace>
       </Show>
     </Show>
   )
