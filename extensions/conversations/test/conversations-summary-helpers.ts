@@ -1,17 +1,10 @@
 import type { Harness } from '@earendil-works/pi-durable'
-import {
-  fauxServer,
-  post,
-  prepareFauxServer,
-  sourceCopy,
-  temp,
-  until,
-} from '../../../test/helpers.ts'
+import { fauxServer, post, prepareFauxServer, temp, until } from '../../../test/helpers.ts'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import { defineExtension } from '@earendil-works/pi-durable'
-import { afterEach, beforeAll, expect, vi } from 'vitest'
+import { afterEach, expect, vi } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { generateSummary, Summaries, summaryBehavior } from '../summary.ts'
@@ -23,11 +16,7 @@ const servers: Awaited<ReturnType<typeof fauxServer>>[] = []
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.close()))
 })
-// One read-only copy of the source for every server here, instead of a copy per launch.
-let ultimateRoot: string
-beforeAll(async () => {
-  ultimateRoot = await sourceCopy(await temp('ultimate-summary-source-'))
-})
+const ultimateRoot = resolve('.')
 /** Waits for the test's gate, or gives up when the summary task is aborted, as when a failed test closes its server. */
 export const held = (gate: Promise<void>, signal: AbortSignal) =>
   Promise.race([
