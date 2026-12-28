@@ -306,7 +306,7 @@ function PanelHeader(props: {
         {(thread) => (
           <Button
             aria-label={`End thread #${thread()}`}
-            class="ml-auto"
+            class="ml-auto pointer-coarse:h-8 pointer-coarse:px-3"
             onClick={() => endThread({ source: props.source, thread: thread(), from: 'panel' })}
             size="xs"
             title="End this thread: it leaves the sidebar, its line in the chat still opens it"

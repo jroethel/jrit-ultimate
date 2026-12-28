@@ -68,7 +68,7 @@ export function EndDialog() {
         ...(previewUp() ? ['A preview it started is running. Ending stops it.'] : []),
         ...(goal
           ? [
-              `Its goal is still open: “${short(goal.text)}” Ending the thread ends the goal too, and resuming the thread doesn't bring it back.`,
+              `Its goal is still open: “${short(goal.text)}”. Ending the thread ends the goal too, and resuming the thread doesn't bring it back.`,
             ]
           : []),
         ...(questions
