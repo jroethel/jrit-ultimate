@@ -70,6 +70,12 @@ export const newestInputFirst = (a: SidebarConversation, b: SidebarConversation)
 
 const emptyParked: ReadonlySet<ConversationId> = new Set()
 
+const sameIdSet = (a: ReadonlySet<number>, b: ReadonlySet<number>) => {
+  if (a.size !== b.size) return false
+  for (const id of a) if (!b.has(id)) return false
+  return true
+}
+
 export function useSidebarData() {
   const surface = useSurface()
   const conversationShown = useShownId()
@@ -131,7 +137,9 @@ export function useSidebarData() {
     return current
   }
   const shownTop = createMemo(() => topOf(shownId()))
-  const hidden = createMemo(() => hiddenConversationIds(conversations(), concludedIds()))
+  const hidden = createMemo(() => hiddenConversationIds(conversations(), concludedIds()), {
+    equals: sameIdSet,
+  })
   const topLevel = createMemo(() =>
     topLevelRows(conversations(), unlisted())
       .filter((conversation) => conversation.id !== ROOT)
