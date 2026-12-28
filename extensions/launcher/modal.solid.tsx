@@ -267,7 +267,7 @@ function Launch(props: { close: () => void }) {
                     disabled={starting()}
                     onValueChange={setPrompt}
                     placeholder="Read the README and set up the dev server."
-                    submitShortcut="mod+enter"
+                    submits
                     value={prompt()}
                   />
                 </CollapsibleContent>

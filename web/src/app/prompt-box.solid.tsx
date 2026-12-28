@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu.solid.tsx'
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Textarea } from '@/components/ui/input.solid.tsx'
+import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Provided } from '../sdk/parts.solid.tsx'
 import { escapeHeld } from '../sdk/shortcuts.ts'
 import type { PromptBoxProps } from '../sdk/types.ts'
@@ -18,7 +19,9 @@ import {
   Dictation,
   errorMessage,
   FileUpload,
+  sendsText,
   touchKeyboard,
+  useSendHint,
   writerNow,
   writingAs,
 } from '../sdk/hooks.ts'
@@ -192,14 +195,13 @@ export function PromptBox(props: PromptBoxProps) {
   function onKeyDown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
     if (event.isComposing || (event.key === 'Escape' && escapeHeld())) return
     if (props.onKeyDown?.(event)) return
-    if (event.key !== 'Enter' || event.shiftKey) return
-    const touchReturnInsertsNewline =
-      !props.minimal && touchKeyboard() && !event.metaKey && !event.ctrlKey
-    if (touchReturnInsertsNewline) return
+    const queues = event.key === 'Enter' && event.altKey && !event.shiftKey && offersFollowUp()
+    if (!queues && !sendsText(event)) return
     event.preventDefault()
     void send(event.altKey ? 'followUp' : undefined)
   }
 
+  const keys = useSendHint()
   const label = () => props.label ?? `Prompt for ${props.name}`
   const attachName = () =>
     `${uploads().length ? 'Attach files' : 'Attach images'}${props.minimal ? ` to ${props.name}` : ''}`
@@ -377,7 +379,7 @@ export function PromptBox(props: PromptBoxProps) {
           ? `Loading ${props.name}`
           : uploading()
             ? 'Uploading files…'
-            : (props.sendTitle ?? 'Send (Enter)')
+            : (props.sendTitle ?? `Send (${keys.send()})`)
       }
       type={minimal() ? 'button' : 'submit'}
     >
@@ -386,7 +388,16 @@ export function PromptBox(props: PromptBoxProps) {
       </Show>
     </Button>
   )
-  const status = () => value().error ?? props.blocked ?? props.hint
+  const sendHint = () => (
+    <span class="hidden not-pointer-coarse:group-focus-within/keel:inline" data-ui="send-hint">
+      <Kbd>{keys.send()}</Kbd> send
+      <span class="@max-md:hidden">
+        {' · '}
+        <Kbd>{keys.newLine()}</Kbd> new line
+      </span>
+    </span>
+  )
+  const status = () => value().error ?? props.blocked ?? props.hint ?? sendHint()
   const editorWithHeard = () => (
     <div class={cn('grid', minimal() && 'min-w-48 flex-1')}>
       {textarea()}

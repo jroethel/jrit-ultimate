@@ -34,7 +34,7 @@ export { SettledAnswer } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
 /**
  * The full answer of a card asked with `final: false`, in a frame of `class` above its questions: a line while it is
- * written, then the answer itself, open and foldable. Nothing otherwise.
+ * written, then the answer itself, open and foldable, with a link to `questions` while out of view.
  */
 export { FullAnswer } from './full-answer.solid.tsx'
 export { MessageExtras, WaitTimers } from './points.web.ts'

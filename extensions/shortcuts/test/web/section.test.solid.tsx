@@ -70,7 +70,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 import * as client from '../../../../web/src/sdk/client.ts'
-import { useCommands } from '../../../../web/src/sdk/solid.ts'
+import { sendsText, useCommands } from '../../../../web/src/sdk/solid.ts'
 import { Applier, ShortcutsSection } from '../../section.solid.tsx'
 
 const { reads, store } = client
@@ -186,6 +186,49 @@ it('hands the map to core, and turns off, resets and records shortcuts without h
   expect(harness.writes.at(-1)?.args).toEqual({})
   expect(keysOf('ultimate.panel')).toBe('mod+alt+b')
   expect(keysOf('ultimate.palette')).toBe('mod+k')
+})
+
+it('chooses what Enter does as the person who pressed it, and keeps the old choice when saving fails', async ({
+  onTestFinished,
+}) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  harness.shortcuts = {}
+  store.start()
+  onTestFinished(() => store.stop())
+  ;(client as unknown as { sources: FakeSource[] }).sources.at(-1)!.open()
+  const panel = renderSolid(() => (
+    <>
+      <Applier />
+      <ShortcutsSection />
+    </>
+  ))
+  await reads.settledInUse()
+  flush()
+  const enter = new KeyboardEvent('keydown', { key: 'Enter' })
+  const choose = async (label: string) => {
+    ;[...panel.querySelectorAll<HTMLElement>('[role="radio"]')]
+      .find((item) => item.textContent === label)!
+      .click()
+    await settle()
+    await reads.settledInUse()
+    flush()
+  }
+  const chosen = () => panel.querySelector('[role="radio"][data-checked]')?.textContent
+  expect(chosen()).toBe('sends')
+  harness.failNext = true
+  await choose('starts a new line')
+  expect(panel.textContent).toContain('settings.json is not valid JSON')
+  expect([chosen(), sendsText(enter)]).toEqual(['sends', true])
+  await choose('starts a new line')
+  expect(harness.writes.at(-1)).toEqual({
+    action: 'set',
+    args: { id: 'text.send', keys: 'mod+enter' },
+    source: 'person',
+  })
+  expect([chosen(), sendsText(enter)]).toEqual(['starts a new line', false])
 })
 
 it('follows a hand edit of the settings file on an open page, and warns about shared and browser keys', async ({

@@ -60,7 +60,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { FileUpload, provide } from '../../../../web/src/sdk/solid.ts'
+import { FileUpload, provide, SEND_TEXT, setShortcuts } from '../../../../web/src/sdk/solid.ts'
 import { installShortcuts } from '../../../../web/src/app/keyboard.ts'
 import { MessageQuestions } from '../../answer-card.solid.tsx'
 import { Bubble } from '../../bubble.solid.tsx'
@@ -90,8 +90,8 @@ const message: Message = {
 
 beforeEach(async () => {
   vi.useFakeTimers()
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query !== '(pointer: coarse)',
     addEventListener() {},
     removeEventListener() {},
   }))
@@ -107,6 +107,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   store.stop()
+  setShortcuts({})
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -419,35 +420,71 @@ it('keeps typed drafts without recording them, and records a person picking and 
   ])
 })
 
-it.each([
-  { id: 9, send: { ctrlKey: true } },
-  { id: 10, send: { metaKey: true } },
-])('breaks the line on Enter in the note and sends on $send', async ({ id, send }) => {
-  const card = renderSolid(() => <MessageQuestions message={{ ...message, id }} keys />)
-  const note = card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!
-  note.value = 'First line'
-  note.dispatchEvent(new InputEvent('input', { bubbles: true }))
+const enterIn = (field: HTMLTextAreaElement, init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent('keydown', {
+    key: 'Enter',
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  })
+  field.dispatchEvent(event)
   flush()
-  expect(card.textContent).toContain('send from note')
-  const key = (init: KeyboardEventInit) => {
-    const event = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-      ...init,
-    })
-    note.dispatchEvent(event)
-    return event
-  }
-  const breaks = [key({}), key({ shiftKey: true })]
-  await vi.advanceTimersByTimeAsync(3000)
-  expect(breaks.map((event) => event.defaultPrevented)).toEqual([false, false])
-  expect(harness.actions).toEqual([])
-  key(send)
-  await vi.advanceTimersByTimeAsync(3000)
-  expect(harness.actions).toMatchObject([
-    { name: 'answer', args: { messageId: id, note: 'First line' } },
-  ])
+  return event.defaultPrevented
+}
+
+it.each([
+  { id: 20, keys: 'enter', sends: [{}, { ctrlKey: true }, { metaKey: true }], hint: 'Shift ↵' },
+  {
+    id: 30,
+    keys: 'mod+enter',
+    sends: [{ ctrlKey: true }, { metaKey: true }],
+    hint: 'Ctrl ↵',
+  },
+])('sends from a field and from the note alike when $keys sends', async (choice) => {
+  setShortcuts({ [SEND_TEXT]: choice.keys })
+  const breaks = [{ shiftKey: true }, { isComposing: true }, ...(choice.id === 30 ? [{}] : [])]
+  const questions: Message['questions'] = [{ text: 'Which name?', kind: 'text' }]
+  let id = choice.id
+  for (const place of ['[data-question]', '[data-note-box]'])
+    for (const send of choice.sends) {
+      id += 1
+      const card = renderSolid(() => (
+        <MessageQuestions message={{ ...message, id, questions }} keys />
+      ))
+      const field = card.querySelector<HTMLTextAreaElement>(`${place} textarea`)!
+      field.value = 'First line'
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      flush()
+      expect([...card.querySelectorAll('kbd')].map((key) => key.textContent)).toContain(choice.hint)
+      for (const init of breaks) expect(enterIn(field, init)).toBe(false)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(harness.actions).toEqual([])
+      expect(enterIn(field, send)).toBe(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(harness.actions.splice(0)).toMatchObject([
+        { name: 'answer', args: { messageId: id }, source: 'person' },
+      ])
+    }
+})
+
+it('follows the setting while a field has focus, and goes on to the next question', async () => {
+  const questions: Message['questions'] = [
+    { text: 'Which name?', kind: 'text' },
+    { text: 'Which size?', kind: 'text' },
+  ]
+  const card = renderSolid(() => (
+    <MessageQuestions message={{ ...message, id: 40, questions }} keys />
+  ))
+  const field = card.querySelector<HTMLTextAreaElement>('[data-question] textarea')!
+  const current = () => card.querySelector('[data-question]:has([data-current])')
+  field.focus()
+  setShortcuts({ [SEND_TEXT]: 'mod+enter' })
+  flush()
+  expect(enterIn(field)).toBe(false)
+  expect(current()?.getAttribute('data-question')).toBe('0')
+  expect(enterIn(field, { ctrlKey: true })).toBe(true)
+  expect(current()?.getAttribute('data-question')).toBe('1')
+  await uiState.flush()
 })
 
 it('lets an agent choose, undo a send, send again, and dismiss another card', async () => {

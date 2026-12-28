@@ -171,7 +171,7 @@ function Move(props: { item: Item; close: () => void }) {
                 class="max-h-40 min-h-16 text-[0.7813rem]"
                 onValueChange={setComment}
                 placeholder="Go ahead, and I’ll want a diagram when you’re done."
-                submitShortcut="mod+enter"
+                submits
                 value={comment()}
               />
             </Show>

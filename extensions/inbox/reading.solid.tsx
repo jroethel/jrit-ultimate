@@ -76,6 +76,7 @@ function OwnCard(props: {
 }
 
 export function Reading(props: { entry: Entry; now: number; phone: boolean; onBack: () => void }) {
+  let questions!: HTMLDivElement
   const message = () => props.entry.message
   const text = createMemo(() => {
     const item = props.entry
@@ -143,8 +144,9 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
       <Show when={message()}>
         {(question) => (
           <FullAnswer
-            class="mt-4 rounded-lg border border-border/70 bg-card/60"
+            class="relative mt-4 rounded-lg border border-border/70 bg-card/60"
             message={question()}
+            questions={() => questions}
           />
         )}
       </Show>
@@ -170,7 +172,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
         </Show>
         {branchButton()}
       </div>
-      <div class={props.phone ? 'mt-5' : 'mt-6'}>
+      <div class={cn('scroll-mt-4', props.phone ? 'mt-5' : 'mt-6')} ref={questions}>
         <Show when={message()} fallback={props.entry.item?.pane}>
           {(question) => (
             <div class="overflow-hidden rounded-lg border border-border/70 bg-card/60">

@@ -517,13 +517,13 @@ export interface PromptBoxProps {
   onKeyDown?: (event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) => boolean
   /** The send button's label; default `Send prompt to <name>`. */
   sendLabel?: string
-  /** The send button's tooltip; default `Send (Enter)`. */
+  /** The send button's tooltip; default `Send` with the keys that send. */
   sendTitle?: string
   /** Offers a follow-up beside the send: a long press or right-click on send opens Steer now and Queue as follow-up. */
   followUp?: boolean
   /** Controls at the start of the box's row (model, thinking). */
   toolbar?: JSX.Element
-  /** Quiet text before the row's buttons while there is no error. */
+  /** Quiet text before the row's buttons while there is no error; default the keys that send, while the box has focus. */
   hint?: JSX.Element
   /** Buttons before send (stop). */
   actions?: JSX.Element

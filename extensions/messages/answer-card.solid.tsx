@@ -8,13 +8,14 @@ import {
   api,
   cn,
   errorMessage,
-  formatKeys,
   registerShortcut,
   ROOT,
+  sendsText,
   Transcript,
   useShortcut,
   useConversationId,
   useDocOf,
+  useSendHint,
   useUiState,
   useViewport,
   writerNow,
@@ -277,7 +278,7 @@ function AnswerCard(props: CardProps & { id: number }) {
     const leavesField =
       (event.key === 'ArrowUp' && caretAtEdge(event.currentTarget, 'start')) ||
       (event.key === 'ArrowDown' && caretAtEdge(event.currentTarget, 'end'))
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (sendsText(event)) {
       event.preventDefault()
       event.stopPropagation()
       enter()
@@ -291,6 +292,7 @@ function AnswerCard(props: CardProps & { id: number }) {
     } else return false
     return true
   }
+  const sendKeys = useSendHint()
   const keyed = () => hints() && questions().length > 0
   const reachable = () => {
     const focused = document.activeElement
@@ -419,7 +421,7 @@ function AnswerCard(props: CardProps & { id: number }) {
   )
   return (
     <Show when={questions().length} fallback={textOnly()}>
-      <div class={frame()} data-questions-card={card()} ref={root}>
+      <div class={cn('group/answer', frame())} data-questions-card={card()} ref={root}>
         <div class="flex items-center gap-2 px-3 pt-2.5 pb-1 font-mono text-[0.6875rem] text-muted-foreground">
           <MessageCircleQuestion class="size-3.5 text-brand" />
           <span>{questions().length === 1 ? '1 question' : `${questions().length} questions`}</span>
@@ -459,7 +461,6 @@ function AnswerCard(props: CardProps & { id: number }) {
             minimal
             name={`the note to message ${props.id}`}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') return !event.metaKey && !event.ctrlKey
               if (event.key !== 'Escape') return false
               event.preventDefault()
               event.currentTarget.blur()
@@ -489,7 +490,17 @@ function AnswerCard(props: CardProps & { id: number }) {
             </span>
           </Show>
           <Show when={hints() && !locked()}>
-            <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[0.625rem] text-muted-foreground/80 max-md:hidden">
+            <span class="hidden items-center gap-1 font-mono text-[0.625rem] text-muted-foreground/80 group-has-[textarea:focus]/answer:flex max-md:hidden!">
+              <Key>{sendKeys.send()}</Key>
+              <span class="group-has-[[data-note-box]_textarea:focus]/answer:hidden">
+                {beforeLast() ? 'next' : 'send'}
+              </span>
+              <span class="hidden group-has-[[data-note-box]_textarea:focus]/answer:inline">
+                send
+              </span>
+              <Key class="ml-1.5">{sendKeys.newLine()}</Key> new line
+            </span>
+            <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[0.625rem] text-muted-foreground/80 group-has-[textarea:focus]/answer:hidden max-md:hidden">
               <Show when={shownKeys().length}>
                 <span class="flex items-center gap-1">
                   <For each={shownKeys()}>{(key) => <Key>{key}</Key>}</For> choose
@@ -505,19 +516,9 @@ function AnswerCard(props: CardProps & { id: number }) {
                 <Key>↵</Key>
                 {beforeLast() ? 'next' : 'send'}
               </span>
-              <Show
-                when={note()}
-                fallback={
-                  <span class="flex items-center gap-1">
-                    <Key>/</Key> note
-                  </span>
-                }
-              >
-                <span class="flex items-center gap-1">
-                  <For each={formatKeys('mod+enter')}>{(key) => <Key>{key}</Key>}</For> send from
-                  note
-                </span>
-              </Show>
+              <span class="flex items-center gap-1">
+                <Key>/</Key> note
+              </span>
               <Show when={questions()[current()] && word(current())}>
                 <span class="flex items-center gap-1">
                   <Key>esc</Key> clear

@@ -28,8 +28,9 @@ SDK state attributes such as `data-open:` and `data-pressed:`. The base styleshe
 
 - **Button:** return the `onClick` Promise to show pending. For an unstyled button use `size={null} variant={null}`;
   add `font-normal` and, for prose, `h-auto whitespace-normal text-left` (`inline` for a link).
-- **Form:** Enter in an Input and a Textarea's `submitShortcut` press the submit Button. Start the write in its
-  `onClick`. Use `autoResize` with CSS `max-h-*`; shortcuts other than Enter or mod+Enter use `onKeyDown`.
+- **Form:** Enter in an Input and, in a Textarea with `submits`, the keys the user chose for sending text press the submit
+  Button; show those keys with `useSendHint()`. Start the write in its
+  `onClick`. Use `autoResize` with CSS `max-h-*`; other keys use `onKeyDown`.
 - **Selection:** match Tabs tab and panel values. Keep a Toggle's label stable. Accordion and ToggleGroup use an
   array in `bind`. Name a multi-item Accordion and put each trigger in its item's `AccordionHeader`.
 - **Collapsible:** the closed panel unmounts unless `keepMounted`. Put secondary buttons beside the trigger,
