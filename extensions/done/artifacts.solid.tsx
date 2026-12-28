@@ -444,13 +444,12 @@ function Reading(props: {
               {(id) => (
                 <Button
                   aria-label={`Open conversation #${id()}`}
-                  class="text-muted-foreground"
                   onClick={() => {
                     showSurface('agent')
                     switchConversation(id() as ConversationId)
                   }}
                   size="sm"
-                  variant="ghost"
+                  variant="link"
                 >
                   <ConversationRef id={id() as ConversationId} />
                 </Button>
@@ -533,7 +532,7 @@ function Reading(props: {
                       <Show when={linkOf(props.page)} fallback={name()}>
                         {(href) => (
                           <a
-                            class="font-mono text-[0.75rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            class="font-mono text-[0.75rem] text-link"
                             href={
                               new URL(
                                 encodeURIComponent(name()),

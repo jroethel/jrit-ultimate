@@ -400,7 +400,7 @@ function RecentRow(props: { call: RecentCall }) {
         {(id) => (
           <Button
             aria-label={`Open conversation #${id()} of call ${props.call.name}`}
-            class="shrink-0 text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground"
+            class="shrink-0 text-[0.6563rem] font-normal text-link"
             onClick={() => switchConversation(id())}
             size={null}
             variant={null}

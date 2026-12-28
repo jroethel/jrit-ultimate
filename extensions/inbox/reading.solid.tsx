@@ -94,12 +94,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
   const branchButton = () => (
     <Show when={sender().conversation}>
       {(conversation) => (
-        <Button
-          class="text-muted-foreground"
-          onClick={() => openBranch(toRow(props.entry))}
-          size="sm"
-          variant="ghost"
-        >
+        <Button onClick={() => openBranch(toRow(props.entry))} size="sm" variant="link">
           <GitBranch class="size-3.5" /> Open in branch #{conversation()}
         </Button>
       )}

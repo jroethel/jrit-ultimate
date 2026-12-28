@@ -65,7 +65,7 @@ function Card(props: { instance: Instance; status: string; call: string }) {
               when={frame()}
               fallback={
                 <a
-                  class="flex items-center gap-1 text-brand hover:underline"
+                  class="flex items-center gap-1 text-link"
                   href={target()?.href ?? props.instance.url}
                   rel="noreferrer"
                   target={target()?.kind === 'tailnet' ? '_blank' : undefined}
@@ -80,7 +80,7 @@ function Card(props: { instance: Instance; status: string; call: string }) {
               {(open) => (
                 <Button
                   aria-label={`Show preview ${props.instance.url} (call ${props.call.slice(-8)})`}
-                  class="h-auto p-0 font-mono text-[0.75rem] font-normal text-brand hover:underline"
+                  class="h-auto p-0 font-mono text-[0.75rem] font-normal text-link"
                   onClick={(event) => open()(event)}
                   size={null}
                   variant={null}

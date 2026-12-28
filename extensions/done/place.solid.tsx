@@ -44,7 +44,7 @@ export function placeOf(group: Where, projects: Projects, hostname: string | und
 
 export const meta = 'font-mono text-[0.6563rem] leading-4 text-muted-foreground'
 export const link =
-  'inline h-auto rounded-sm font-mono text-[0.6563rem] leading-4 font-normal text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground focus-visible:ring-1 focus-visible:ring-ring'
+  'inline h-auto rounded-sm font-mono text-[0.6563rem] leading-4 font-normal text-link focus-visible:ring-1 focus-visible:ring-ring'
 
 function Listed(props: { children: (projects: () => Projects) => JSX.Element }) {
   const list = useAction(ListAction, null, { conversation: ROOT, onError: keepLast })

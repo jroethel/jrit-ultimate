@@ -49,7 +49,7 @@ export function Note(props: SolidEntryProps) {
                   {(id) => (
                     <Button
                       aria-label={`Open #${id()}`}
-                      class="flex min-w-0 shrink justify-start overflow-hidden text-[0.6875rem] font-normal text-foreground/85 hover:underline"
+                      class="flex min-w-0 shrink justify-start overflow-hidden text-[0.6875rem] font-normal text-link"
                       onClick={() => switchConversation(id())}
                       size={null}
                       title={`Open #${id()}`}

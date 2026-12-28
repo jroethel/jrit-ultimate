@@ -21,7 +21,11 @@ found again by label, then selector (when its text still matches), then quote, t
 - `page {path, scheme?}` → `{html, title}`: the page's HTML with the picker script injected (which also rewrites the
   page's `prefers-color-scheme` rules and `matchMedia` to follow `scheme`), framed as `srcdoc` in a
   `sandbox="allow-scripts"` frame (an opaque origin: the page reaches neither Ultimate nor the pages server's
-  cookies). Its own CSP meta tag is dropped so the picker runs; pages up to 8 MB.
+  cookies). Its own CSP meta tag is dropped so the picker runs; page and files up to 8 MB together.
+  The pages server lets no other origin load its files, so the page's own images, scripts and stylesheets (with the
+  files those name) are put into the HTML as `data:` URLs. Only files in the page's published folder are: any other
+  address stays as written, and the browser refuses it when it is another published page's file. Not put in: files
+  named by inline styles, `srcset`, module imports or a script at run time.
 - `draft {path, anchor, type, note}` → `{n}`, `edit {path, n, note?, type?, remove?}`.
 - `send {path, conversation, note?}` → `{count}`: Process; every queued pin as one user message (queued as a follow-up
   when the agent is busy), recorded as the user's input.

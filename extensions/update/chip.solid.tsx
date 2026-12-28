@@ -279,7 +279,7 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
               <Show when={href()}>
                 {(url) => (
                   <Button
-                    class="h-auto font-normal text-muted-foreground hover:text-brand"
+                    class="h-auto font-normal text-link"
                     render={(link) => (
                       <a {...link} href={url()} rel="noreferrer" target="_blank">
                         {upgrade() ? `Upgrade on ${remote().machine} ↗` : 'Open ↗'}
@@ -476,7 +476,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
               <Show when={state().compare}>
                 {(compare) => (
                   <Button
-                    class="h-auto self-start p-0 font-normal text-muted-foreground hover:text-brand"
+                    class="h-auto self-start p-0 font-normal text-link"
                     render={(link) => (
                       <a {...link} href={compare()} rel="noreferrer" target="_blank">
                         DiffsHub ↗

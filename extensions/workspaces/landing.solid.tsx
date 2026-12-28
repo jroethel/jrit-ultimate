@@ -16,11 +16,11 @@ export function Open(props: { id: ConversationId; card: number; entry?: number }
   return (
     <Button
       aria-label={`Open branch from landing row #${props.card}: ${target()}`}
-      class="h-5 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
+      class="h-5 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem]"
       onClick={() => switchConversation(props.id)}
       size="xs"
       title={`Show conversation #${props.id}`}
-      variant="ghost"
+      variant="link"
     >
       <Show when={busy()}>
         <span class="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand" />
@@ -56,7 +56,7 @@ export function Subject(props: {
       </Show>
       <Button
         aria-label={`Show submitting conversation in ${props.context}: #${props.from}`}
-        class="block h-auto min-w-0 truncate rounded-none p-0 font-sans text-[0.7813rem] font-normal text-foreground hover:underline"
+        class="block h-auto min-w-0 truncate rounded-none p-0 font-sans text-[0.7813rem] font-normal text-link"
         onClick={() => switchConversation(props.from)}
         size={null}
         title={`Open #${props.from}`}

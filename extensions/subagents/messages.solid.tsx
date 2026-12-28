@@ -48,7 +48,7 @@ export function AgentMessages() {
       {(destination) => (
         <Button
           aria-label={`Return to conversation #${destination().conversation}`}
-          class="flex items-center gap-1.5 rounded px-2 py-1 font-mono text-[0.6875rem] text-muted-foreground hover:bg-muted hover:text-foreground"
+          class="flex items-center gap-1.5 rounded px-2 py-1 font-mono text-[0.6875rem] text-link hover:bg-muted"
           onClick={() => {
             const target = destination()
             setNavigation({ target })

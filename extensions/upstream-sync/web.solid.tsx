@@ -393,10 +393,10 @@ function SyncBody(props: { ops: ReturnType<typeof useOps>; status: Status }) {
             </Button>
           </Show>
           <Button
-            class="ml-auto font-mono text-[11px] font-normal text-muted-foreground hover:text-foreground"
+            class="ml-auto font-mono text-[11px] font-normal"
             onClick={openSyncPanel}
             size="sm"
-            variant="ghost"
+            variant="link"
           >
             Upstream sync panel
           </Button>
