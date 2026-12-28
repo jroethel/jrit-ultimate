@@ -42,14 +42,15 @@ raises it himself (his words, 2026-12-22: "i don't want any PR going upstream").
 Every assessment or brief for a new fork feature still names the related open feature pull requests to learn from
 (`gh pr list --repo HazAT/ultimate --label feature --state all --search …`), or says none were found.
 
-## Upstream changelog
+## Changelogs
 
-After every upstream merge lands, before you report it, add an entry to `.ultimate/upstream-changelog/index.md`, so the user sees what upstream just added (his words, 2026-12-24: "a changelog type artifact (project scope) that helps me understand what upstream just added").
+Two pages in one folder, `.ultimate/changelog/`, tell the user what is new, where it is on his screen and whose work it is: `index.html` (upstream) and `this-fork.html` (this fork). After every upstream merge lands, and after a landing of ours that he can see or that changes how agents work, add an entry before you report it (his words, 2026-12-24: "a changelog type artifact (project scope) that helps me understand what upstream just added"; 2026-12-27: "make a version of Upstream changelog page but for this fork").
 
-1. Read the diffs, not only the commit titles. Add a `## <date>: <what it means>` section on top, with the page's parts: What you'll notice (and where to find it), What works differently for agents, Under the hood, Kept our own way, the merge line. Look at each visible item in the app first. With nothing visible, say so in one line.
-2. Keep the last 10 merges: delete the oldest section and any image only it used. Update "Try these first" and the sentence on what was checked in the app.
-3. The page is public: no conversations, card numbers, project, machine or host names, and no home paths.
-4. `pnpm exec vp check --fix` on the file, then `publish {path: ".ultimate/upstream-changelog", title: "What upstream added", slug: "upstream-changelog", scope: "project"}` from the clone, never from a preview. Run `pnpm check`, commit the source and `.ultimate/artifacts/upstream-changelog/`, push, and link the page in the report and on the merge's Done row.
+1. Read the diffs, not only the commit titles, and look at each visible item in the app first. Copy the newest `<article>` in that page's file to the top and change its text, `id` and date (the day it landed on `main`; one article per day on the fork page). Its parts: What you'll notice, What works differently for agents, Under the hood, Kept our own way (upstream page) or Shared with upstream (fork page), and the last line: the merge (upstream page) and what was checked in the app. With nothing visible, use `class="quiet"` and leave out What you'll notice.
+2. Each visible item names its spot on the screen in `data-at` (one or more of `inbox open done artifacts canvas system settings commands projects sidebar agent prompt panel status`). The map, its counts, the small pictures and the list of dates come from that; never draw or edit them. A new tab in the app is one line in `changelog.js` and its name in `TABS`.
+3. The upstream page keeps the last 10 merges: delete the oldest article and any image only it used. Update "Try these first" on the page you changed.
+4. The pages are public: no conversations, card numbers, project, machine or host names, and no home paths. Screenshots come from a preview with made-up content.
+5. `pnpm exec vp check --fix .ultimate/changelog`, then `publish {path: ".ultimate/changelog", title: "What's new: upstream and this fork", slug: "upstream-changelog", scope: "project"}` from the clone, never from a preview. Run `pnpm check`, commit the source and `.ultimate/artifacts/upstream-changelog/`, push, and link the page in the report and on the Done row.
 
 ## Answers and cards
 

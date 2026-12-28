@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en" data-origin="fork">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>What this fork added</title>
+    <link rel="stylesheet" href="changelog.css" />
+    <script src="changelog.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <nav class="pages" aria-label="Changelogs">
+          <a href="index.html">From upstream</a
+          ><a href="this-fork.html" aria-current="page">From this fork</a>
+        </nav>
+        <h1>What this fork added</h1>
+        <p>
+          What was built here, on top of upstream, newest first. It goes back to December 13, when
+          the fork moved to upstream’s v2.
+        </p>
+      </div>
+    </header>
+    <main>
+      <div class="start">
+        <section>
+          <h2>Try these first</h2>
+          <ul>
+            <li data-at="canvas">
+              <b>Point at a page and say what to change:</b> open it on the Canvas tab and
+              right-click the spot. <a href="#dec-20">Dec 20</a>
+            </li>
+            <li data-at="commands">
+              <b>Find out what a thing is called:</b> “Point at a part” in ⌘K.
+              <a href="#dec-22">Dec 22</a>
+            </li>
+            <li data-at="open">
+              <b>See everything unfinished:</b> the Open tab. <a href="#dec-19">Dec 19</a>
+            </li>
+            <li data-at="settings">
+              <b>See what the app does to your agents:</b> Agent Harness in Settings.
+              <a href="#dec-22">Dec 22</a>
+            </li>
+          </ul>
+        </section>
+        <section class="where" hidden>
+          <h2>Saw something new?</h2>
+          <p>
+            This is the app’s screen. Pick the spot where you saw it. The number says how many new
+            things are there. A spot without one leads to the other page.
+          </p>
+          <div class="map" role="group" aria-label="Map of the app’s screen"></div>
+        </section>
+      </div>
+      <div class="updates">
+        <nav class="dates" aria-label="Updates by date" hidden>
+          <p>Bold dates changed something on screen. Days with nothing to tell are left out.</p>
+        </nav>
+        <div>
+          <p class="found" role="status" hidden></p>
+          <!-- newest first: add an article here. Screenshots come from a preview with made-up content. -->
+          <article id="dec-28">
+            <h2>
+              <time datetime="2026-12-28">Dec 28, 2026</time> Web addresses in code you can click
+            </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="agent">
+                <b>Links in code:</b> a web address written as code, such as
+                <code>https://example.com</code>, opens with a click. Selecting text inside a link
+                also survives while the answer is still being written.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>Another computer that can’t be found no longer holds up Claude’s replies.</li>
+                <li>
+                  A Claude reply that breaks off fails at once and is tried again, instead of
+                  hanging for up to 15 minutes.
+                </li>
+              </ul>
+            </details>
+            <footer>
+              The link was seen in a test copy of the app; keeping a selection is from the code.
+              What changed for agents is from the code.
+            </footer>
+          </article>
+          <article id="dec-27" class="quiet">
+            <h2>
+              <time datetime="2026-12-27">Dec 27, 2026</time> The nightly merge restarts the app
+              when it has to
+            </h2>
+            <details>
+              <summary>Under the hood</summary>
+              <p><b>Under the hood:</b></p>
+              <ul>
+                <li>
+                  After an upstream merge that changes only installed packages, the app now restarts
+                  by itself. Before, it announced the restart and never did it.
+                </li>
+              </ul>
+              <footer>Written from the code and its history.</footer>
+            </details>
+          </article>
+          <article id="dec-26">
+            <h2>
+              <time datetime="2026-12-26">Dec 26, 2026</time> A card @ultimate closed is no longer
+              put down to you
+            </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="agent inbox">
+                <b>Closed cards:</b> when @ultimate closes a question itself, the card says
+                “@ultimate dismissed it for you” without the link “from your message”. An answer it
+                passed on for you keeps that link.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>
+                  When @ultimate closes a question you never answered, the agent that asked is told
+                  so. Before, it read as your word.
+                </li>
+              </ul>
+            </details>
+            <footer>
+              The card was checked in a test copy of the app. What the agent is told is from the
+              code.
+            </footer>
+          </article>
+          <article id="dec-24">
+            <h2>
+              <time datetime="2026-12-24">Dec 24, 2026</time> A better list of published pages
+            </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="artifacts">
+                <b>Published pages:</b> the list at the pages’ own address shows the newest first,
+                with dates, and follows dark mode.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents and under the hood</summary>
+              <ul>
+                <li>
+                  After a landing that changes a screen, a helper looks at that screen before it is
+                  reported as live.
+                </li>
+              </ul>
+              <p>
+                <b>Under the hood:</b> the usage reading at the bottom no longer sticks when a
+                provider leaves out its reset time.
+              </p>
+            </details>
+            <footer>The page list was checked in the app. The rest is from the code.</footer>
+          </article>
+          <article id="dec-23" class="quiet">
+            <h2><time datetime="2026-12-23">Dec 23, 2026</time> Flow diagrams in a house style</h2>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>
+                  Diagrams made with the Archify skill come in the Elucid Flow look. The untouched
+                  originals lie beside them.
+                </li>
+                <li>Agents close the terminal sessions they opened.</li>
+              </ul>
+              <footer>Written from the code and its history.</footer>
+            </details>
+          </article>
+          <article id="dec-22">
+            <h2>
+              <time datetime="2026-12-22">Dec 22, 2026</time> Fuller cards, named parts, and a look
+              inside the harness
+            </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="agent">
+                <b>Cards with a full answer:</b> a question card stays short, with More detail to
+                open. The long answer follows below it, marked by a coloured bar on its left. Card
+                and answer link to each other.
+                <figure>
+                  <a href="card.png"
+                    ><img
+                      src="card.png"
+                      width="760"
+                      height="636"
+                      alt="A question card with a short description, More detail opened and two options, and below it the full answer with a bar on its left"
+                  /></a>
+                  <figcaption>
+                    The card on top. The bar on the left marks its full answer.
+                  </figcaption>
+                </figure>
+              </li>
+              <li data-at="commands">
+                <b>Point at a part:</b> run “Point at a part to get its name” in ⌘K and click
+                anything. You get its name and file to paste into a request. R gives it your own
+                name.
+              </li>
+              <li data-at="settings">
+                <b>Agent Harness:</b> a Settings section that lists what the app does to your agents
+                by itself. Four switches and two texts there are yours to change.
+              </li>
+              <li data-at="artifacts">
+                <b>Keep and Delete:</b> pages on this computer expire after 30 days. Keep stops
+                that. Deleted ones wait in Trash for 30 more.
+              </li>
+              <li data-at="inbox"><b>Failed runs</b> of closed conversations leave the Inbox.</li>
+              <li data-at="done artifacts">
+                <b>Narrow columns:</b> filters fold into a menu instead of being cut off.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>
+                  A run stops after the same failure three times in a row and leaves a failure card.
+                </li>
+                <li>A published Markdown page can take a brand’s look with one line at its top.</li>
+              </ul>
+            </details>
+            <footer>
+              Checked in a test copy of the app, except failed runs, the folding filters and
+              everything about agents, which are from the code.
+            </footer>
+          </article>
+          <article id="dec-21">
+            <h2><time datetime="2026-12-21">Dec 21, 2026</time> To-dos you can call by number</h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="inbox">
+                <b>To-do numbers:</b> each to-do in the Inbox shows its number, so you can write
+                “to‑do #12”.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>Closing a conversation ends its open goal.</li>
+                <li>A model you switched off is no longer used for making images either.</li>
+              </ul>
+            </details>
+            <footer>Numbers checked in a test copy of the app. The rest is from the code.</footer>
+          </article>
+          <article id="dec-20">
+            <h2>
+              <time datetime="2026-12-20">Dec 20, 2026</time> Canvas, and families with a backup
+              order
+            </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="canvas">
+                <b>Canvas:</b> a published page beside the chat. Right-click a spot, or select text,
+                and write what you want there. Pins wait in a queue until you press Process.
+                <figure>
+                  <a href="canvas.png"
+                    ><img
+                      src="canvas.png"
+                      width="440"
+                      height="275"
+                      alt="A line of a recipe page on the Canvas tab with a pin popup open below it: Question, Explain, Follow-up or Design, and a box to write in"
+                  /></a>
+                  <figcaption>
+                    A question pinned to one line of the page. The agent gets the exact spot.
+                  </figcaption>
+                </figure>
+              </li>
+              <li data-at="settings">
+                <b>Model families</b> hold several models in order. An agent starts on the first one
+                that can run here. Edit the order, or rename the family, in Agents &amp; model
+                families.
+              </li>
+              <li data-at="settings">
+                <b>Image models</b> have a family of their own, called Visual.
+              </li>
+              <li data-at="open">
+                <b>Ask about a goal:</b> each step of a goal on the Open tab has a small question
+                button. Goals fold, and columns can be resized.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>
+                  When one conversation changes or deletes an automation that others use, those
+                  others get a note.
+                </li>
+                <li>To-dos may be longer. The limit is a setting.</li>
+              </ul>
+            </details>
+            <footer>
+              Seen in a test copy of the app, without processing a pin, saving a family or sending a
+              question. Resizing columns and everything about agents’ work are from the code.
+            </footer>
+          </article>
+          <article id="dec-19">
+            <h2><time datetime="2026-12-19">Dec 19, 2026</time> A tab for everything unfinished</h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="open">
+                <b>Open:</b> everything unfinished on one board, grouped by who it waits on: you, a
+                goal, a working agent or something else.
+              </li>
+              <li data-at="inbox">
+                <b>Move a to-do:</b> Move… on a to-do sends it to another project and can start it
+                there with your comment.
+              </li>
+              <li data-at="artifacts">
+                <b>Changed pages:</b> when a page’s source file changed, the page says so and offers
+                Refresh.
+              </li>
+              <li data-at="settings">
+                <b>Agents:</b> Clone copies one, Scope moves it between this project and all
+                projects, and the Changes tab shows what your version changes.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>A Claude or GLM usage limit fails at once and names when it resets.</li>
+                <li>Agents can publish Markdown files as pages.</li>
+              </ul>
+            </details>
+            <p class="other">
+              <b>Shared with upstream:</b> letting an extension rescue a failed run comes from a
+              proposal to upstream that was not merged there yet.
+            </p>
+            <footer>
+              Seen in a test copy of the app, without moving a to-do or cloning or moving an agent.
+              Everything about agents’ work is from the code.
+            </footer>
+          </article>
+          <article id="dec-18">
+            <h2><time datetime="2026-12-18">Dec 18, 2026</time> Published pages get a tab</h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="artifacts">
+                <b>Artifacts:</b> every page agents published, by project and by where it is kept.
+              </li>
+              <li data-at="agent">
+                <b>Why the model changed:</b> the line between two answers gives the reason, and the
+                newest one offers the way back.
+              </li>
+              <li data-at="done"><b>Unread:</b> a filter on the Done tab.</li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>
+                  A thread runs on the model its conversation uses now, not the one it used when the
+                  thread’s message was written.
+                </li>
+              </ul>
+            </details>
+            <footer>Checked in a test copy of the app, except which model a thread uses.</footer>
+          </article>
+          <article id="dec-17">
+            <h2><time datetime="2026-12-17">Dec 17, 2026</time> What today’s model calls cost</h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="system">
+                <b>Telemetry:</b> a tab on System with today’s calls, tokens and cost, by model or
+                by conversation.
+              </li>
+            </ul>
+            <footer>Checked in a test copy of the app.</footer>
+          </article>
+          <article id="dec-15">
+            <h2>
+              <time datetime="2026-12-15">Dec 15, 2026</time> Impeccable, and more projects on the
+              left
+            </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="projects">
+                <b>Projects on other computers</b> also show when they are reached without
+                Tailscale.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>The Impeccable design skill works here, offline.</li>
+              </ul>
+            </details>
+            <footer>Written from the code and its history.</footer>
+          </article>
+          <article id="dec-14">
+            <h2><time datetime="2026-12-14">Dec 14, 2026</time> Done, by day or by your message</h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="done">
+                <b>Done</b> got a search box, a board in columns or rows, and grouping by date,
+                feature or the message it came from.
+              </li>
+              <li data-at="settings">
+                <b>Agents and families</b> are grouped by where they are set: built in, yours, or
+                this project’s.
+              </li>
+            </ul>
+            <footer>Checked in a test copy of the app.</footer>
+          </article>
+          <article id="dec-13">
+            <h2><time datetime="2026-12-13">Dec 13, 2026</time> The first features on top of v2</h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="done">
+                <b>Done:</b> a tab with everything that got finished. Lineage beside each row shows
+                who asked whom.
+              </li>
+              <li data-at="panel commands">
+                <b>Upstream sync:</b> a panel to set when upstream’s work is merged and to check
+                now. Also under ⌘K.
+              </li>
+              <li data-at="status">
+                <b>GLM Coding Plan</b> joins the usage limits in the bottom bar.
+              </li>
+              <li data-at="status">
+                <b>One provider at a time:</b> when a provider limits you, only its work waits. A
+                small chip shows how much is running and waiting.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents and under the hood</summary>
+              <ul>
+                <li>Agents publish pages under links that keep working after a restart.</li>
+                <li>@architect designs from your own research notes.</li>
+                <li>
+                  New skills: Archify and Floorplan for diagrams, and one that opens a terminal
+                  session you can watch.
+                </li>
+              </ul>
+              <p>
+                <b>Under the hood:</b> old screenshots in closed conversations can be cleared to
+                save space. Nothing does it by itself.
+              </p>
+            </details>
+            <footer>
+              Checked in a test copy of the app, except the waiting chip and everything about
+              agents.
+            </footer>
+          </article>
+        </div>
+      </div>
+      <section class="together">
+        <h2>How the two come together</h2>
+        <div class="flow">
+          <p class="up"><b>Upstream</b> The original Ultimate, built by its own author.</p>
+          <p class="way">Merged most nights, once a change is about a day old</p>
+          <p class="our"><b>This fork</b> What was built here, for the way you work.</p>
+          <p class="way">Lands when it is built and its checks pass</p>
+          <p class="app">
+            <b>The app you use</b> Both, in one. Where the two disagree, the fork’s way stays, and
+            the upstream page says so under “Kept our own way”.
+          </p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
