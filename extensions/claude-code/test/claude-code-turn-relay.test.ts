@@ -1,4 +1,4 @@
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, it } from 'vitest'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
@@ -49,6 +49,32 @@ it('retries a request whose connection broke before the response', async () => {
     expect(bodies).toEqual(['{"turn":1}', '{"turn":1}'])
   } finally {
     await relay.close()
+    upstream.close()
+  }
+})
+
+// Pi upstream: the pnpm patch ends the upstream request when Claude Code closes its connection. The relay kept waiting
+// for a client that had gone, so the turn hung until the 900 s stall limit (#153015).
+it('ends the turn when Claude Code gives up before the answer', async () => {
+  let asked = () => {}
+  const upstreamAsked = new Promise<void>((resolve) => (asked = resolve))
+  const upstream = createServer(() => asked())
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+  const relay = new TurnRelay(`http://127.0.0.1:${(upstream.address() as AddressInfo).port}`, 1_000)
+  const url = await relay.start()
+  relay.beginTurn()
+  try {
+    const client = httpRequest(`${url}/v1/messages`, { method: 'POST' })
+    client.on('error', () => {})
+    client.end('{}')
+    await upstreamAsked
+    client.destroy()
+    await relay.settled()
+    expect(relay.failure).toBe('Error: Claude Code disconnected from the turn relay')
+    expect(relay.upstreamFailed).toBe(true)
+  } finally {
+    await relay.close()
+    upstream.closeAllConnections()
     upstream.close()
   }
 })

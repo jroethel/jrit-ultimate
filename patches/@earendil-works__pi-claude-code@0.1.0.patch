@@ -624,7 +624,7 @@ index 8dd5f884633b118769b06edd73c24f0a19e1d9f0..4eed92c97aeba7ba0e6545d5f589adf8
    };
  }
 diff --git a/src/turn-relay.ts b/src/turn-relay.ts
-index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..80cac5c3efd4f45c5bd72b9a394e4dcbdd6c59ed 100644
+index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..766f625fc84064e752b0d5a5b12dbd1b8669a3bc 100644
 --- a/src/turn-relay.ts
 +++ b/src/turn-relay.ts
 @@ -109,6 +109,23 @@ const STRIPPED_REQUEST_HEADERS = new Set([
@@ -651,10 +651,12 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..80cac5c3efd4f45c5bd72b9a394e4dcb
  const STRIPPED_RESPONSE_HEADERS = new Set(["connection", "transfer-encoding", "server", "date"]);
  
  /**
-@@ -127,7 +144,18 @@ export function describeFailure(error: unknown): string {
+@@ -127,7 +144,20 @@ export function describeFailure(error: unknown): string {
    return text;
  }
  
++const CLIENT_GONE = "Claude Code disconnected from the turn relay";
++
 +const TRANSPORT_ERROR_CODES = new Set(["ECONNRESET", "EPIPE", "ETIMEDOUT"]);
 +
 +/** A socket or TLS failure (a corrupted record on a flaky network path), as opposed to an answer from the server. */
@@ -670,7 +672,7 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..80cac5c3efd4f45c5bd72b9a394e4dcb
    capture: AnthropicCapture;
    used = false;
    denied = 0;
-@@ -137,6 +165,8 @@ export class TurnRelay {
+@@ -137,6 +167,8 @@ export class TurnRelay {
    /** The upstream request failed before Anthropic sent a response status. */
    upstreamFailed = false;
    errorBody = Buffer.alloc(0);
@@ -679,7 +681,7 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..80cac5c3efd4f45c5bd72b9a394e4dcb
    originalRequestBody?: Buffer;
    requestBody?: Buffer;
  
-@@ -194,6 +224,7 @@ export class TurnRelay {
+@@ -194,6 +226,7 @@ export class TurnRelay {
      this.failure = undefined;
      this.upstreamFailed = false;
      this.errorBody = Buffer.alloc(0);
@@ -687,7 +689,16 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..80cac5c3efd4f45c5bd72b9a394e4dcb
      this.originalRequestBody = undefined;
      this.requestBody = undefined;
      this.transformRequest = transformRequest;
-@@ -303,22 +334,35 @@ export class TurnRelay {
+@@ -276,6 +309,8 @@ export class TurnRelay {
+     this.sockets.add(response);
+ 
+     let upstreamRequest: http.ClientRequest | undefined;
++    // Claude Code can give up while Anthropic is silent; nothing else would end the wait then.
++    response.once("close", () => upstreamRequest?.destroy(new Error(CLIENT_GONE)));
+     try {
+       let body = await this.readBody(request);
+       this.originalRequestBody = Buffer.from(body);
+@@ -303,22 +338,36 @@ export class TurnRelay {
  
        const pathPrefix = this.upstream.pathname.replace(/\/$/u, "");
        const transport = this.upstream.protocol === "https:" ? https : http;
@@ -709,6 +720,7 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..80cac5c3efd4f45c5bd72b9a394e4dcb
 -      });
 +      let upstreamResponse: http.IncomingMessage;
 +      for (let attempt = 0; ; attempt += 1) {
++        if (response.destroyed) throw new Error(CLIENT_GONE);
 +        upstreamRequest = transport.request({
 +          protocol: this.upstream.protocol,
 +          hostname: this.upstream.hostname,
@@ -739,7 +751,7 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..80cac5c3efd4f45c5bd72b9a394e4dcb
        this.sockets.add(upstreamResponse);
        this.status = upstreamResponse.statusCode;
        this.requestId =
-@@ -328,6 +372,9 @@ export class TurnRelay {
+@@ -328,6 +377,9 @@ export class TurnRelay {
        for (const [name, value] of Object.entries(upstreamResponse.headers)) {
          if (!STRIPPED_RESPONSE_HEADERS.has(name.toLowerCase()) && value !== undefined) responseHeaders[name] = value;
        }
@@ -749,3 +761,20 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..80cac5c3efd4f45c5bd72b9a394e4dcb
        responseHeaders.connection = "close";
        response.writeHead(upstreamResponse.statusCode ?? 502, responseHeaders);
  
+@@ -355,6 +407,7 @@ export class TurnRelay {
+   }
+ 
+   private async waitForDrain(response: http.ServerResponse): Promise<void> {
++    if (response.destroyed) throw new Error(CLIENT_GONE);
+     await new Promise<void>((resolve, reject) => {
+       const cleanup = () => {
+         response.off("drain", onDrain);
+@@ -367,7 +420,7 @@ export class TurnRelay {
+       };
+       const onClose = () => {
+         cleanup();
+-        reject(new Error("Claude Code disconnected from the turn relay"));
++        reject(new Error(CLIENT_GONE));
+       };
+       const onError = (error: Error) => {
+         cleanup();
