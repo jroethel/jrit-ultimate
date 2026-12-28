@@ -130,8 +130,8 @@ export type LinkRenderer = Component<{
 
 /**
  * An inline code span in Markdown (messages, reports): its text as `code`, `inLink` when it sits inside a link (which
- * is already a control: add no button there), and `core`, the rendering so far, starting with the default `<code>`.
- * Return `core` for spans you leave alone.
+ * is already a control: add no button there), and `core`, the rendering so far, starting with the default `<code>`,
+ * which is a link when the whole span is one http(s) address. Return `core` for spans you leave alone.
  */
 export type InlineCodeRenderer = Component<{
   code: string

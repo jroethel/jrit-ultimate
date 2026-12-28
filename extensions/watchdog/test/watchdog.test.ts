@@ -102,6 +102,7 @@ async function fixture(
     starter: async (id: ConversationId) => starters.get(id),
     working: async () => false,
   })
+  services.provided.set('coding-tools', { stopBackground: async () => undefined })
   const events = eventHost(() => harness, 'test')
   const host = createTestExtensionHost({
     ...services,
