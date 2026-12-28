@@ -70,7 +70,8 @@ export const DocsLink: LinkRenderer = (props) => (
 
 `inlineCode` renders the inline code spans in Markdown; fenced blocks never reach it. It
 receives `{ code, inLink, core }`, where `code` is the span's text, `inLink` is true when the span sits inside a link,
-and `core` starts as the default `<code>`. They compose like link renderers: return `core` for spans you leave alone.
+and `core` starts as the default `<code>`, inside a link when the whole span is one `http(s)` address. That link goes
+through the link renderers like any other. They compose like link renderers: return `core` for spans you leave alone.
 To make paths clickable, use the kit `Button`, but not inside a link, which is already a control:
 
 ```tsx

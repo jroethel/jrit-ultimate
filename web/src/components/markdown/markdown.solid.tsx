@@ -89,8 +89,9 @@ function Anchor(props: {
   attributes: Record<string, unknown>
 }) {
   const renderers = createMemo(() => linkRenderers(useExtensions()()) as Rendered[])
+  const mention = createMemo(() => isMentionHref(props.href))
   const core = () =>
-    isMentionHref(props.href) ? (
+    mention() ? (
       props.children
     ) : (
       <ConfirmedLink
@@ -149,11 +150,29 @@ function ConfirmedLink(props: {
 const omitHref = (attributes: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(attributes).filter(([name]) => name !== 'href'))
 
-function InlineCode(props: { code: string; inLink: boolean; attributes: Record<string, unknown> }) {
+const startsLikeAHost = /^https?:\/\/[\p{L}\p{N}[]/iu
+const placeholder = /[\s<>{}*…]|\.{3}$/
+
+const isWebAddress = (code: string) =>
+  startsLikeAHost.test(code) && !placeholder.test(code) && URL.canParse(code)
+
+function InlineCode(props: {
+  code: string
+  at: string
+  inLink: boolean
+  attributes: Record<string, unknown>
+}) {
   const renderers = createMemo(() => inlineCodeRenderers(useExtensions()()) as Rendered[])
+  const code = () => <code {...props.attributes}>{props.code}</code>
   return (
     <Contributed<Parameters<InlineCodeRenderer>[0]>
-      core={() => <code {...props.attributes}>{props.code}</code>}
+      core={() => (
+        <Show when={!props.inLink && isWebAddress(props.code)} fallback={code()}>
+          <Anchor at={props.at} attributes={{}} href={props.code} text={props.code}>
+            {code()}
+          </Anchor>
+        </Show>
+      )}
       props={{ code: props.code, inLink: props.inLink }}
       renderers={renderers()}
     />
@@ -373,6 +392,7 @@ function ElementNode(props: { node: Element; context: Context }): JSX.Element {
       </Match>
       <Match when={props.node.tagName === 'code'}>
         <InlineCode
+          at={props.context.place}
           attributes={attributes()}
           code={textOf(props.node)}
           inLink={!!props.context.inLink}
