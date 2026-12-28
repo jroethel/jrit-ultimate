@@ -234,6 +234,11 @@ header p {
 }
 .key .n {
   display: inline-block;
+  min-width: 0;
+  width: 0.9rem;
+  height: 0.9rem;
+  padding: 0;
+  vertical-align: -0.1em;
 }
 .kinds {
   display: grid;
