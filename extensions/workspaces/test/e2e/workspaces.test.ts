@@ -246,7 +246,7 @@ async function interruptedRemoval() {
     `#!/bin/sh
 if [ "$1 $2" = "worktree remove" ]; then
   rm "$3/.git" "$3/.gitignore" "$3/base.txt" && echo removing > '${started}'
-  while :; do sleep 0.05; done
+  while [ -e '${started}' ]; do sleep 0.05; done; exit
 fi
 exec /usr/bin/git "$@"
 `,
