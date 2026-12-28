@@ -364,13 +364,20 @@ it('renders a description as inline Markdown, whose link opens without picking a
   const card = renderSolid(() => (
     <MessageQuestions
       message={{ ...message, id: 12, questions: [{ ...first, description }, second] }}
+      keys
     />
   ))
   const about = card.querySelector('[data-question-about]')!
   expect(about.querySelector('strong')?.textContent).toBe('now')
   expect(about.textContent).toContain('or <Card> - now')
   expect(about.querySelector('h1, li, img')).toBeNull()
-  about.querySelector<HTMLElement>('[data-href="https://example.com/a"]')!.click()
+  const link = about.querySelector<HTMLElement>('[data-href="https://example.com/a"]')!
+  link.focus()
+  for (const key of ['b', 'Enter'])
+    link.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  flush()
+  expect(card.querySelector('fieldset[data-current] [data-question-about]')).toBe(about)
+  link.click()
   flush()
   expect(document.querySelector('[role="dialog"][data-open]')?.textContent).toContain(
     'https://example.com/a',

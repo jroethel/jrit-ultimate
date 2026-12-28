@@ -26,6 +26,7 @@ vi.mock('@/sdk/solid', async () => ({
 
 beforeEach(() => {
   emit.mockClear()
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => (run(), 0))
 })
 

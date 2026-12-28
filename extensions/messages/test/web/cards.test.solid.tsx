@@ -344,6 +344,7 @@ describe('a card asked with final: false', () => {
 
   it('keeps what the user typed when it moves under the answer', async () => {
     const { asking, answering } = await show()
+    running(false)
     await board(asked)
     const note = () => 'A note to send with your answer to message 1'
     await agent.act({ steps: [{ ref: note(), action: 'setValue', args: ['After lunch'] }] })
