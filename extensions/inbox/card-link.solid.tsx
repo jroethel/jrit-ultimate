@@ -51,7 +51,7 @@ export const CardLink: LinkRenderer = (props) => {
     <Show when={mention()} fallback={props.core}>
       {(link) => (
         <a
-          class="text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
+          class="text-link"
           data-message-mention={link().message.id}
           data-state={link().state}
           href={

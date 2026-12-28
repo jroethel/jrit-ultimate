@@ -183,7 +183,7 @@ function DecisionRow(props: {
         <Show when={decision().conversation !== undefined}>
           <Button
             aria-label={`Open conversation for ${props.label}`}
-            class="flex max-w-full min-w-0 shrink items-center font-[inherit] hover:text-foreground"
+            class="flex max-w-full min-w-0 shrink items-center font-[inherit] text-link"
             onClick={() => switchConversation(decision().conversation!)}
             size={null}
             title="Open the conversation this decision was for"

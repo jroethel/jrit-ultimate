@@ -145,7 +145,9 @@ export function ConversationRef(props: { id: ConversationId; title?: string; cla
           </span>
         )}
       </Show>
-      <span class="shrink-0 text-muted-foreground/70">#{props.id}</span>
+      <span class="shrink-0 text-muted-foreground/70" data-ref-id>
+        #{props.id}
+      </span>
     </span>
   )
 }

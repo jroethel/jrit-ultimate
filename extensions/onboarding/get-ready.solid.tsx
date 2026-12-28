@@ -229,7 +229,7 @@ export function FirstRun(props: {
                     <Button
                       size={null}
                       variant={null}
-                      class="inline text-xs font-normal underline underline-offset-2 hover:text-foreground"
+                      class="inline text-xs font-normal text-link"
                       onClick={() => runCommand('claude-code.panel')}
                     >
                       Set up Claude Code

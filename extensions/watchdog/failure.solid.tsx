@@ -24,7 +24,7 @@ function FailureCard(props: { failure: FailureData; id: number }) {
         >
           <Button
             aria-label={`Open failed conversation #${failure().conversation} from report #${props.id}`}
-            class="min-w-0 shrink text-[0.6875rem] font-normal text-foreground hover:underline"
+            class="min-w-0 shrink text-[0.6875rem] font-normal text-link"
             onClick={() => switchConversation(failure().conversation)}
             size={null}
             variant={null}

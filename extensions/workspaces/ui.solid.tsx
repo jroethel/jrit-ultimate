@@ -46,13 +46,7 @@ export function useProjectRepo() {
   return useAction(RepoAction, null, { conversation: ROOT }).data
 }
 
-function External(props: {
-  href: string
-  label: string
-  class?: string
-  card?: number
-  name?: string
-}) {
+function External(props: { href: string; label: string; card?: number; name?: string }) {
   return (
     <Button
       aria-label={
@@ -60,10 +54,7 @@ function External(props: {
           ? `Compare on DiffsHub: ${props.name}`
           : `Compare ${props.card === undefined ? '' : `landing #${props.card}: `}${short(props.href)} on DiffsHub`
       }
-      class={cn(
-        'h-auto shrink-0 gap-0.5 p-0 font-[inherit] text-[length:inherit] font-normal hover:text-foreground hover:underline',
-        props.class,
-      )}
+      class="h-auto shrink-0 gap-0.5 p-0 font-[inherit] text-[length:inherit] font-normal text-link"
       render={(link) => (
         <a {...link} href={props.href} rel="noreferrer" target="_blank">
           {props.label}
@@ -91,15 +82,7 @@ export function CommitCount(props: {
   const label = () => plural(props.count, 'commit')
   return (
     <Show fallback={<span class={cn('shrink-0', props.class)}>{label()}</span>} when={props.href}>
-      {(href) => (
-        <External
-          card={props.card}
-          class={props.class}
-          name={props.name}
-          href={href()}
-          label={label()}
-        />
-      )}
+      {(href) => <External card={props.card} name={props.name} href={href()} label={label()} />}
     </Show>
   )
 }

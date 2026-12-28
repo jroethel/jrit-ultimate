@@ -100,7 +100,7 @@ export function PlaybackBar(props: {
         {(show) => (
           <Button
             aria-label={named('Show what is being read')}
-            class="h-auto min-w-0 justify-start truncate p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground tabular-nums hover:text-foreground"
+            class="h-auto min-w-0 justify-start truncate p-0 font-mono text-[0.6875rem] font-normal text-link tabular-nums"
             onClick={() => show()()}
             size={null}
             title="Show the message"

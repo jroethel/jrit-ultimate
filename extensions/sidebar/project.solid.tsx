@@ -19,7 +19,7 @@ function Repo(props: { repo: GithubRepo }) {
         target="_blank"
         title={`Open ${props.repo.name} on GitHub`}
       >
-        <RepoLabel repo={props.repo} />
+        <RepoLabel class="text-link" repo={props.repo} />
         <Show when={props.repo.visibility}>
           {(visibility) => (
             <span class="shrink-0 text-muted-foreground/60 group-hover/repo:text-muted-foreground">

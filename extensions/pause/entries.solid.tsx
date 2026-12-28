@@ -44,10 +44,7 @@ function OpenConversation(props: { id: ConversationId; label: string; truncate?:
   return (
     <Button
       aria-label={props.label}
-      class={cn(
-        'min-w-0 font-[inherit] text-foreground hover:underline',
-        props.truncate && 'truncate',
-      )}
+      class={cn('min-w-0 font-[inherit] text-link', props.truncate && 'truncate')}
       onClick={() => switchConversation(props.id)}
       size={null}
       variant={null}

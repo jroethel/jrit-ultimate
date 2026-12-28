@@ -233,22 +233,22 @@ function NoteLine(props: { entry: EntryRecord & { data: ThreadNote } }) {
           <Match when={note().event === 'started'}>
             <MessagesSquare class="size-3 shrink-0 text-brand" />
             <span class="shrink-0">thread started →</span>
-            <ConversationRef id={target()} title={title()} />
+            <ConversationRef class="text-link" id={target()} title={title()} />
           </Match>
           <Match when={note().event === 'branched'}>
             <GitBranch class="size-3 shrink-0 text-brand" />
             <span class="shrink-0">thread #{note().thread} branched →</span>
-            <ConversationRef id={target()} title={title()} />
+            <ConversationRef class="text-link" id={target()} title={title()} />
           </Match>
           <Match when={note().event === 'landed'}>
             <GitMerge class="size-3 shrink-0 text-success" />
             <span class="shrink-0">thread #{note().thread} landed</span>
-            <ConversationRef id={target()} />
+            <ConversationRef class="text-link" id={target()} />
           </Match>
           <Match when={note().event === 'closed'}>
             <MessagesSquare class="size-3 shrink-0" />
             <span class="shrink-0">thread ended ·</span>
-            <ConversationRef id={target()} title={title()} />
+            <ConversationRef class="text-link" id={target()} title={title()} />
           </Match>
         </Switch>
       </span>

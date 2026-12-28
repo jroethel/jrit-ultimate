@@ -60,7 +60,7 @@ export function FellBack(props: SolidEntryProps) {
               {explanation(data())}{' '}
               <Button
                 aria-label={`Pick another model${suffix()}`}
-                class="inline text-[0.8125rem] font-normal text-foreground hover:underline"
+                class="inline text-[0.8125rem] font-normal text-link"
                 onClick={() =>
                   openPicker({
                     conversationId: props.entry.conversationId,
@@ -75,7 +75,7 @@ export function FellBack(props: SolidEntryProps) {
               or{' '}
               <Button
                 aria-label={`Log in to ${providerOf(data())}${suffix()}`}
-                class="inline text-[0.8125rem] font-normal text-foreground hover:underline"
+                class="inline text-[0.8125rem] font-normal text-link"
                 onClick={() =>
                   openLogin({
                     conversationId: props.entry.conversationId,

@@ -17,8 +17,7 @@ import { useEntryOf } from './message-images.solid.tsx'
 import type { Message } from './refs.ts'
 
 const row = 'flex min-h-8 items-center gap-1.5 text-[0.8125rem] text-muted-foreground'
-const link =
-  'h-auto gap-1.5 p-0 text-[length:inherit] font-normal text-brand underline decoration-brand/40 underline-offset-2 hover:text-brand hover:decoration-brand max-md:min-h-11'
+const link = 'h-auto gap-1.5 p-0 text-[length:inherit] font-normal text-link max-md:min-h-11'
 
 function useBeingWritten(message: () => Message | undefined) {
   const from = () => {

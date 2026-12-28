@@ -444,7 +444,7 @@ function EventView(props: { event: AuthEvent }) {
             <For each={event().links ?? []} keyed={(link) => link.url}>
               {(link) => (
                 <a
-                  class="flex items-center gap-1.5 text-[0.75rem] text-brand hover:underline"
+                  class="flex items-center gap-1.5 text-[0.75rem] text-link"
                   href={link().url}
                   rel="noreferrer"
                   target="_blank"
@@ -497,12 +497,7 @@ function DeviceCode(props: { event: Extract<AuthEvent, { type: 'device_code' }> 
     <div class="flex flex-col gap-2">
       <p class="font-sans text-[0.8125rem] text-foreground/90">
         Enter this code at{' '}
-        <a
-          class="text-brand hover:underline"
-          href={props.event.verificationUri}
-          rel="noreferrer"
-          target="_blank"
-        >
+        <a class="text-link" href={props.event.verificationUri} rel="noreferrer" target="_blank">
           {props.event.verificationUri}
         </a>
         :

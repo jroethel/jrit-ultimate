@@ -111,7 +111,7 @@ function ProjectChip(props: { reference: ProjectReference }) {
     >
       {(target) => (
         <a
-          class={cn(chip, 'text-foreground transition-colors hover:bg-accent')}
+          class={cn(chip, 'text-link no-underline transition-colors hover:bg-accent')}
           data-project-reference="reachable"
           href={target().href}
           onClick={open}

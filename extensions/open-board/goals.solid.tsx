@@ -102,7 +102,7 @@ function Owner(props: { card: GoalCard }) {
   return (
     <Button
       aria-label={`Open the conversation of goal ${props.card.goal.id} (#${props.card.conversation})`}
-      class="h-auto w-full min-w-0 justify-start px-0 py-0 text-left font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground"
+      class="h-auto w-full min-w-0 justify-start px-0 py-0 text-left font-mono text-[0.6563rem] font-normal text-link"
       onClick={() => open(props.card.conversation)}
       size={null}
       variant={null}
@@ -215,7 +215,7 @@ function TaskLine(props: {
           <div class="ml-3 flex min-w-0 flex-col gap-0.5">
             <Button
               aria-label={`Open conversation #${child()} working on ${task().title}`}
-              class="h-auto min-w-0 justify-start px-0 py-0 text-left font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground"
+              class="h-auto min-w-0 justify-start px-0 py-0 text-left font-mono text-[0.6563rem] font-normal text-link"
               onClick={() => open(child())}
               size={null}
               variant={null}
