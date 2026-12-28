@@ -1,8 +1,8 @@
 /** Changelog in the browser: the page, and which entries the user has not seen. Browser-safe. */
 import { actionRef } from '../../shared/extension-api.ts'
 
-/** `null` → how many entries the user has not seen. */
-export const UnreadAction = actionRef<null, { count: number }>('changelog', 'unread')
+/** `null` → the ids of the entries the user has not seen. */
+export const UnreadAction = actionRef<null, { ids: string[] }>('changelog', 'unread')
 
 /** `null` → the page as one self-contained document, and the ids of the entries marked New in it. */
 export const PageAction = actionRef<null, { html: string; fresh: string[] }>('changelog', 'page')

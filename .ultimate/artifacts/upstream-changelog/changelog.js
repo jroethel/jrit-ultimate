@@ -106,7 +106,7 @@ const row = (entry) => {
       picture.append(lit)
     }
     where.append(picture, entry.at.map((place) => PLACES[place][0]).join(', '))
-  } else where.append(KINDS[entry.about]?.[0] ?? 'Your setup')
+  } else if (entry.about) where.append(KINDS[entry.about][0])
   const text = make('div', { className: 'text' })
   if (entry.new) text.append(make('mark', {}, 'New'), ' ')
   if (entry.name) text.append(make('b', {}, `${entry.name}:`), ' ')

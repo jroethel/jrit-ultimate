@@ -27,7 +27,7 @@ function Count(props: { count: number }) {
 
 export function UnreadBadge() {
   const unread = useUnread()
-  return <Count count={unread.data()?.count ?? 0} />
+  return <Count count={unread.data()?.ids.length ?? 0} />
 }
 
 export function ChangelogSurface() {
@@ -37,7 +37,10 @@ export function ChangelogSurface() {
   const [failure, setFailure] = createSignal('')
   const [loaded, setLoaded] = createSignal(0)
   let frame: HTMLIFrameElement | undefined
-  const waiting = () => (loaded() ? (unread.data()?.count ?? 0) : 0)
+  const waiting = () => {
+    const page = shown()
+    return page ? (unread.data()?.ids ?? []).filter((id) => !page.fresh.includes(id)).length : 0
+  }
 
   const load = async () => {
     setFailure('')
@@ -53,8 +56,12 @@ export function ChangelogSurface() {
     setLoaded((count) => count + 1)
     const ids = shown()?.fresh
     if (!ids?.length) return
-    await api.action(SeenAction, { ids })
-    await unread.refetch()
+    try {
+      await api.action(SeenAction, { ids })
+      await unread.refetch()
+    } catch (error) {
+      setFailure(`These changes stay marked as new: ${errorMessage(error)}`)
+    }
   }
   createEffect(
     () => ({ loaded: loaded(), view: wanted() }),
@@ -75,6 +82,9 @@ export function ChangelogSurface() {
           <Button onClick={load} size="xs" variant="outline">
             Show {waiting()} new
           </Button>
+        </Show>
+        <Show when={shown() && failure()}>
+          <span class="truncate font-mono text-[0.6875rem] text-destructive">{failure()}</span>
         </Show>
       </Header>
       <Show

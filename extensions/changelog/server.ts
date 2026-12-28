@@ -78,7 +78,7 @@ export const pollActions = ['unread']
 
 export const actions = {
   unread: implementAction(UnreadAction, async (_args, { host }: { host: Host }) => ({
-    count: (await unseen(host, await readEntries(host.ultimateRoot))).length,
+    ids: await unseen(host, await readEntries(host.ultimateRoot)),
   })),
   page: implementAction(PageAction, async (_args, { host }: { host: Host }) => {
     const entries = await readEntries(host.ultimateRoot)
