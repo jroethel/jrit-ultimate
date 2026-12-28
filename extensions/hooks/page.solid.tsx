@@ -35,9 +35,10 @@ const GROUPS: [Listed['group'], string][] = [
   ['safety', 'Safety and plumbing, always on'],
 ]
 const LAYERS = { default: 'built-in', user: 'your setting', project: 'this project only' }
-const link = 'h-auto font-mono text-[0.6875rem] font-normal text-brand hover:underline'
+const link = 'h-auto font-mono text-[0.6875rem] font-normal text-link'
+const act = 'h-auto font-mono text-[0.6875rem] font-normal text-brand hover:underline'
 const plain = { class: link, size: null, variant: null } as const
-const quiet = `${link} text-muted-foreground underline decoration-border hover:text-foreground`
+const quiet = `${act} text-muted-foreground hover:text-foreground`
 const small = 'mt-1 text-[0.6875rem] leading-snug empty:hidden'
 const named = (label: string, of: string) => ({ 'aria-label': `${label}: ${of}`, children: label })
 const heading = 'flex items-center gap-2 border-b border-border/60 pb-1.5 section-label'
@@ -126,7 +127,7 @@ function Hook(props: { control: Control; view: HooksView; refetch: () => Promise
           </span>
         </Show>
         <Show when={value().text !== undefined}>
-          <CollapsibleTrigger class={link} {...named('Edit text', name)} />
+          <CollapsibleTrigger class={act} {...named('Edit text', name)} />
         </Show>
         <Show when={value().on !== undefined}>
           <Switch aria-label={name} checked={value().on} disabled={busy()} onCheckedChange={flip} />
@@ -147,6 +148,7 @@ function Hook(props: { control: Control; view: HooksView; refetch: () => Promise
           <span class="mr-auto">{text()}</span>
           <Button
             {...plain}
+            class={act}
             disabled={busy() || !(ownText() || props.control.problem || draft() !== undefined)}
             onClick={() => set({ text: null })}
             {...named('Back to default', name)}

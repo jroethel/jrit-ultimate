@@ -54,11 +54,11 @@ export function AutomationCall(props: SolidToolProps) {
         />
         <Button
           aria-label={`Show Automations from call ${props.call.id}`}
-          class="mr-1 h-6 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
+          class="mr-1 h-6 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem]"
           onClick={() => openPanel('automations')}
           size="sm"
           title="Show Automations"
-          variant="ghost"
+          variant="link"
         >
           <Dynamic component={kind()} class="size-3" />
           {id() || 'automations'}

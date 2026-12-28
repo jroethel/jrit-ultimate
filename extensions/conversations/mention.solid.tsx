@@ -22,7 +22,7 @@ export const MentionLink: LinkRenderer = (props) => {
     <Show when={conversation()} fallback={props.core}>
       {(row) => (
         <a
-          class="inline-flex max-w-[min(100%,26rem)] min-w-0 items-center rounded-sm px-0.5 align-bottom font-mono text-[0.7188rem] leading-5 text-foreground no-underline transition-colors hover:bg-accent"
+          class="inline-flex max-w-[min(100%,26rem)] min-w-0 items-center rounded-sm px-0.5 align-bottom font-mono text-[0.7188rem] leading-5 text-link transition-colors hover:bg-accent"
           data-conversation-mention={row().id}
           href={`?conversation=${row().id}`}
           onClick={open}
@@ -30,7 +30,7 @@ export const MentionLink: LinkRenderer = (props) => {
         >
           <ConversationRef class="gap-1" id={row().id} />
           <Show when={entry() !== undefined}>
-            <span class="shrink-0 text-muted-foreground/70">/{entry()}</span>
+            <span class="shrink-0">/{entry()}</span>
           </Show>
         </a>
       )}

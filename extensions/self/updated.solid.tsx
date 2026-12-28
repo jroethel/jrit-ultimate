@@ -33,7 +33,7 @@ export function Updated() {
               <span class="shrink-0 text-foreground/90">Landed</span>
               <Button
                 aria-label={`Open the landed conversation #${landing().conversationId}`}
-                class="flex h-auto min-w-0 overflow-hidden p-0 font-[family-name:inherit] text-[length:inherit] font-normal hover:underline"
+                class="flex h-auto min-w-0 overflow-hidden p-0 font-[family-name:inherit] text-[length:inherit] font-normal text-link"
                 onClick={() => switchConversation(landing().conversationId)}
                 size={null}
                 variant={null}

@@ -36,7 +36,7 @@ function TaskConversation(props: {
   return (
     <Button
       aria-label={props.label}
-      class="min-w-0 flex-1 justify-start text-left font-[family-name:inherit] text-[length:inherit] leading-[inherit] font-normal hover:underline"
+      class="min-w-0 flex-1 justify-start text-left font-[family-name:inherit] text-[length:inherit] leading-[inherit] font-normal text-link"
       onClick={() => switchConversation(props.task.conversationId)}
       size={null}
       variant={null}

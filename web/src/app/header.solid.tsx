@@ -106,7 +106,7 @@ function Trail() {
           <>
             <Button
               aria-label={`Show ${nameOf(conversation())} (#${conversation().id})`}
-              class="h-auto shrink-0 rounded-sm px-1 font-mono text-[0.75rem] font-normal text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-md:hidden"
+              class="h-auto shrink-0 rounded-sm px-1 font-mono text-[0.75rem] font-normal text-link transition-colors hover:bg-accent max-md:hidden"
               onClick={() => switchConversation(conversation().id)}
               size={null}
               title={conversation().id === ROOT ? 'The main conversation' : conversation().title}

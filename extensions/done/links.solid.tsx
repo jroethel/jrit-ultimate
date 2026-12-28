@@ -9,7 +9,7 @@ import type { Chip } from './items.web.ts'
 import type { Item } from './refs.ts'
 
 const chip =
-  'pointer-events-auto inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded border border-border/70 bg-background/60 px-1.5 font-mono text-[0.6563rem] font-normal text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-1 pointer-coarse:h-7 pointer-coarse:px-2'
+  'pointer-events-auto inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded border border-border/70 bg-background/60 px-1.5 font-mono text-[0.6563rem] font-normal text-link no-underline hover:bg-accent focus-visible:ring-1 pointer-coarse:h-7 pointer-coarse:px-2'
 const ROW_CHIPS = 4
 
 function open(id: ConversationId) {
@@ -138,10 +138,10 @@ export function Links(props: { item: Item; chips: readonly Chip[]; pane: boolean
                     return (
                       <Button
                         aria-label={name(words())}
-                        class={props.pane ? 'text-muted-foreground' : chip}
+                        class={props.pane ? undefined : chip}
                         onClick={() => open(target().id)}
                         size={props.pane ? 'sm' : null}
-                        variant={props.pane ? 'ghost' : null}
+                        variant={props.pane ? 'link' : null}
                       >
                         <Show when={props.pane} fallback={`#${target().id}`}>
                           <GitBranch class="size-3.5" />

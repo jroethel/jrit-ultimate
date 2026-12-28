@@ -166,7 +166,7 @@ function Row(props: { row: SystemRow }) {
               aria-label={`Open #${id()} from event or call ${row().id}`}
               size={null}
               variant={null}
-              class="min-w-0 max-w-[40%] shrink justify-start rounded-sm font-sans text-[0.6875rem] font-normal text-foreground/75 hover:text-foreground md:max-w-64"
+              class="min-w-0 max-w-[40%] shrink justify-start rounded-sm font-sans text-[0.6875rem] font-normal text-link md:max-w-64"
               onClick={() => {
                 showSurface('agent')
                 switchConversation(id())
