@@ -125,7 +125,7 @@ function Missing(props: { source: ConversationId; id: EntryId }) {
       <span class="min-w-0 truncate">Message #{props.id} could not be shown here</span>
       <Button
         aria-label={`Open message #${props.id} in #${props.source}`}
-        class="ml-auto h-auto shrink-0 p-0 font-mono text-[0.6875rem] font-normal text-foreground/80 hover:text-foreground"
+        class="ml-auto h-auto shrink-0 p-0 font-mono text-[0.6875rem] font-normal text-link"
         onClick={() => {
           events.emit('messages:open', {
             conversation: props.source,

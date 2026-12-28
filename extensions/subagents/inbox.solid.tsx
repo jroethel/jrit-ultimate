@@ -53,7 +53,7 @@ export function AgentInbox(props: SolidInboxProps) {
             </div>
             <Button
               aria-label={`Open the source of queued input ${props.item.id}`}
-              class="h-auto shrink-0 gap-1 p-0 font-mono text-[0.6875rem] font-normal hover:text-foreground"
+              class="h-auto shrink-0 gap-1 p-0 font-mono text-[0.6875rem] font-normal text-link"
               disabled={!sender()}
               onClick={() => {
                 const receiver = id()

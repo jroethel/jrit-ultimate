@@ -211,7 +211,7 @@ function StepRow(props: {
               >
                 <Button
                   aria-label={`Open conversation #${id()}: ${props.step.role} (lineage of Done #${props.item.id})`}
-                  class="h-auto max-w-full min-w-0 rounded-sm font-mono text-[0.6563rem] leading-5 font-normal text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                  class="h-auto max-w-full min-w-0 rounded-sm font-mono text-[0.6563rem] leading-5 font-normal text-link focus-visible:ring-1 focus-visible:ring-ring"
                   onClick={() => open(props.step, id(), log()?.messages)}
                   size={null}
                   variant={null}

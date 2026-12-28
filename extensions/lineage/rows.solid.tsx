@@ -24,7 +24,7 @@ export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) 
       <span class="flex max-w-[70%] min-w-0 items-center gap-1.5 @max-xl:[&_[data-feature]+[data-ref-name]]:hidden">
         <GitFork class="size-3 shrink-0" />
         <span class="shrink-0">Branched →</span>
-        <ConversationRef id={branch()} title={props.entry.data.intent} />
+        <ConversationRef class="text-link" id={branch()} title={props.entry.data.intent} />
       </span>
     </Button>
   )
@@ -50,7 +50,7 @@ function NoteCard(props: {
           {(id) => (
             <Button
               aria-label={`Open #${id()} (note ${props.card})`}
-              class="min-w-0 shrink font-mono text-[0.6875rem] font-normal hover:underline"
+              class="min-w-0 shrink font-mono text-[0.6875rem] font-normal text-link"
               onClick={() => switchConversation(id())}
               size={null}
               title={`Open #${id()}`}

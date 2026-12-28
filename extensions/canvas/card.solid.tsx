@@ -25,7 +25,7 @@ export function SentPinsCard(props: SolidEntryProps) {
               </span>
               <Button
                 aria-label={`Open ${sent().title} on the canvas`}
-                class="min-w-0 truncate font-normal text-foreground/80 hover:text-foreground hover:underline"
+                class="min-w-0 truncate font-normal text-link"
                 onClick={() => openOnCanvas(sent().path)}
                 size={null}
                 variant={null}

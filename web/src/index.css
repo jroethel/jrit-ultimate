@@ -334,6 +334,17 @@
   }
 }
 
+/* Text that takes the user somewhere: a site, a conversation, a file or a place in the app. Chips add `no-underline`. */
+@utility text-link {
+  @apply text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand;
+  &:has([data-ref-id]) {
+    @apply no-underline;
+  }
+  & :is([data-ref-name], [data-ref-id]) {
+    @apply text-brand underline decoration-brand/40 underline-offset-2;
+  }
+}
+
 /* A section or group heading in the chrome (panels, sidebar sections, picker groups): quiet sentence-case mono. */
 @utility section-label {
   @apply font-mono text-[0.6875rem] font-normal tracking-normal text-muted-foreground normal-case;
@@ -531,7 +542,7 @@
       [data-project-reference],
       [data-preview-link]
     ) {
-    @apply font-normal wrap-anywhere text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand;
+    @apply font-normal wrap-anywhere text-link;
   }
   & button.link {
     @apply inline appearance-none text-left;

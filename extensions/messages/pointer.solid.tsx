@@ -77,7 +77,7 @@ function Pointer(props: { asked: QuestionNotice }) {
           <Show when={text()}>
             <span class="min-w-0 flex-1 truncate">{text()}</span>
           </Show>
-          <span class="ml-auto flex shrink-0 items-center gap-1">
+          <span class="ml-auto flex shrink-0 items-center gap-1 text-link">
             <SquareArrowOutUpRight class="size-3" />
             Open
           </span>

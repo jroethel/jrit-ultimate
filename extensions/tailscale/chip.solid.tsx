@@ -174,7 +174,7 @@ function Trouble(props: { state: Problem; hint?: string }) {
       <Show when={problem().link}>
         {(link) => (
           <Button
-            class="mt-2 gap-1 rounded-none text-[0.75rem] font-normal text-brand outline-none hover:underline focus-visible:ring-0 focus-visible:underline"
+            class="mt-2 gap-1 rounded-none text-[0.75rem] font-normal text-link"
             render={(linkProps) => (
               <a {...linkProps} href={link().href} rel="noreferrer" target="_blank">
                 {link().label}

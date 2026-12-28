@@ -291,7 +291,7 @@ function PanelHeader(props: {
       </span>
       <Button
         aria-label={`Open source conversation #${props.source}`}
-        class="h-auto shrink-0 p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground hover:text-foreground"
+        class="h-auto shrink-0 p-0 font-mono text-[0.6875rem] font-normal text-link"
         onClick={() => {
           showSurface('agent')
           switchConversation(props.source)

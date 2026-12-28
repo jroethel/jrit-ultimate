@@ -92,7 +92,7 @@ export const PreviewLink: LinkRenderer = (props) => {
         <Button
           class={cn(
             chipClass,
-            'h-auto justify-start font-normal whitespace-normal text-left text-foreground transition-colors hover:bg-accent',
+            'h-auto justify-start font-normal whitespace-normal text-left text-link no-underline transition-colors hover:bg-accent',
           )}
           data-preview-link={target()?.kind}
           onClick={open}

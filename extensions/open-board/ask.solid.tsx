@@ -127,7 +127,7 @@ export function AskedLink(props: { item: AskItem }) {
     <Show when={asked()[props.item.key]}>
       <Button
         aria-label={`Open the answer to your question on ${props.item.kind} ${props.item.n} in #${props.item.conversation}`}
-        class="ml-4.5 h-auto self-start px-0 py-0 font-mono text-[0.625rem] font-normal text-brand hover:underline"
+        class="ml-4.5 h-auto self-start px-0 py-0 font-mono text-[0.625rem] font-normal text-link"
         onClick={() => {
           showSurface('agent')
           switchConversation(props.item.conversation)

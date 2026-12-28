@@ -43,7 +43,6 @@ export function FullAnswer(props: { message: Message; class: string; inline?: bo
                 <div class={cn(row, props.class)} data-full-answer={entry()}>
                   <Navigate
                     aria-label={`Read the full answer below question card ${props.message.id}`}
-                    class="text-foreground/85"
                     onClick={() => openMessage(conversation(), { entry: entry() })}
                   >
                     Read the full answer below

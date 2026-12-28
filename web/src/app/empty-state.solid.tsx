@@ -38,7 +38,7 @@ export function EmptyState() {
             <Show when={setup()} fallback={<span class="text-warning">none configured</span>}>
               {(shown) => (
                 <Button
-                  class="h-auto p-0 font-mono text-[0.75rem] font-normal text-warning underline underline-offset-2 hover:text-foreground"
+                  class="h-auto p-0 font-mono text-[0.75rem] font-normal text-link"
                   onClick={() => shown().open()}
                   size={null}
                   variant={null}

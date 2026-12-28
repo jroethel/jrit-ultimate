@@ -53,7 +53,7 @@ function DrainingPopup(props: { draining: Draining; restart: ReturnType<typeof u
               {(task) => (
                 <li class="flex min-w-0 items-center gap-2">
                   <Button
-                    class="min-w-0 flex-1 justify-start text-left font-[family-name:inherit] text-[length:inherit] leading-[inherit] font-normal hover:underline"
+                    class="min-w-0 flex-1 justify-start text-left font-[family-name:inherit] text-[length:inherit] leading-[inherit] font-normal text-link"
                     onClick={() => switchConversation(task().conversationId)}
                     size={null}
                     variant={null}

@@ -248,7 +248,13 @@ function Link(props: { url: string; class: string; children: JSX.Element }) {
       }
     >
       {(href) => (
-        <a class={props.class} href={href()} rel="noreferrer" target="_blank" title={props.url}>
+        <a
+          class={`${props.class} text-link`}
+          href={href()}
+          rel="noreferrer"
+          target="_blank"
+          title={props.url}
+        >
           {props.children}
         </a>
       )}
@@ -264,10 +270,7 @@ function SearchResult(props: { page: Page; number: number }) {
         {props.number}
       </span>
       <div class="min-w-0 flex-1">
-        <Link
-          class="block truncate font-sans text-[0.8125rem] text-foreground hover:underline"
-          url={props.page.url}
-        >
+        <Link class="block truncate font-sans text-[0.8125rem]" url={props.page.url}>
           {props.page.title || bare(props.page.url)}
         </Link>
         <div class="mt-0.5 flex min-w-0 gap-2 text-[0.6875rem] text-muted-foreground">
@@ -352,10 +355,7 @@ function FetchedPage(props: { page: Page; open: boolean; id: string; number: num
       <div class="truncate font-sans text-[0.8125rem] text-foreground">
         {props.page.title || bare(props.page.url)}
       </div>
-      <Link
-        class="flex min-w-0 items-center gap-1 text-[0.6875rem] text-muted-foreground hover:text-foreground"
-        url={props.page.url}
-      >
+      <Link class="flex min-w-0 items-center gap-1 text-[0.6875rem]" url={props.page.url}>
         <span class="truncate">{bare(props.page.url)}</span>
         <ExternalLink aria-hidden="true" class="size-3 shrink-0" />
       </Link>

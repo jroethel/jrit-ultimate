@@ -237,7 +237,7 @@ function RowSecrets(props: { secrets: readonly Secret[]; extension: string }) {
                 size={null}
                 variant={null}
                 aria-label={`${secret().set ? 'Replace' : 'Add'} secret ${secret().name} for ${props.extension}`}
-                class="ml-auto shrink-0 text-[0.6875rem] leading-[inherit] font-normal text-brand outline-none hover:underline focus-visible:underline"
+                class="ml-auto shrink-0 text-[0.6875rem] leading-[inherit] font-normal text-link"
                 onClick={() => openSecrets(secret().name)}
               >
                 {secret().set ? 'Replace' : 'Add'}

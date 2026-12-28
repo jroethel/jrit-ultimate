@@ -241,7 +241,7 @@ function Message(props: { item: Item; quotes: Quote[] }) {
                 <Whole excerpts={excerpts()} quote={quote()} />
               </Show>
             </span>
-            <span class="flex items-center gap-1 self-start font-mono text-[0.6563rem] leading-4 text-foreground underline decoration-muted-foreground/60 underline-offset-2 group-hover/said:decoration-foreground">
+            <span class="flex items-center gap-1 self-start font-mono text-[0.6563rem] leading-4 text-link group-hover/said:decoration-brand">
               open in {standing() ?? `#${quote().conversation}`}
               <ExternalLink aria-hidden="true" class="size-2.5" />
             </span>
