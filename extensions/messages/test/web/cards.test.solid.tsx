@@ -2,7 +2,7 @@ import type { EntryRecord } from '@earendil-works/pi-durable'
 import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { createSignal, flush } from 'solid-js'
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ToolCallView } from '@/sdk/solid'
 import { Transcript, createTranscriptFrame, events } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
@@ -198,28 +198,6 @@ it('opens the delivered message in the recipient conversation from the agent con
   expect(received).toHaveBeenCalledExactlyOnceWith({ conversation: recipient, entry }, 'agent')
 })
 
-it('leads from a card asked with final: false to its full answer, and shows nothing before one exists', async () => {
-  const asked: Message = {
-    ...message,
-    reply: true,
-    final: false,
-    questions: [{ text: 'Publish?', kind: 'confirm' }],
-  }
-  const full = parseEntryId(57)
-  const received = vi.fn<(value: unknown) => void>()
-  onTestFinished(events.on('messages:open', received))
-  const [shown, setShown] = createSignal(asked)
-  const view = renderSolid(() => <Bubble from={sender} message={shown()} running={false} />)
-  expect(view.querySelector('[data-full-answer]')).toBeNull()
-  setShown({ ...asked, full })
-  flush()
-  const result = await agent.act({
-    steps: [{ ref: 'Read the full answer below question card 1', action: 'press' }],
-  })
-  expect(result.ok).toBe(true)
-  expect(received).toHaveBeenCalledExactlyOnceWith({ conversation: sender, entry: full })
-})
-
 it("links the user's message behind an answer @ultimate passed on, not behind a question it closed itself", () => {
   const answer = {
     id: 2,
@@ -239,18 +217,145 @@ it("links the user's message behind an answer @ultimate passed on, not behind a 
   expect(view.querySelector('[data-settled-from]')).toBeNull()
 })
 
-// A run stopped before its full answer left the line on its card, back during every later run of the conversation.
-it('says the full answer is being written only during the run that asked', () => {
-  const asked: Message = { ...message, at: 100, reply: true, final: false }
-  const running = (inputAt: number) => {
-    sources.at(-1)!.send('conversations', [{ id: sender, busy: true, inputAt }])
+describe('a card asked with final: false', () => {
+  const asked: Message = {
+    ...message,
+    at: 100,
+    reply: true,
+    final: false,
+    call: 'ask-1',
+    asked: parseEntryId(3),
+    questions: [{ text: 'Publish?', kind: 'confirm' }],
+  }
+  const full = parseEntryId(5)
+  const reply = {
+    ...message,
+    id: 2,
+    from: 'user',
+    to: sender,
+    re: 1,
+    text: '1: Yes',
+    response: { answers: [{ question: 'Publish?', answer: 'Yes' }] },
+  } as Message
+  const board = async (...messages: Message[]) => {
+    server.of(1)!.send('doc', { kind: MessagesDoc.kind, value: { next: 9, messages } })
+    flush()
+    await settle()
+  }
+  const running = (busy: boolean, inputAt = 50) => {
+    sources.at(-1)!.send('conversations', [{ id: sender, busy, inputAt }])
     flush()
   }
-  const view = renderSolid(() => <Bubble from={sender} message={asked} running={false} />)
-  running(50)
-  expect(view.querySelector('[data-full-answer]')?.textContent).toContain('being written')
-  running(150)
-  expect(view.querySelector('[data-full-answer]')).toBeNull()
+  const show = async () => {
+    await client.registry.setLoaders({
+      'extensions/messages/web.solid.tsx': async () => ({ default: messagesExtension }),
+    })
+    const assistant = (id: number, stopReason: string, content: unknown) => ({
+      id,
+      conversationId: sender,
+      kind: 'pi.assistant',
+      model: [{ role: 'assistant', stopReason, timestamp: id, content }],
+    })
+    server.of(1)!.send('view', {
+      conversation: { id: sender },
+      entries: [
+        { id: 1, conversationId: sender, kind: 'pi.reset' },
+        assistant(3, 'toolUse', [
+          {
+            type: 'toolCall',
+            id: 'ask-1',
+            name: 'ask',
+            arguments: { text: 'Look', final: false, questions: asked.questions },
+          },
+        ]),
+        {
+          id: 4,
+          conversationId: sender,
+          kind: 'pi.tool-result',
+          model: [
+            {
+              role: 'toolResult',
+              toolCallId: 'ask-1',
+              toolName: 'ask',
+              content: [{ type: 'text', text: 'Asked as message 1. Your run goes on.' }],
+              timestamp: 4,
+            },
+          ],
+        },
+        assistant(5, 'stop', [{ type: 'text', text: 'The whole answer.' }]),
+      ],
+      docs: {},
+    } as unknown as StreamedView)
+    const view = renderSolid(() => <TranscriptView />)
+    flush()
+    await settle()
+    return {
+      asking: () => view.querySelector('[data-entry-id="3"]')!,
+      answering: () => view.querySelector('[data-entry-id="5"]')!,
+    }
+  }
+  const press = async (label: string) =>
+    expect(await agent.act({ steps: [{ ref: label, action: 'press' }] })).toMatchObject({
+      ok: true,
+    })
+
+  it('sits under its full answer, with a line where it was asked that leads to it', async () => {
+    const { asking, answering } = await show()
+    await board({ ...asked, full })
+    expect(asking().querySelector('[data-questions-card]')).toBeNull()
+    expect(answering().querySelectorAll('[data-questions-card]')).toHaveLength(1)
+    expect(answering().textContent).toMatch(/The whole answer\..*Look.*Publish\?/s)
+    const opened = vi.fn<(value: unknown) => void>()
+    onTestFinished(events.on('messages:open', opened))
+    await press('Go to question card 1 below the answer')
+    expect(opened).toHaveBeenCalledExactlyOnceWith({
+      conversation: sender,
+      entry: full,
+      call: 'ask-1',
+    })
+  })
+
+  // A run stopped before its full answer left the line on its card, back during every later run of the conversation.
+  it('gives way to a line into the Inbox only during the run that asked, and stays put without an answer', async () => {
+    const { asking } = await show()
+    await board(asked)
+    running(true)
+    expect(asking().querySelector('[data-questions-card]')).toBeNull()
+    const inbox = vi.fn<(value: unknown) => void>()
+    onTestFinished(events.on('inbox:open', inbox))
+    await press('Answer question card 1 in the Inbox now')
+    expect(inbox).toHaveBeenCalledExactlyOnceWith({ message: 1 })
+    running(false)
+    expect(asking().querySelector('[data-questions-card]')).not.toBeNull()
+    running(true, 150)
+    expect(asking().querySelector('[data-questions-card]')).not.toBeNull()
+  })
+
+  it('reads as answered when the user answers it before the full answer is done', async () => {
+    const { asking, answering } = await show()
+    running(true)
+    await board({ ...asked, state: 'answered' }, reply)
+    expect(asking().textContent).toMatch(/You answered.*Publish\?.*Yes/s)
+    await board({ ...asked, state: 'answered', full }, reply)
+    expect(asking().textContent).not.toContain('You answered')
+    expect(answering().textContent).toMatch(/The whole answer\..*You answered.*Publish\?.*Yes/s)
+    expect(answering().querySelector('[data-questions-card]')).toBeNull()
+  })
+
+  it('keeps what the user typed when it moves under the answer', async () => {
+    const { asking, answering } = await show()
+    await board(asked)
+    const note = () => 'A note to send with your answer to message 1'
+    await agent.act({ steps: [{ ref: note(), action: 'setValue', args: ['After lunch'] }] })
+    flush()
+    expect(asking().querySelector<HTMLTextAreaElement>('[data-note-box] textarea')?.value).toBe(
+      'After lunch',
+    )
+    await board({ ...asked, full })
+    expect(answering().querySelector<HTMLTextAreaElement>('[data-note-box] textarea')?.value).toBe(
+      'After lunch',
+    )
+  })
 })
 
 it('names each bubble of one codemode script by its board message, so an agent can copy either', async () => {

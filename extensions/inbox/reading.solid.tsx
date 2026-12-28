@@ -149,7 +149,6 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
         {(question) => (
           <FullAnswer
             class="mt-4 rounded-lg border border-border/70 bg-card/60"
-            inline
             message={question()}
           />
         )}

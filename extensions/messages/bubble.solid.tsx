@@ -25,7 +25,6 @@ import { accentOf } from './accent.web.ts'
 import { Address } from './address.solid.tsx'
 import { Answers, Body, Navigate, openMessage, useAccentOf } from './card-parts.solid.tsx'
 import { answerTo, isDismissal, sentStatus } from './data.web.ts'
-import { FullAnswer } from './full-answer.solid.tsx'
 import { MessageImages } from './message-images.solid.tsx'
 import { MessagesDoc } from './refs.ts'
 import type { Message, Question } from './refs.ts'
@@ -90,9 +89,6 @@ export function Bubble(props: {
       >
         <Show when={props.message?.images}>
           {(images) => <MessageImages conversation={props.from} entry={images().entry} />}
-        </Show>
-        <Show when={props.message}>
-          {(item) => <FullAnswer class="border-t border-border/60" message={item()} />}
         </Show>
         <Show when={(!folded() || editable()) && props.message}>
           {(item) => <Answers message={item()} />}

@@ -72,7 +72,11 @@ export function MessageNavigation() {
       const { id, entries, loading } = current()
       if (id !== wanted.conversation || loading) return undefined
       const toolCallId = wanted.call?.split('/')[0]
-      const entry = wanted.entry ?? (toolCallId ? callerOf(entries, toolCallId)?.id : undefined)
+      const answerAboveTheCard = () =>
+        log()?.messages.find((m) => m.from === id && m.call === wanted.call)?.full
+      const entry =
+        wanted.entry ??
+        (toolCallId ? (answerAboveTheCard() ?? callerOf(entries, toolCallId)?.id) : undefined)
       return { ...wanted, toolCallId, entry }
     },
     (wanted) => {

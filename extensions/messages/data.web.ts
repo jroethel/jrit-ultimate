@@ -136,6 +136,20 @@ export const isDismissal = (
         `Your question (message ${message.re}) is closed without an answer:`,
       )))
 
+export const answerBeingWritten = (
+  card: Message,
+  asker: { busy: boolean; inputAt?: number } | undefined,
+) => {
+  const sameRunAsTheCard = asker?.inputAt !== undefined && asker.inputAt <= card.at
+  return (
+    card.final === false &&
+    card.full === undefined &&
+    openQuestion(card) &&
+    !!asker?.busy &&
+    sameRunAsTheCard
+  )
+}
+
 export const answerTo = (messages: readonly Message[], question: Pick<Message, 'id'>) =>
   messages.findLast((m) => m.from === 'user' && m.re === question.id)
 

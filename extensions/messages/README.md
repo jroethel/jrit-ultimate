@@ -103,8 +103,11 @@ and stays open, so it can ask one card after another.
 **A card and a full answer.** With `final: false` the card goes out and the run goes on; the run's final message is the
 full answer. It has to come after the card: Anthropic returns text longer than a sentence or two written before a tool
 call as a short thinking summary, so an answer beside the call is lost. The card records the entry that asked it
-(`asked`), and when the run ends with an answer, that answer's entry (`full`), which the card and the Inbox link to. A
-run that ends without one leaves the card as it is. An answer the user gives before the full answer is finished waits
+(`asked`), and when the run ends with an answer, that answer's entry (`full`). The transcript then shows the card under
+that answer, so the user reads first and picks after; a line where the card was leads to it, and so do the arrow and
+every link to the card. While the answer is written, that line stands in for the card, which the Inbox already offers,
+so nothing typed on it moves. The Inbox shows the answer open above the questions. A run that ends without an answer
+shows the card where it was asked. An answer the user gives before the full answer is finished waits
 its turn as the next input. Routing sends the starter the final message, not the card's `text`. It is an option, not
 the default: most cards have nothing more to say than their two lines, and a run that goes on costs one more model turn.
 Nothing refuses a card for missing text.
