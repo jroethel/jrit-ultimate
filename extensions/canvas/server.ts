@@ -7,6 +7,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { UserInputEvent } from '../../shared/events.ts'
 import type { ArtifactPage, TrashedPage } from '../artifacts/api.ts'
+import { withOwnFiles } from './own-files.ts'
 import { picker } from './picker.shared.ts'
 import { anchorOf, framed, noteOf, pageOf, pinsText, typeOf } from './pins.shared.ts'
 import { CanvasDoc, DraftAction, EditAction, PageAction, PinAction, SendAction } from './refs.ts'
@@ -24,8 +25,6 @@ export const Canvas = defineDoc<CanvasState>({
   initial: () => ({ next: 1, pages: {} }),
 })
 export const docs = [Canvas]
-
-const MAX_HTML = 8 * 1024 * 1024
 
 async function pageAt(tx: Tx, path: string) {
   const state = await tx.doc(Canvas, ROOT_CONVERSATION_ID)
@@ -67,11 +66,7 @@ export const actions = {
     const response = await fetch(url, { signal })
     if (!response.ok)
       throw new Error(`The pages server answered ${response.status} for ${file}; is it published?`)
-    const html = await response.text()
-    if (html.length > MAX_HTML)
-      throw new Error(
-        `${file} is ${Math.round(html.length / 1e6)} MB; the canvas frames pages up to 8 MB.`,
-      )
+    const html = await withOwnFiles(await response.text(), url, page.desktop!, signal)
     return { html: framed(html, url.href, script(scheme)), title: page.title }
   }),
   draft: implementAction(DraftAction, (args, { host }) => {
