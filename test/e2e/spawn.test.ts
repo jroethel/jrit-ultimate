@@ -116,6 +116,20 @@ it('an exec past its timeout stops the whole process group, grandchildren includ
   await gone(grandchild)
 })
 
+it('an exec stopped by its timeout rejects even when the command then exits 0', async () => {
+  const exitsCleanlyOnTerm = '$SIG{TERM} = sub { exit 0 }; sleep 60'
+  await expect(exec('perl', ['-e', exitsCleanlyOnTerm], { timeout: 1000 })).rejects.toMatchObject({
+    killed: true,
+    signal: 'SIGTERM',
+  })
+})
+
+it('an exec whose command finished before the timeout resolves though a leftover process held its output', async () => {
+  await expect(
+    exec('sh', ['-c', 'sleep 60 & echo done'], { timeout: 1000 }),
+  ).resolves.toMatchObject({ stdout: 'done\n' })
+})
+
 it.each([
   ['is killed', (pid: number) => process.kill(pid, 'SIGKILL')],
   ['gets Ctrl+C with its whole process group', (pid: number) => process.kill(-pid, 'SIGINT')],

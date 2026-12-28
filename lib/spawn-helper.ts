@@ -76,12 +76,12 @@ function serve() {
       const cmd = [command, ...args].join(' ')
       const error =
         failure ??
-        (code === 0 && signal === null
+        (code === 0 && signal === null && !killed
           ? undefined
           : Object.assign(new Error(`Command failed: ${cmd}\n${output.stderr}`), {
               code,
               killed,
-              signal,
+              signal: signal ?? (killed ? killSignal : null),
             }))
       send({
         id,
@@ -97,10 +97,10 @@ function serve() {
       finish()
     }
     const kill = () => {
-      killed = true
+      killed ||= child!.exitCode === null && child!.signalCode === null
+      signalGroup(child!, killSignal)
       child!.stdout?.destroy()
       child!.stderr?.destroy()
-      signalGroup(child!, killSignal)
     }
     aborts.set(id, () => {
       signalGroup(child!, killSignal)
