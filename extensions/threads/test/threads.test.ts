@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import {
   fauxAssistantMessage,
@@ -6,9 +7,9 @@ import {
 } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import type { Message } from '@earendil-works/pi-ai'
-import { afterEach, beforeAll, expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
-import { eventHost, fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
+import { eventHost, fauxServer, post, temp, until } from '../../../test/helpers.ts'
 import { EventLog } from '../../../server/events.ts'
 import { configure, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { Metadata } from '../../../server/metadata.ts'
@@ -20,10 +21,7 @@ const textOf = (content: Message['content']) =>
     ? content
     : content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')
 
-let ultimateRoot: string
-beforeAll(async () => {
-  ultimateRoot = await sourceCopy(await temp())
-})
+const ultimateRoot = resolve('.')
 const servers: Awaited<ReturnType<typeof fauxServer>>[] = []
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.close()))
