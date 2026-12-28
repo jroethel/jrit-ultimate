@@ -1,7 +1,8 @@
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { ArrowDown, ChevronRight } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
-import { Errored, Loading, Show, untrack } from 'solid-js'
+import type { ComponentProps } from 'solid-js'
+import { createSignal, Errored, Loading, onSettled, Show, untrack } from 'solid-js'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
@@ -19,6 +20,7 @@ import type { Message } from './refs.ts'
 const row = 'flex min-h-8 items-center gap-1.5 text-[0.8125rem] text-muted-foreground'
 const link =
   'h-auto gap-1.5 p-0 text-[length:inherit] font-normal text-brand underline decoration-brand/40 underline-offset-2 hover:text-brand hover:decoration-brand max-md:min-h-11'
+const counted = (message?: Message) => plural(message?.questions?.length ?? 1, 'question')
 
 function useBeingWritten(message: () => Message | undefined) {
   const from = () => {
@@ -29,16 +31,24 @@ function useBeingWritten(message: () => Message | undefined) {
   return () => !!message() && answerBeingWritten(message()!, asker())
 }
 
+function QuestionsBelow(props: ComponentProps<typeof Button>) {
+  return (
+    <Button {...props} class={link} size={null} variant={null}>
+      <ArrowDown class="size-3.5" />
+      {props.children} below the answer
+    </Button>
+  )
+}
+
 export function QuestionPlace(props: { message?: Message; children: JSX.Element }) {
   const writing = useBeingWritten(() => props.message)
-  const count = () => plural(props.message?.questions?.length ?? 1, 'question')
   return (
     <Show
       when={props.message?.full}
       fallback={
         <Show when={writing()} fallback={props.children}>
           <div class={row} data-full-answer="writing">
-            <Shimmer>{`Writing the answer, then ${count()}…`}</Shimmer>
+            <Shimmer>{`Writing the answer, then ${counted(props.message)}…`}</Shimmer>
             <Button
               aria-label={`Answer question card ${props.message!.id} in the Inbox now`}
               class={link}
@@ -54,28 +64,24 @@ export function QuestionPlace(props: { message?: Message; children: JSX.Element 
     >
       {(entry) => (
         <div class={row} data-full-answer={entry()}>
-          <Button
+          <QuestionsBelow
             aria-label={`Go to question card ${props.message!.id} below the answer`}
-            class={link}
             onClick={() =>
               openMessage(props.message!.from as ConversationId, {
                 entry: entry(),
                 call: props.message!.call,
               })
             }
-            size={null}
-            variant={null}
           >
-            <ArrowDown class="size-3.5" />
-            {count()} below the answer
-          </Button>
+            {counted(props.message)}
+          </QuestionsBelow>
         </div>
       )}
     </Show>
   )
 }
 
-export function FullAnswer(props: { message: Message; class: string }) {
+export function FullAnswer(props: { message: Message; class: string; questions: () => Element }) {
   return (
     <Show when={props.message.id} keyed>
       {(_id) => <AnswerFold {...props} />}
@@ -83,7 +89,13 @@ export function FullAnswer(props: { message: Message; class: string }) {
   )
 }
 
-function AnswerFold(props: { message: Message; class: string }) {
+function AnswerFold(props: ComponentProps<typeof FullAnswer>) {
+  const [below, setBelow] = createSignal(false)
+  onSettled(() => {
+    const seen = new IntersectionObserver((changes) => setBelow(!changes.at(-1)!.isIntersecting))
+    seen.observe(props.questions())
+    return () => seen.disconnect()
+  })
   const writing = useBeingWritten(() => props.message)
   const readyWhenOpened = untrack(() => props.message.full !== undefined)
   return (
@@ -106,6 +118,16 @@ function AnswerFold(props: { message: Message; class: string }) {
             <ChevronRight class="size-3.5 shrink-0 text-muted-foreground transition-transform" />
             Full answer
           </CollapsibleTrigger>
+          <Show when={below()}>
+            <div class={cn(row, 'absolute top-0 right-3')}>
+              <QuestionsBelow
+                aria-label={`Scroll to the questions of card ${props.message.id}`}
+                onClick={() => props.questions().scrollIntoView({ behavior: 'smooth' })}
+              >
+                {counted(props.message)}
+              </QuestionsBelow>
+            </div>
+          </Show>
           <CollapsibleContent class="border-t border-border/60 px-3 py-3 text-[0.8125rem] leading-relaxed">
             <AnswerText conversation={props.message.from as ConversationId} entry={entry()} />
           </CollapsibleContent>
