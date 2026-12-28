@@ -34,9 +34,9 @@
             <li data-at="system">
               <b>Zoom the System timeline:</b> drag across it. <a href="#dec-21">Dec 21</a>
             </li>
-            <li data-at="agent">
-              <b>Ask something on the side:</b> the Thread button under a message of @ultimate’s.
-              <a href="#dec-13">Dec 13</a>
+            <li data-at="inbox">
+              <b>Step through a card’s images:</b> open one in the Inbox, then press the left and
+              right arrow keys. <a href="#dec-28">Dec 28</a>
             </li>
           </ul>
         </section>
@@ -56,6 +56,92 @@
         <div>
           <p class="found" role="status" hidden></p>
           <!-- newest first: add an article here. Screenshots come from a preview with made-up content. -->
+          <article id="dec-28">
+            <h2>
+              <time datetime="2026-12-28">Dec 28, 2026</time> Small fixes for cards, phones and the
+              Back button
+            </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="inbox">
+                <b>Images on a card:</b> in the Inbox, the left and right arrow keys step through
+                all images of a card. Before, each opened alone.
+              </li>
+              <li data-at="inbox agent">
+                <b>Previews on a card:</b> keys you press inside an option’s preview, such as Enter
+                on Copy code, no longer change your answer.
+              </li>
+              <li data-at="panel">
+                <b>Phone panels:</b> scrolling a wide table or code block sideways no longer closes
+                the panel it is in, and neither does pinching.
+              </li>
+              <li data-at="prompt">
+                <b>Back button:</b> going back to a page returns the cursor to the message box.
+                Upstream’s notes say Chrome 159 could reload the page instead.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents and under the hood</summary>
+              <ul>
+                <li>
+                  Stopping a subagent also stops the commands it left running in the background.
+                </li>
+                <li>
+                  Looking something up with a misspelled option now fails and lists the valid ones,
+                  instead of ignoring it.
+                </li>
+                <li>
+                  An automation that watches how full a conversation is can fire again as soon as
+                  the level drops below its line, not 10 points below.
+                </li>
+                <li>
+                  Closing a branch no longer waits for its working copy to be removed. A copy with
+                  uncommitted changes stays.
+                </li>
+              </ul>
+              <p><b>Under the hood:</b></p>
+              <ul>
+                <li>
+                  Searching the history no longer holds up the rest of the app, and the sidebar does
+                  less repeated work.
+                </li>
+                <li>A working copy whose removal was cut short by a crash is rebuilt.</li>
+              </ul>
+            </details>
+            <p class="other">
+              <b>Kept our own way:</b> the short description and “More detail” on question cards,
+              the full answer beside a card, and the usage and start times agents can look up.
+            </p>
+            <footer>
+              Merge f502dc09a, 47 commits. Checked only in part: what you’ll notice comes from the
+              code and its tests, none of it tried by hand.
+            </footer>
+          </article>
+          <article id="dec-27" class="quiet">
+            <h2>
+              <time datetime="2026-12-27">Dec 27, 2026</time> Nothing new on screen, security
+              updates
+            </h2>
+            <details>
+              <summary>Under the hood, and what we kept our own way</summary>
+              <p><b>Under the hood:</b></p>
+              <ul>
+                <li>
+                  Newer versions of the packages that build the app, talk to the network and read
+                  web pages close 14 known security problems.
+                </li>
+                <li>
+                  The README now points people who use Pi Roam to a version of Ultimate made for it,
+                  on upstream’s <code>roam</code> branch.
+                </li>
+              </ul>
+              <p>
+                <b>Kept our own way:</b> when a Claude plan runs into its usage limit, the error
+                still says when the limit resets.
+              </p>
+              <footer>Merge d26b8bb97, 2 commits. Checked in a test copy of the app.</footer>
+            </details>
+          </article>
           <article id="dec-25" class="quiet">
             <h2>
               <time datetime="2026-12-25">Dec 25, 2026</time> Nothing new on screen, shorter to-do
@@ -412,86 +498,6 @@
               </p>
             </details>
             <footer>Merge f4d6a2c94, 10 commits. Written from the code and its history.</footer>
-          </article>
-          <article id="dec-14">
-            <h2><time datetime="2026-12-14">Dec 14, 2026</time> Close long work from the bottom</h2>
-            <h3>What you’ll notice</h3>
-            <ul>
-              <li data-at="agent">
-                <b>Closing long work:</b> an opened “Worked” or “Working” block has an arrow at its
-                bottom edge, so you can close it without scrolling back up. For running work,
-                clicking its status line closes it too.
-              </li>
-            </ul>
-            <footer>Merge 986899cff, 7 commits. Written from the code and its history.</footer>
-          </article>
-          <article id="dec-13">
-            <h2><time datetime="2026-12-13">Dec 13, 2026</time> The move to v2</h2>
-            <p>A rebuild of Ultimate: fewer parts, and more in one place.</p>
-            <h3>What you’ll notice</h3>
-            <ul>
-              <li data-at="agent prompt">
-                <b>Threads replace Side chat.</b> Use the Thread button under a message of
-                @ultimate’s, or the switch above the prompt box (Tab).
-              </li>
-              <li data-at="inbox">
-                <b>One Inbox</b> for questions, to-dos, notices and failed runs.
-              </li>
-              <li data-at="settings">
-                <b>One Settings page</b> with folding sections, Memory and Keyboard shortcuts among
-                them.
-              </li>
-              <li data-at="panel">
-                <b>Right panel:</b> Tasks, Activity and Automations are tabs there. A branch also
-                gets <b>Diff</b>, where you comment on lines and send them back as a review. It
-                replaces the Review screen.
-              </li>
-              <li data-at="agent">
-                <b>Quieter conversations:</b> steps and thinking fold into one “Working” or “Worked”
-                line.
-              </li>
-              <li data-at="projects commands">
-                <b>New project:</b> the + at the bottom of the project strip on the left, or ⌘K →
-                New project….
-              </li>
-              <li data-at="settings">
-                <b>Open in editor:</b> links from changed files to your code editor, once you set it
-                up in Settings.
-              </li>
-              <li data-at="status">
-                <b>Updates</b> come as numbered versions, on a stable or a nightly channel. Restarts
-                wait for running work.
-              </li>
-            </ul>
-            <p>
-              <b>Gone:</b> Side chat, the Review screen, chapters, the nightly “dream”, screen
-              recording, the screenshot slideshow, showing who else is online, sharing from a phone
-              into Ultimate, and the Antigravity connection.
-            </p>
-            <details>
-              <summary>What works differently for agents and under the hood</summary>
-              <ul>
-                <li>
-                  @ultimate is one ongoing conversation that keeps the project’s memory. Branches
-                  start from a written handoff instead of its whole history.
-                </li>
-                <li>
-                  One <code>message</code> tool and one <code>goal</code> tool replace several older
-                  ones.
-                </li>
-                <li>
-                  Automations only wake a conversation, on a schedule, an event or a context level.
-                  They no longer run scripts.
-                </li>
-              </ul>
-              <p>
-                <b>Under the hood:</b> each project has one database instead of one per chapter.
-              </p>
-            </details>
-            <footer>
-              Merge ca42e1c8a, 347 commits. It took upstream’s version whole; the fork’s features
-              were added back afterwards. Written from the code and its history.
-            </footer>
           </article>
         </div>
       </div>

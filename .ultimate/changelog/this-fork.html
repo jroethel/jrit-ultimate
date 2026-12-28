@@ -59,6 +59,50 @@
         <div>
           <p class="found" role="status" hidden></p>
           <!-- newest first: add an article here. Screenshots come from a preview with made-up content. -->
+          <article id="dec-28">
+            <h2>
+              <time datetime="2026-12-28">Dec 28, 2026</time> Web addresses in code you can click
+            </h2>
+            <h3>What you’ll notice</h3>
+            <ul>
+              <li data-at="agent">
+                <b>Links in code:</b> a web address written as code, such as
+                <code>https://example.com</code>, opens with a click. Selecting text inside a link
+                also survives while the answer is still being written.
+              </li>
+            </ul>
+            <details>
+              <summary>What works differently for agents</summary>
+              <ul>
+                <li>Another computer that can’t be found no longer holds up Claude’s replies.</li>
+                <li>
+                  A Claude reply that breaks off fails at once and is tried again, instead of
+                  hanging for up to 15 minutes.
+                </li>
+              </ul>
+            </details>
+            <footer>
+              The link was seen in a test copy of the app; keeping a selection is from the code.
+              What changed for agents is from the code.
+            </footer>
+          </article>
+          <article id="dec-27" class="quiet">
+            <h2>
+              <time datetime="2026-12-27">Dec 27, 2026</time> The nightly merge restarts the app
+              when it has to
+            </h2>
+            <details>
+              <summary>Under the hood</summary>
+              <p><b>Under the hood:</b></p>
+              <ul>
+                <li>
+                  After an upstream merge that changes only installed packages, the app now restarts
+                  by itself. Before, it announced the restart and never did it.
+                </li>
+              </ul>
+              <footer>Written from the code and its history.</footer>
+            </details>
+          </article>
           <article id="dec-26">
             <h2>
               <time datetime="2026-12-26">Dec 26, 2026</time> A card @ultimate closed is no longer
