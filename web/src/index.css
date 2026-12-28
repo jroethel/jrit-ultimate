@@ -343,6 +343,9 @@
   & :is([data-ref-name], [data-ref-id]) {
     @apply text-brand underline decoration-brand/40 underline-offset-2;
   }
+  &:hover :is([data-ref-name], [data-ref-id]) {
+    @apply decoration-brand;
+  }
 }
 
 /* A section or group heading in the chrome (panels, sidebar sections, picker groups): quiet sentence-case mono. */

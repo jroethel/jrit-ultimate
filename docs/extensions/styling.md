@@ -9,9 +9,9 @@ Part of the [extension guide](../../extensions/README.md).
   `text-foreground`, `text-muted-foreground`, `border-border`, `text-brand` (the one accent), `text-success`,
   `text-warning`, `text-error`, `text-diff-add`, `text-diff-del`. Opacity modifiers work: `bg-error/10`. They follow
   the light and dark themes; never hard-code colours.
-- Anything that takes the user somewhere (a site, a conversation, a file, a place in the app) and has no border or fill
-  uses `text-link`, or `variant="link"` on a Button. A link drawn as a chip adds `no-underline`. A control that acts in
-  place is not a link.
+- A text link that takes the user somewhere (a site, a conversation, a file, a place in the app) uses `text-link`, or
+  `variant="link"` on a Button; one drawn as a chip adds `no-underline`. Filled and outlined buttons, icons, whole rows
+  and controls that act in place are not links.
 - No new CSS files, no inline style objects for colours.
 - A theme extension (a CSS file imported from its `web.solid.tsx`) targets the app through stable `data-ui` hooks, never
   Tailwind classes: `titlebar`, `surface-tabs`, `wordmark`, `ultimate-button`, `sidebar-row`, `sidebar-section-header`,
