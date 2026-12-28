@@ -53,7 +53,7 @@ example, `const doc = useDoc(MyDoc)` and `<span>{doc()?.title}</span>` update th
 
 Use `docRef<T>(kind)` and `actionRef<Args, Result>(extension, name)` for typed refs (built-ins keep theirs in `refs.ts`).
 Helpers include `cn()`, `formatTokens`, `formatBytes`, `formatDuration`, `formatTime`, `formatAgo(at, now)`,
-`shortenPath(path, { cwd, home })` (`system()?.machine.home` where `system = useSystem()`), `elidePath`, `formatKeys`, `prettyName`,
+`shortenPath(path, { cwd, home })` (`system()?.machine.home` where `system = useSystem()`), `elidePath`, `formatKeys`, `prettyName`, `sendsText(event)` and `useSendHint()` (the user's keys for sending text),
 `errorMessage` and `keepLast`.
 
 Keep UI state that should survive a reload in `useExtensionUiState`; use a local signal for throwaway state.

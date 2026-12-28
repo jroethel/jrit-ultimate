@@ -12,6 +12,15 @@ palette, the key listener, the header tooltips) then shows and runs the new keys
 live: the server facet sets `reloadOnSettings`, and the page reads the map again when it reloads. Turning the extension
 off gives every command its own keys back.
 
+## What Enter does when you write text
+
+The entry `text.send` is not a command: `"mod+enter"` makes Enter start a new line, so only the button or ⌘/Ctrl+Enter
+sends. Without it (or with `"enter"`) Enter sends and Shift+Enter starts a new line; ⌘/Ctrl+Enter sends in both. On a
+touch keyboard Return always starts a new line. Every multi-line field whose text is sent follows it, by asking
+`sendsText(event)` from `@/sdk/solid`: `PromptBox` does, and a `Textarea` with `submits` presses its form's submit
+button. `useSendHint()` gives the keys to show. One-line fields and editors of long text (an agent's instructions and
+description, a hook's text) don't follow it. `reset {}` puts it back to Enter sends.
+
 ## Actions
 
 - `list` → the map; entries that are neither keys nor `null` (a number, a blank string) are left out.
@@ -23,7 +32,7 @@ Ids that no command has are kept and ignored, so a shortcut for an extension tha
 
 ## UI
 
-**Settings → Keyboard shortcuts** (palette: `Keyboard shortcuts`) lists every command by extension, with search and a
+**Settings → Keyboard shortcuts** starts with the choice **When you write text, Enter** sends or starts a new line. It (palette: `Keyboard shortcuts`) lists every command by extension, with search and a
 filter (bound, all, changed, problems); collapsed, it reads `24 shortcuts · 2 changed · 1 problem`. Keys the page registers that
 are not commands (a toast region's F6, the talk key) follow under **other keys**, read-only, with a line saying only
 commands can change theirs.

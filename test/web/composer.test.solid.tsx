@@ -60,7 +60,14 @@ import { quoteText } from '../../web/src/app/quotes.ts'
 import { Dock, StatusLine } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { Button } from '../../web/src/components/ui/button.solid.tsx'
-import { ComposerRedirect, Dictation, provide, writingAs } from '../../web/src/sdk/solid.ts'
+import {
+  ComposerRedirect,
+  Dictation,
+  provide,
+  SEND_TEXT,
+  setShortcuts,
+  writingAs,
+} from '../../web/src/sdk/solid.ts'
 import type { ComposerTarget, SolidInboxProps } from '../../web/src/sdk/solid.ts'
 
 const faux = { provider: 'faux', id: 'faux-1', available: true }
@@ -80,7 +87,10 @@ beforeEach(({ onTestFinished }) => {
   onTestFinished(() => store.stop())
   harness.sources[0].open()
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  setShortcuts({})
+  vi.unstubAllGlobals()
+})
 
 async function show(
   id: number,
@@ -180,6 +190,44 @@ it('steers on Enter, queues a follow-up on Alt+Enter, cancels a queued input and
     { path: '/api/conversations/8/inbox/80/cancel', body: {}, source: 'person' },
     { path: '/api/conversations/8/abort', body: {}, source: 'person' },
   ])
+})
+
+it('sends on ⌘/Ctrl+Enter only once Enter starts a new line, and still queues on Alt+Enter', async () => {
+  await show(8, { 'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } } })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  expect(container.textContent).toContain('↵ steer')
+  setShortcuts({ [SEND_TEXT]: 'mod+enter' })
+  flush()
+  expect(container.textContent).toContain('Ctrl ↵ steer')
+  const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  for (const keys of [{}, { shiftKey: true }, { altKey: true }, { ctrlKey: true }]) {
+    await act([{ ref: 'Prompt for conversation #8', action: 'setValue', args: ['one'] }])
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...keys }))
+    await settle()
+  }
+  expect(submits().map(({ body }) => (body as { whenBusy: string }).whenBusy)).toEqual([
+    'followUp',
+    'steer',
+  ])
+})
+
+it('starts a new line on Return behind a touch keyboard', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  await show(8)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  await act([{ ref: 'Prompt for conversation #8', action: 'setValue', args: ['one'] }])
+  const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  container.querySelector('#composer-input')!.dispatchEvent(event)
+  await settle()
+  expect(event.defaultPrevented).toBe(false)
+  expect(submits()).toEqual([])
 })
 
 it('queues a follow-up from a long press on send', async () => {

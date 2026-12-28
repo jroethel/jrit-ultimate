@@ -37,7 +37,7 @@ drawn with a solid outline; a guess is dashed and italic, prefixed `~`, with its
 ## Asking about an item
 
 A criterion or a phase shows a small question control on hover or focus. It opens a popup at the item with the text
-box focused; only **Send** (or ⌘↵) sends, and Escape closes it. The question goes to the goal's own conversation as
+box focused; **Send** or the keys the user chose for sending send, and Escape closes it. The question goes to the goal's own conversation as
 the user's message, queued behind a running turn, starting `About goal <n>, criterion <n>:` with the item quoted.
 The item then links to that conversation for the answer (`ext.open-board.asked`). This is the only write the tab
 makes.

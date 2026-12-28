@@ -122,6 +122,7 @@ export {
 } from './shortcuts.ts'
 /** Whether the device types on a touch keyboard, which focusing an input would slide up over the page. */
 export { touchKeyboard } from './viewport.ts'
+export { SEND_TEXT, sendsText, useSendHint } from './send-key.ts'
 /** The installed link, inline-code and code-block renderers of Markdown, in discovery order (`useExtensions()` records). */
 export {
   codeBlockRenderers,

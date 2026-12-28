@@ -110,12 +110,16 @@ const mount = async () => {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
   harness.submits.length = 0
   for (const name of ['opened', 'asked', 'widths']) uiState.set(`ext.open-board.${name}`, {})
   store.start()
   harness.sources.at(-1)!.open()
 })
-afterEach(() => store.stop())
+afterEach(() => {
+  store.stop()
+  vi.unstubAllGlobals()
+})
 
 it('starts a lone goal open with its criteria folded, and remembers what was folded', async () => {
   const view = await mount()

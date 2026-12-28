@@ -5,11 +5,12 @@ import { flush } from 'solid-js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Checkbox } from '@/components/ui/checkbox.solid.tsx'
+import { Form } from '@/components/ui/form.solid.tsx'
 import { Input, SecretInput, Textarea } from '@/components/ui/input.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
-import { actionRef, api, useUiState } from '@/sdk/solid'
+import { actionRef, api, SEND_TEXT, setShortcuts, useUiState, writerNow } from '@/sdk/solid'
 import { SOURCE_HEADER } from '../../shared/protocol.ts'
 import { uiState } from '../../web/src/sdk/client.ts'
 import { renderSolid } from './solid-dom-setup.ts'
@@ -176,6 +177,42 @@ it('lets an agent fill text fields and a secret it can never read back', async (
   expect(field.type).toBe('text')
   expect(field.value).toBe('hunter2')
   expect(JSON.stringify(agent.snapshot())).not.toContain('hunter2')
+})
+
+it('presses the submit button from a Textarea that submits, and from no other', ({
+  onTestFinished,
+}) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  onTestFinished(() => {
+    setShortcuts({})
+    vi.unstubAllGlobals()
+  })
+  const sent = vi.fn<(source: string) => void>()
+  const container = renderSolid(() => (
+    <Form>
+      <Textarea aria-label="Question" submits />
+      <Textarea aria-label="Instructions" />
+      <Button onClick={() => sent(writerNow())} type="submit">
+        Send
+      </Button>
+    </Form>
+  ))
+  const enter = (label: string, init: KeyboardEventInit = {}) =>
+    container
+      .querySelector(`[aria-label="${label}"]`)!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }),
+      )
+  enter('Instructions')
+  enter('Question', { shiftKey: true })
+  enter('Question', { isComposing: true })
+  expect(sent).not.toHaveBeenCalled()
+  enter('Question')
+  setShortcuts({ [SEND_TEXT]: 'mod+enter' })
+  enter('Question')
+  expect(sent.mock.calls).toEqual([['person']])
+  enter('Question', { ctrlKey: true })
+  expect(sent).toHaveBeenCalledTimes(2)
 })
 
 it('names an icon-only trigger before focus and opens its tooltip on focus', async () => {

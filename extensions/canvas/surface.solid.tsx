@@ -31,6 +31,7 @@ import {
   useConversationId,
   useDocOf,
   useExtensionUiState,
+  useSendHint,
   useStore,
   useViewport,
   writingAs,
@@ -121,6 +122,7 @@ function PinPopup(props: {
   onClose: () => void
 }) {
   const fresh = () => props.popup.mode !== 'pin'
+  const keys = useSendHint()
   const [type, setType] = createSignal<PinType>(() => props.pin?.type ?? 'question')
   const [note, setNote] = createSignal(() => props.pin?.note ?? '')
   const [error, setError] = createSignal<string>()
@@ -227,7 +229,7 @@ function PinPopup(props: {
               class="max-h-40 min-h-16 text-[0.8125rem]"
               onValueChange={setNote}
               placeholder={kinds[type()].hint + '…'}
-              submitShortcut="enter"
+              submits
               value={note()}
             />
             <Show when={error()}>
@@ -253,7 +255,7 @@ function PinPopup(props: {
                 </Button>
               </Show>
               <span class={cn(meta, 'ml-auto')}>
-                <Kbd>↵</Kbd> {fresh() ? 'add to queue' : 'save'}
+                <Kbd>{keys.send()}</Kbd> {fresh() ? 'add to queue' : 'save'}
               </span>
               <Button disabled={!note().trim()} onClick={save} size="xs" type="submit">
                 {fresh() ? 'Queue' : 'Save'}

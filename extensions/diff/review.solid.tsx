@@ -90,7 +90,7 @@ export function CommentBox(props: {
         }}
         onValueChange={setText}
         placeholder="What should change here?"
-        submitShortcut="enter"
+        submits
         value={text()}
       />
       <div class="flex items-center gap-2 pt-1">
@@ -284,6 +284,7 @@ export function PreparedReview(props: {
                 class="-mx-2 block max-h-40 w-[calc(100%+1rem)] resize-none border-transparent bg-transparent py-1 text-[0.8125rem] hover:border-input focus-visible:bg-background"
                 onValueChange={(text: string) => setComment(draft().id, text)}
                 rows={1}
+                submits
                 value={draft().text}
               />
             </li>
@@ -299,6 +300,7 @@ export function PreparedReview(props: {
           onValueChange={(note: string) => props.update((all) => ({ ...all, note }))}
           placeholder="Add an overall note (optional)"
           rows={1}
+          submits
           value={props.drafts.note}
         />
         <Show when={failure()}>

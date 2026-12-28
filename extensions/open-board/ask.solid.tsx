@@ -12,6 +12,7 @@ import {
   showSurface,
   switchConversation,
   useExtensionUiState,
+  useSendHint,
   writerNow,
   writingAs,
 } from '@/sdk/solid'
@@ -38,6 +39,7 @@ export function AskButton(props: { item: AskItem }) {
   const [question, setQuestion] = createSignal('')
   const [error, setError] = createSignal<string>()
   const [, setAsked] = useAsked()
+  const keys = useSendHint()
   const send = async () => {
     setError(undefined)
     const who = writerNow()
@@ -93,7 +95,7 @@ export function AskButton(props: { item: AskItem }) {
             class="max-h-40 min-h-16"
             onValueChange={setQuestion}
             placeholder="Your question…"
-            submitShortcut="mod+enter"
+            submits
             value={question()}
           />
           <Show when={error()}>
@@ -103,7 +105,7 @@ export function AskButton(props: { item: AskItem }) {
           </Show>
           <div class="flex items-center gap-2">
             <span class="font-mono text-[0.6875rem] text-muted-foreground">
-              <Kbd>⌘↵</Kbd> send · <Kbd>esc</Kbd> close
+              <Kbd>{keys.send()}</Kbd> send · <Kbd>esc</Kbd> close
             </span>
             <Button
               class="ml-auto"

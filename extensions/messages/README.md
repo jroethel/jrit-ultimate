@@ -146,9 +146,9 @@ it. Recommended options say "my pick" and start chosen. A note field goes after 
 ("Send note"). Sending locks the card and turns Send into **Undo** for 3 s; holding Send for 1 s sends at once.
 Dismiss closes the message without an answer. A message without questions gets a one-line answer field.
 On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something else) chooses, ↑/↓ moves, Enter goes to
-the next question or sends, ⇧Enter sends at once, `/` focuses the note (where Enter breaks a line and ⌘Enter or
-Ctrl+Enter sends), Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
-`data-receded`. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
+the next question or sends, ⇧Enter sends at once, `/` focuses the note, Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
+`data-receded`. In a card's text field and note, the keys the user chose for sending (`sendsText`)
+go on or send, and the line under the card names them. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
 card is answered, closed on conclusion or leaves the log.
 
 The answer stays with the original questions in the transcript. Open a question to inspect its options. The card

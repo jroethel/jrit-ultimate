@@ -3,7 +3,7 @@ Canvas: a published page beside the conversation, where you point at a spot and 
 The **Canvas** surface frames a page from the pages server (`artifacts`: `.md`, `.html`, Archify diagrams) next to
 the docked conversation, in the app's light or dark theme. A plain click uses the page; ⌥-click or right-click on an
 element, or a text selection, opens a popup at that spot with the pin's type (question, explain, follow-up, design)
-and a note box that has focus. Enter queues the pin. **Process** in the dock sends the whole queue as one message;
+and a note box that has focus. **Queue**, or the keys the user chose for sending, queues the pin. **Process** in the dock sends the whole queue as one message;
 the agent groups the pins and works through one group at a time. While the agent works, the dock's composer queues
 by default, and a switch makes it steer instead. Inline code `pin N` in any message renders as a chip that rings the
 spot on the page.

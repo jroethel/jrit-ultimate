@@ -18,7 +18,9 @@ import {
   Dictation,
   errorMessage,
   FileUpload,
+  sendsText,
   touchKeyboard,
+  useSendHint,
   writerNow,
   writingAs,
 } from '../sdk/hooks.ts'
@@ -192,14 +194,13 @@ export function PromptBox(props: PromptBoxProps) {
   function onKeyDown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
     if (event.isComposing || (event.key === 'Escape' && escapeHeld())) return
     if (props.onKeyDown?.(event)) return
-    if (event.key !== 'Enter' || event.shiftKey) return
-    const touchReturnInsertsNewline =
-      !props.minimal && touchKeyboard() && !event.metaKey && !event.ctrlKey
-    if (touchReturnInsertsNewline) return
+    const queues = event.key === 'Enter' && event.altKey && !event.shiftKey && offersFollowUp()
+    if (!queues && !sendsText(event)) return
     event.preventDefault()
     void send(event.altKey ? 'followUp' : undefined)
   }
 
+  const keys = useSendHint()
   const label = () => props.label ?? `Prompt for ${props.name}`
   const attachName = () =>
     `${uploads().length ? 'Attach files' : 'Attach images'}${props.minimal ? ` to ${props.name}` : ''}`
@@ -377,7 +378,7 @@ export function PromptBox(props: PromptBoxProps) {
           ? `Loading ${props.name}`
           : uploading()
             ? 'Uploading files…'
-            : (props.sendTitle ?? 'Send (Enter)')
+            : (props.sendTitle ?? `Send (${keys.send()})`)
       }
       type={minimal() ? 'button' : 'submit'}
     >

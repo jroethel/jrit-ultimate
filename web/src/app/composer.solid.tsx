@@ -23,6 +23,7 @@ import {
   useConversation,
   useExtensions,
   useModels,
+  useSendHint,
   useStore,
   useViewport,
   writerNow,
@@ -281,6 +282,7 @@ function ComposerEditor(props: { dock?: boolean }) {
   const talk = useProvided(DictationShortcut, () => null)
   const models = useModels()
   const viewport = useViewport()
+  const keys = useSendHint()
   const idlePlaceholder = () => {
     const shortcut = talk()
     if (viewport() === 'phone')
@@ -403,7 +405,7 @@ function ComposerEditor(props: { dock?: boolean }) {
         hint={
           <Show when={busy() && !target()}>
             <span class="group-has-[:placeholder-shown]/keel:hidden pointer-coarse:hidden @max-md:hidden">
-              <Kbd>↵</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up
+              <Kbd>{keys.send()}</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up
             </span>
           </Show>
         }
@@ -421,7 +423,9 @@ function ComposerEditor(props: { dock?: boolean }) {
         ready={target()?.ready}
         running={busy()}
         followUp={!target()}
-        sendTitle={busy() && !target() ? 'Steer (Enter) · hold to queue a follow-up' : undefined}
+        sendTitle={
+          busy() && !target() ? `Steer (${keys.send()}) · hold to queue a follow-up` : undefined
+        }
         toolbar={<Slot fallback={failed} name="composer.toolbar" />}
       />
       <Show
