@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { exec } from '../../../lib/exec.ts'
 import { git as runGit } from '../../../lib/git.ts'
-import { temp } from '../../../test/helpers.ts'
+import { rememberBootPackages } from '../../../lib/packages.ts'
+import type { ExtensionHost } from '../../../server/extensions.ts'
+import { createTestExtensionHost, temp } from '../../../test/helpers.ts'
 import { whileHoldingLandingLock } from '../../workspaces/landing-lock.ts'
-import { conflictResolved, pickTarget, readConfig, Sync } from '../sync.ts'
-import { inputOf } from '../server.ts'
+import { conflictResolved, pickTarget, readConfig, stateDirOf, Sync } from '../sync.ts'
+import { inputOf, restartAfterMerge } from '../server.ts'
 
 const git = (cwd: string, ...args: string[]) =>
   runGit(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args)
@@ -535,4 +537,55 @@ it('waits for a landing that holds the landing lock, then leaves the clone it mo
   expect(await git(clone, 'log', '-1', '--format=%P', await originHead(clone))).toBe(
     `${before} ${await head(up)}`,
   )
+})
+
+// 2026-12-27: a merge of package updates announced a restart, but the host kept running on the old packages.
+it('a merge that changes only the lockfile restarts the host that syncs, once', async () => {
+  const { up, clone, sync, config, dir } = await setup({ autoMerge: true, autoRestart: true })
+  const installed = join(clone, 'node_modules/.pnpm/lock.yaml')
+  await mkdir(join(clone, 'node_modules/.pnpm'), { recursive: true })
+  await writeFile(installed, 'v1')
+  const beforeBoot = new Date(performance.timeOrigin - 60_000)
+  await utimes(installed, beforeBoot, beforeBoot)
+  const hostOf = (projectRoot: string) => {
+    const restart = vi.fn<ExtensionHost['restart']>(
+      async () => 'A core swap is already in progress',
+    )
+    const resources = new Map<string, unknown>()
+    const host = createTestExtensionHost({
+      userHome: dir,
+      ultimateRoot: clone,
+      projectRoot,
+      coreChanged: () => false,
+      need: () => ({ whileHoldingLandingLock }),
+      resource<T>(key: string, create: () => T): T {
+        if (!resources.has(key)) resources.set(key, create())
+        return resources.get(key) as T
+      },
+      restart,
+      notice: vi.fn<ExtensionHost['notice']>(),
+    })
+    return { host, restart }
+  }
+  const syncing = hostOf(clone)
+  const otherProject = hostOf(up)
+  await rememberBootPackages(syncing.host)
+  await rememberBootPackages(otherProject.host)
+
+  await commit(up, 'pnpm-lock.yaml', 'v2')
+  expect((await sync.check(await config(), false))!.text).toMatch(/the host restarts by itself/)
+  await writeFile(installed, 'v2')
+  const stateDir = stateDirOf(dir)
+  await mkdir(stateDir, { recursive: true })
+  await writeFile(join(stateDir, 'status.json'), JSON.stringify(await sync.status()))
+  await writeFile(
+    join(dir, '.ultimate/settings.json'),
+    JSON.stringify({ upstreamSync: { autoRestart: true } }),
+  )
+
+  await restartAfterMerge(otherProject.host)
+  expect(otherProject.restart).not.toHaveBeenCalled()
+  await restartAfterMerge(syncing.host)
+  await restartAfterMerge(syncing.host)
+  expect(syncing.restart).toHaveBeenCalledOnce()
 })

@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Message } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -7,15 +7,15 @@ import { defineTask } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeAll, expect } from 'vitest'
 import { context } from '../../../server/harness.ts'
-import { branchProbe, fauxServer, post, sourceCopy, temp } from '../../../test/helpers.ts'
+import { branchProbe, fauxServer, post, temp } from '../../../test/helpers.ts'
 
-// Shared by the lineage test files: importing this registers their source fixture and server cleanup.
-let ultimateRoot: string
+// Shared by the lineage test files: importing this registers their project and server cleanup.
+let projectRoot: string
 beforeAll(async () => {
-  ultimateRoot = await sourceCopy(await temp())
-  await branchProbe(ultimateRoot)
+  projectRoot = await temp()
+  await branchProbe(projectRoot)
   await writeFile(
-    join(ultimateRoot, '.ultimate/settings.json'),
+    join(projectRoot, '.ultimate/settings.json'),
     JSON.stringify({
       summaryModel: 'unavailable/test',
       extensions: { enable: ['subagents'] },
@@ -25,7 +25,7 @@ beforeAll(async () => {
 
 export type Server = Awaited<ReturnType<typeof fauxServer>>
 export const servers: Server[] = []
-// Each test owns its durable home; share only the read-only source fixture.
+// Each test owns its durable home; share only the read-only project.
 afterEach(async () => {
   for (const server of servers.splice(0)) await server.close()
 })
@@ -49,7 +49,7 @@ export function section(server: Server, id: ConversationId) {
  */
 export async function fixture(reopen?: string) {
   const home = reopen ?? (await temp('ultimate-lineage-'))
-  const server = await fauxServer({ ultimateRoot, home, userHome: home })
+  const server = await fauxServer({ ultimateRoot: resolve('.'), projectRoot, home, userHome: home })
   servers.push(server)
   const requests: Message[][] = []
   const condensed: string[] = []

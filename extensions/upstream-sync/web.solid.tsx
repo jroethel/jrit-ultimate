@@ -119,7 +119,7 @@ function SyncHelp(props: { at: string; timeZone: string; retries: number; delay:
           <ol class="grid gap-0.5">
             <HelpRow name="auto-merge">merges without asking; the checks still run</HelpRow>
             <HelpRow name="auto-restart">
-              restarts the host after a merge that changed the core
+              restarts the host after a merge that changed the core or the packages
             </HelpRow>
             <HelpRow name="Merge">
               <code>approve</code>: the same as telling @ultimate “merge” or answering in the Inbox
@@ -152,8 +152,8 @@ function SyncHelp(props: { at: string; timeZone: string; retries: number; delay:
               reason shown: a dirty clone, one behind origin, or a fetch that failed every retry
             </HelpRow>
             <HelpRow name="merged">
-              core changed: Restart now (update item, status line); other machines update their
-              clones
+              core or packages changed: Restart now (update item, status line); other machines
+              update their clones
             </HelpRow>
           </ol>
         </HelpPart>
@@ -565,7 +565,7 @@ function SyncPanel() {
               <span>
                 Auto-restart
                 <span class="block font-mono text-[11px] text-muted-foreground">
-                  {data().autoRestart ? 'restarts after a core merge' : 'you click Restart now'}
+                  {data().autoRestart ? 'restarts when a merge needs it' : 'you click Restart now'}
                 </span>
               </span>
               <Switch

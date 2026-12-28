@@ -6,7 +6,9 @@ import { defineExtension } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { ignoring, isMissing } from '../../lib/errors.shared.ts'
+import { contains } from '../../lib/git.ts'
 import { readJson } from '../../lib/json-file.ts'
+import { installOwedPackages, packagesChanged } from '../../lib/packages.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { deadline, every } from '../../lib/timers.shared.ts'
 import { PauseApi } from '../pause/api.ts'
@@ -170,17 +172,28 @@ async function deliver(host: ExtensionHost, messages: Message[]) {
     )
 }
 
-async function restartAfterMerge(host: ExtensionHost) {
+export async function restartAfterMerge(host: ExtensionHost) {
   const dir = stateDir(host)
   const status = await readJson<Status | undefined>(join(dir, 'status.json'), undefined)
   if (status?.state !== 'merged' || !status.restart || !status.merge) return
   if (status.migrations?.length) return
   const settings = await readSettings(userSettingsPath(host.userHome))
   const autoRestart = (settings.upstreamSync as { autoRestart?: unknown } | undefined)?.autoRestart
-  if (autoRestart !== true || !host.coreChanged()) return
+  if (autoRestart !== true) return
   const marker = join(dir, 'restarted')
   if ((await readFile(marker, 'utf8').catch(ignoring(isMissing))) === status.merge) return
+  if (await syncOf(host).inactive()) return
+  const root = host.ultimateRoot
+  if (!(await contains(root, status.merge, 'HEAD'))) return
+  const installError = await installOwedPackages(root).then(() => undefined, String)
   await writeFile(marker, status.merge)
+  if (installError) {
+    host.notice(
+      `No restart after the upstream merge, its packages did not install. Run pnpm install in ${root}, then Restart now on the update item: ${installError}`,
+    )
+    return
+  }
+  if (!host.coreChanged() && !(await packagesChanged(host))) return
   const error = await host.restart(async () => {})
   if (error && !error.startsWith('A core swap is already in progress'))
     host.notice(`Restart after the upstream merge failed: ${error}`)

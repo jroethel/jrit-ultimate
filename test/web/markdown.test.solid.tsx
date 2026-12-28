@@ -161,6 +161,52 @@ it('tells an inline code renderer when its span sits in a link', () => {
   }
 })
 
+it('links inline code that is one web address, keeping the code, and leaves other code plain', () => {
+  const addresses = [
+    'http://intranet/home',
+    'http://127.0.0.1:4000/a?b=c#d',
+    'https://example.com/a...b',
+  ]
+  const plain = [
+    'curl http://intranet/home',
+    'http://<host>/x',
+    'https://…',
+    'https://...',
+    'https://example.com/{id}',
+    'http://intranet:PORT',
+    'javascript:alert(1)',
+    'ftp://example.com',
+    'example.com',
+  ]
+  const spans = [...addresses, ...plain].map((code) => `\`${code}\``).join(' and ')
+  const view = renderSolid(() => (
+    <Markdown
+      text={`${spans}\n\n[\`https://a.example\`](https://b.example/x)\n\n\`\`\`\nhttp://intranet/home\n\`\`\``}
+    />
+  ))
+  flush()
+  expect(
+    [...view.querySelectorAll('button.link')].map((link) => [
+      link.querySelector(':scope > code')?.textContent,
+      link.getAttribute('data-href'),
+    ]),
+  ).toEqual([
+    ...addresses.map((address) => [address, address]),
+    ['https://a.example', 'https://b.example/x'],
+  ])
+  expect([...view.querySelectorAll('p > code')].map((code) => code.textContent)).toEqual(plain)
+})
+
+it('keeps a linked address in place while the reply streams on', () => {
+  const [text, setText] = createSignal('See `http://intranet/home`')
+  const view = renderSolid(() => <Markdown streaming text={text()} />)
+  flush()
+  const code = view.querySelector('button.link code')!
+  setText('See `http://intranet/home`, checked **just')
+  flush()
+  expect(view.querySelector('button.link code')).toBe(code)
+})
+
 it('falls back to the core rendering when an extension renderer throws', () => {
   const Broken: CodeBlockRenderer = () => {
     throw new Error('broken')
