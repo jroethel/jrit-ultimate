@@ -32,6 +32,10 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     if (path === '/api/extensions/conversations/actions/conclude')
       return harness.conclude(JSON.parse(init!.body as string))
     if (path === '/api/extensions/goal/actions/open') return Response.json({ result: harness.goal })
+    if (path === '/api/extensions/instance/actions/list')
+      return Response.json({
+        result: harness.previewOf ? [{ conversationId: harness.previewOf, running: true }] : [],
+      })
     return harness.server?.handle(path, init) ?? Response.json({ ok: true })
   })
   const store = createStore({
@@ -58,9 +62,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import { shellKeys } from '../../../../web/src/sdk/actions.ts'
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { ExtensionName, provide, ROOT, usePanels } from '@/sdk/solid'
+import { ExtensionName, ROOT, usePanels } from '@/sdk/solid'
 import { MessagesDoc } from '../../../messages/refs.ts'
-import { PreviewUp } from '../../../sidebar/ui.solid.tsx'
 import { EndDialog } from '../../end.solid.tsx'
 import { SidebarThreads } from '../../rows.solid.tsx'
 import threadsWeb from '../../web.solid.tsx'
@@ -70,6 +73,7 @@ harness.server = server
 const source = parseConversationId(2)
 const first = parseConversationId(6)
 const second = parseConversationId(7)
+const helper = parseConversationId(8)
 const at = parseEntryId(1)
 const stream = () => harness.sources.at(-1)!
 
@@ -90,6 +94,7 @@ function list(busy: boolean) {
       forkOf: { conversationId: source, at },
       branchOf: { conversationId: source, at },
     })),
+    { id: helper, busy: false, title: 'Helper', parentConversationId: first },
   ])
   flush()
 }
@@ -168,9 +173,7 @@ beforeEach(async () => {
   await registry.setLoaders({
     'extensions/threads/web.solid.tsx': async () => ({ default: threadsWeb }),
     'extensions/goal/web.solid.tsx': async () => ({ default: {} }),
-    'extensions/instance/web.solid.tsx': async () => ({
-      default: { provides: [provide(PreviewUp, (id) => () => id() === harness.previewOf)] },
-    }),
+    'extensions/instance/web.solid.tsx': async () => ({ default: {} }),
   })
   uiState.restarted()
   harness.stored = {}
@@ -229,6 +232,11 @@ it.each<[string, () => void, string]>([
   [
     'a thread with a running preview',
     () => void (harness.previewOf = first),
+    'A preview it started is running',
+  ],
+  [
+    "a thread with its subagent's preview",
+    () => void (harness.previewOf = helper),
     'A preview it started is running',
   ],
 ])('asks before ending %s, and Cancel keeps it', async (_name, seed, warning) => {

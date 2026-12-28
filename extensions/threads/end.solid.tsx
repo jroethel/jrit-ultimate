@@ -1,5 +1,4 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { createSignal, flush } from 'solid-js'
 import {
   api,
   events,
@@ -7,19 +6,20 @@ import {
   ROOT,
   touchKeyboard,
   uncoveredComposer,
+  useConversations,
   useDocOf,
   useEnabled,
   useEvent,
-  useProvided,
   writerNow,
   writingAs,
 } from '@/sdk/solid'
 import { openQuestion } from '../../lib/message-state.shared.ts'
 import type { Underway } from '../../lib/underway.shared.ts'
-import { ConcludeAction } from '../conversations/ui.solid.tsx'
+import { ConcludeAction, hiddenConversationIds } from '../conversations/ui.solid.tsx'
 import { OpenGoalAction } from '../goal/refs.ts'
+import { ListAction } from '../instance/refs.ts'
 import { MessagesDoc, useUnderway } from '../messages/ui.solid.tsx'
-import { ConcludeDialog, PreviewUp, useConclude } from '../sidebar/ui.solid.tsx'
+import { ConcludeDialog, useConclude } from '../sidebar/ui.solid.tsx'
 import { useOpenThread } from './state.solid.tsx'
 
 const END = 'threads:end'
@@ -38,11 +38,11 @@ const short = (text: string) =>
 
 export function EndDialog() {
   const underway = useUnderway()
+  const conversations = useConversations()
   const goals = useEnabled('goal')
+  const instances = useEnabled('instance')
   const { forget } = useOpenThread()
   const messages = useDocOf(() => ROOT, MessagesDoc)
-  const [asked, setAsked] = createSignal<ConversationId>()
-  const previewUp = useProvided(PreviewUp, asked)
   let ending: Ending | undefined
   let ended = false
   let opener: HTMLElement | null = null
@@ -58,6 +58,9 @@ export function EndDialog() {
   const concluding = useConclude({
     words: { act: 'End thread', acting: 'Ending…', checks: 'open work' },
     stops: async (id) => {
+      const tree = hiddenConversationIds(conversations(), [id])
+      const previews = instances() ? await api.action(ListAction) : []
+      const previewUp = previews.some((item) => item.running && tree.has(item.conversationId))
       const goal = goals() ? await api.action(OpenGoalAction, { id }) : null
       const work = underway(id)
       const questions = (messages()?.messages ?? []).filter(
@@ -65,7 +68,7 @@ export function EndDialog() {
       ).length
       return [
         ...(work ? [stopping[work]] : []),
-        ...(previewUp() ? ['A preview it started is running. Ending stops it.'] : []),
+        ...(previewUp ? ['A preview it started is running. Ending stops it.'] : []),
         ...(goal
           ? [
               `Its goal is still open: “${short(goal.text)}”. Ending the thread ends the goal too, and resuming the thread doesn't bring it back.`,
@@ -80,18 +83,16 @@ export function EndDialog() {
     },
     conclude: async (id) => {
       const who = writerNow()
-      const { source } = ending!
+      const source = conversations().find((item) => item.id === id)?.forkOf?.conversationId
       await api.action(ConcludeAction, { ids: [id] })
       ended = true
-      writingAs(who, () => forget(source, id))
+      writingAs(who, () => source !== undefined && forget(source, id))
       focusTarget()?.focus()
     },
   })
   useEvent(END, (data) => {
     ending = data as Ending
     ended = false
-    setAsked(ending.thread)
-    flush()
     opener = document.activeElement as HTMLElement | null
     void concluding.request(ending.thread)
   })
