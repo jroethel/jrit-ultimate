@@ -403,11 +403,15 @@ function ComposerEditor(props: { dock?: boolean }) {
         conversation={id()}
         draft={id()}
         hint={
-          <Show when={busy() && !target()}>
-            <span class="group-has-[:placeholder-shown]/keel:hidden pointer-coarse:hidden @max-md:hidden">
-              <Kbd>{keys.send()}</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up
+          busy() && !target() ? (
+            <span class="group-has-[:placeholder-shown]/keel:hidden pointer-coarse:hidden">
+              <Kbd>{keys.send()}</Kbd> steer
+              <span class="@max-md:hidden">
+                {' · '}
+                <Kbd>{alt} ↵</Kbd> follow-up
+              </span>
             </span>
-          </Show>
+          ) : undefined
         }
         id={scoped === null ? 'composer-input' : `composer-input-${scoped}`}
         loading={loading()}

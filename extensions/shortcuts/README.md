@@ -18,7 +18,8 @@ The entry `text.send` is not a command: `"mod+enter"` makes Enter start a new li
 sends. Without it (or with `"enter"`) Enter sends and Shift+Enter starts a new line; ⌘/Ctrl+Enter sends in both. On a
 touch keyboard Return always starts a new line. Every multi-line field whose text is sent follows it, by asking
 `sendsText(event)` from `@/sdk/solid`: `PromptBox` does, and a `Textarea` with `submits` presses its form's submit
-button. `useSendHint()` gives the keys to show. One-line fields and editors of long text (an agent's instructions and
+button. `useSendHint()` gives the keys to show. The main chat box shows them while it has focus, only the
+sending one where it is narrow. One-line fields and editors of long text (an agent's instructions and
 description, a hook's text) don't follow it. `reset {}` puts it back to Enter sends.
 
 ## Actions

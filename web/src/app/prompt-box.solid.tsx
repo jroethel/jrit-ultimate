@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu.solid.tsx'
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Textarea } from '@/components/ui/input.solid.tsx'
+import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Provided } from '../sdk/parts.solid.tsx'
 import { escapeHeld } from '../sdk/shortcuts.ts'
 import type { PromptBoxProps } from '../sdk/types.ts'
@@ -387,7 +388,16 @@ export function PromptBox(props: PromptBoxProps) {
       </Show>
     </Button>
   )
-  const status = () => value().error ?? props.blocked ?? props.hint
+  const sendHint = () => (
+    <span class="hidden not-pointer-coarse:group-focus-within/keel:inline" data-ui="send-hint">
+      <Kbd>{keys.send()}</Kbd> send
+      <span class="@max-md:hidden">
+        {' · '}
+        <Kbd>{keys.newLine()}</Kbd> new line
+      </span>
+    </span>
+  )
+  const status = () => value().error ?? props.blocked ?? props.hint ?? sendHint()
   const editorWithHeard = () => (
     <div class={cn('grid', minimal() && 'min-w-48 flex-1')}>
       {textarea()}

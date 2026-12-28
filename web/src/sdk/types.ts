@@ -523,7 +523,7 @@ export interface PromptBoxProps {
   followUp?: boolean
   /** Controls at the start of the box's row (model, thinking). */
   toolbar?: JSX.Element
-  /** Quiet text before the row's buttons while there is no error. */
+  /** Quiet text before the row's buttons while there is no error; default the keys that send, while the box has focus. */
   hint?: JSX.Element
   /** Buttons before send (stop). */
   actions?: JSX.Element

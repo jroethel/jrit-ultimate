@@ -213,6 +213,23 @@ it('sends on ⌘/Ctrl+Enter only once Enter starts a new line, and still queues 
   ])
 })
 
+it('names the keys that send now, and the ones that steer while a run is busy', async () => {
+  await show(8)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const hint = () => container.querySelector('[data-ui="send-hint"]')?.textContent
+  expect(hint()).toBe('↵ send · Shift ↵ new line')
+  setShortcuts({ [SEND_TEXT]: 'mod+enter' })
+  flush()
+  expect(hint()).toBe('Ctrl ↵ send · ↵ new line')
+  await show(8, { 'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } } })
+  await settle()
+  flush()
+  expect(hint()).toBeUndefined()
+  expect(container.textContent).toContain('Ctrl ↵ steer · Alt ↵ follow-up')
+})
+
 it('starts a new line on Return behind a touch keyboard', async () => {
   vi.stubGlobal('matchMedia', () => ({
     matches: true,
