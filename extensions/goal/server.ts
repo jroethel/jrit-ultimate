@@ -19,7 +19,7 @@ import { AutomationsApi } from '../automations/api.ts'
 import { Concluded, ConversationsApi, Thread } from '../conversations/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { syncReminder } from './reminder.ts'
-import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
+import { EndAction, GoalDoc, ImagesAction, OpenGoalAction, StartAction } from './refs.ts'
 import type { Criterion, Decision, Ending, Goal, Task } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -391,6 +391,12 @@ export const actions = {
       await goalNotice(host, tx, ultimate, 'goal.report', goal)
       await syncGoalReminder(host, tx, ultimate, goal.id)
       return goal
+    }, context),
+  ),
+  open: implementAction(OpenGoalAction, (args, { host }) =>
+    host.harness().commit(async (tx) => {
+      const goal = await openGoal(tx, parseConversationId(Number(field(args, 'id'))))
+      return goal ? detachGoal(goal) : null
     }, context),
   ),
   images: implementAction(ImagesAction, async (args, { host, conversationId }) =>

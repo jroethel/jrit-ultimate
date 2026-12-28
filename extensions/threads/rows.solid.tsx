@@ -19,6 +19,7 @@ import { featureAccent } from '../../lib/conversation-ref.web.ts'
 import { FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
 import { handoffOf } from '../lineage/ui.solid.tsx'
 import { AnchorScope, USER_BUBBLE_BORDER } from './anchor.solid.tsx'
+import { endThread } from './end.solid.tsx'
 import { StartEntry } from './entries.shared.ts'
 import { opensThread } from './note.solid.tsx'
 import {
@@ -81,7 +82,7 @@ function ReplyRows(props: {
             data-ui="transcript-meta"
             onClick={() => open(props.conversation, { thread: thread().id })}
             size={null}
-            title={closed() ? 'Open the closed thread' : 'Open the thread beside this one'}
+            title={closed() ? 'Open the ended thread' : 'Open the thread beside this one'}
             variant={null}
           >
             <MessagesSquare
@@ -116,7 +117,7 @@ function ReplyRows(props: {
             </Show>
             <span class="min-w-0 truncate text-foreground/80">{thread().title ?? 'Thread'}</span>
             <Show when={closed()}>
-              <span class="shrink-0 text-muted-foreground/60">· closed</span>
+              <span class="shrink-0 text-muted-foreground/60">· ended</span>
             </Show>
             <Show when={!thread().busy && last()}>
               {(at) => (
@@ -334,12 +335,12 @@ function SidebarThread(props: {
     )
   }
   return (
-    <li>
+    <li class="group/thread relative">
       <Button
         aria-current={active() ? 'true' : undefined}
         aria-label={`Open thread #${props.thread.id} of #${props.source}`}
         class={cn(
-          'flex h-5 w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-[0.6563rem] leading-4 font-normal text-muted-foreground/80 hover:text-foreground',
+          'flex h-5 w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-[0.6563rem] leading-4 font-normal text-muted-foreground/80 group-hover/thread:text-foreground pointer-coarse:h-8 pointer-coarse:pr-11',
           active() && 'text-foreground',
         )}
         data-feature={props.feature}
@@ -368,7 +369,19 @@ function SidebarThread(props: {
           {(tag) => <FeatureTag class="max-w-[45%] shrink-0" feature={tag()} />}
         </Show>
         <span class="min-w-0 flex-1 truncate text-left">{props.thread.title ?? 'Thread'}</span>
-        <span class="shrink-0 text-muted-foreground/50">#{props.thread.id}</span>
+        <span class="shrink-0 text-muted-foreground/50 pointer-fine:group-focus-within/thread:invisible pointer-fine:group-hover/thread:invisible">
+          #{props.thread.id}
+        </span>
+      </Button>
+      <Button
+        aria-label={`End thread #${props.thread.id} of #${props.source}`}
+        class="invisible absolute inset-y-0 right-0 h-auto rounded-sm px-1.5 font-mono text-[0.6563rem] font-normal text-muted-foreground group-focus-within/thread:visible group-hover/thread:visible pointer-coarse:visible pointer-coarse:px-2.5 hover:bg-sidebar-accent hover:text-foreground"
+        onClick={() => endThread({ source: props.source, thread: props.thread.id, from: 'row' })}
+        size={null}
+        title="End this thread: it leaves the sidebar, its line in the chat still opens it"
+        variant={null}
+      >
+        End
       </Button>
     </li>
   )

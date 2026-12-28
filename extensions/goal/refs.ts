@@ -71,6 +71,8 @@ export type GoalEntry = { goal: number }
 export const StartAction = actionRef<{ text: string; proposal?: string }, Goal>('goal', 'start')
 /** No arguments → the ended goal. Ends @ultimate's hands-off goal; it asks again as usual. */
 export const EndAction = actionRef<null, Goal>('goal', 'end')
+/** `{ id }` → conversation `id`'s open goal, or null: what would end with it. */
+export const OpenGoalAction = actionRef<{ id: ConversationId }, Goal | null>('goal', 'open')
 /** `{ goal, entry }` → the images of a decision's screenshot entry, on the calling conversation's goal. */
 export const ImagesAction = actionRef<
   { goal: number; entry: EntryId },
