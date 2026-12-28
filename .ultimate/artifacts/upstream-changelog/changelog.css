@@ -1,5 +1,3 @@
-@import url('archivo.css');
-
 :root {
   color-scheme: light dark;
   --page: light-dark(#f7f9fc, #171b22);
@@ -18,17 +16,31 @@
   --fork-wash: light-dark(#fff0d6, #2f230d);
   --fork-lit: light-dark(#a8620a, #f6a123);
 }
-[data-origin='upstream'] {
+[data-view='upstream'],
+.upstream {
   --own: var(--upstream);
   --own-ink: var(--upstream-ink);
   --own-wash: var(--upstream-wash);
   --own-lit: var(--upstream-lit);
 }
-[data-origin='fork'] {
+[data-view='fork'],
+.fork {
   --own: var(--fork);
   --own-ink: var(--fork-ink);
   --own-wash: var(--fork-wash);
   --own-lit: var(--fork-lit);
+}
+
+[data-view='all'],
+[data-view='setup'] {
+  --own: light-dark(#141a24, #0b0e13);
+  --own-ink: #ffffff;
+  --own-wash: light-dark(#e6eaf1, #262d3a);
+  --own-lit: var(--ink);
+}
+.setup {
+  --own: var(--field);
+  --own-ink: var(--ink);
 }
 
 * {
@@ -94,6 +106,10 @@ header {
   background: var(--own);
   color: var(--own-ink);
 }
+[data-view='all'] header {
+  border-bottom: 10px solid;
+  border-image: linear-gradient(90deg, var(--upstream) 50%, var(--fork) 50%) 1;
+}
 header > div,
 main {
   max-width: 76rem;
@@ -106,25 +122,31 @@ header > div {
 header :focus-visible {
   outline-color: currentColor;
 }
-.pages {
+.views {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin: 0 0 2rem -0.75rem;
 }
-.pages a {
+.views button {
+  min-height: 2.75rem;
   padding: 0.6rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
-  text-decoration: none;
+  cursor: pointer;
 }
-.pages a:hover {
+.views button:hover {
   text-decoration: underline;
-  text-decoration-color: currentColor;
+  text-underline-offset: 3px;
 }
-.pages [aria-current] {
+.views [aria-pressed='true'] {
   background: var(--own-ink);
-  color: light-dark(#141a24, #0f1216);
+  color: #141a24;
 }
-[data-origin='fork'] .pages [aria-current] {
+[data-view='fork'] .views [aria-pressed='true'] {
   color: #ffffff;
 }
 h1 {
@@ -140,7 +162,7 @@ header p {
   margin: 0;
 }
 
-/* the first look: what to try, and the map */
+/* the first look: the kinds and the map */
 .start {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
@@ -151,7 +173,7 @@ header p {
   margin: 0 0 1rem;
   font-size: 1.5rem;
 }
-.where > p {
+#where > p {
   margin: 0 0 1rem;
   color: var(--ink-2);
 }
@@ -166,7 +188,7 @@ header p {
   gap: 3px;
 }
 .map .tabs {
-  grid-template-columns: repeat(8, auto);
+  grid-template-columns: repeat(9, auto);
 }
 .map .body {
   grid-template: 5.5rem auto / 0.8fr 1fr 2.1fr 1fr;
@@ -182,19 +204,82 @@ header p {
 .map button {
   min-width: 0;
   min-height: 2.75rem;
-  padding: 0.3rem 0.4rem;
+  padding: 0.3rem 0.1rem;
   border: 0;
   background: var(--own-wash);
   color: var(--ink);
   font:
-    600 0.875rem/1.2 Archivo,
+    600 0.8125rem/1.2 Archivo,
     system-ui,
     sans-serif;
   cursor: pointer;
 }
-.map button b {
+.map button span {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 0.2rem;
+}
+.n {
+  min-width: 1.35rem;
+  padding: 0 0.3rem;
+  background: var(--own);
+  color: var(--own-ink);
+  font: 700 0.8125rem/1.35rem Archivo, system-ui, sans-serif;
+  text-align: center;
+}
+.key {
+  display: inline-block;
+  margin: 0.4rem 1rem 0 0;
+}
+.key .n {
+  display: inline-block;
+  min-width: 0;
+  width: 0.9rem;
+  height: 0.9rem;
+  padding: 0;
+  vertical-align: -0.1em;
+}
+.kinds {
+  display: grid;
+  gap: 3px;
+}
+.kinds button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--ink);
+  font: 400 1rem/1.35 Archivo, system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.kinds button:hover {
+  background: var(--own-wash);
+}
+.kinds small {
   display: block;
-  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.kinds [aria-pressed='true'],
+.kinds [aria-pressed='true']:hover,
+.map button[aria-pressed='true'][data-place] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--page);
+}
+.kinds [aria-pressed='true'] small {
+  color: inherit;
+}
+#both {
+  margin: 0.6rem 0 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
 }
 .map button:hover {
   text-decoration: underline;
@@ -205,20 +290,36 @@ header p {
   color: var(--ink-2);
   font-weight: 400;
 }
-.map button[aria-pressed='true'][data-place] {
+
+/* one change: whose, where, what */
+.entry {
+  display: grid;
+  grid-template-columns: 5.75rem 8.5rem minmax(0, 1fr);
+  gap: 0 1rem;
+  padding-block: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+.who {
+  align-self: start;
+  padding: 0.1rem 0.4rem;
   background: var(--own);
   color: var(--own-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
 }
-
-/* one thing you'll notice, with its spot on the screen */
-[data-at] {
-  display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
-  gap: 0 1rem;
-  padding-block: 0.7rem;
+.text mark {
+  padding: 0.05rem 0.4rem;
+  background: var(--ink);
+  color: var(--page);
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
-[data-at]:not([hidden]) ~ [data-at] {
-  border-top: 1px solid var(--line);
+.text small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.875rem;
 }
 .at {
   color: var(--ink-2);
@@ -258,156 +359,70 @@ header p {
   align-self: start;
   padding-top: 0.75rem;
 }
-.dates a {
+.dates button {
   display: block;
   padding: 0.3rem 0;
-  color: var(--ink-2);
-  text-decoration: none;
-}
-.dates a:hover {
-  color: var(--ink);
-  text-decoration: underline;
-}
-.dates .shows {
-  color: var(--ink);
-  font-weight: 700;
-}
-.dates p {
-  margin: 0.75rem 0 0;
-  color: var(--ink-2);
-  font-size: 0.875rem;
-  line-height: 1.4;
-}
-.found {
-  max-width: 47rem;
-  margin: 0 0 1rem;
-  padding: 1rem 1.25rem;
-  background: var(--own-wash);
-}
-.found button {
-  min-height: 2.75rem;
-  padding: 0.4rem 0.9rem;
-  border: 2px solid currentColor;
+  border: 0;
   background: none;
-  color: inherit;
-  font:
-    600 1rem Archivo,
-    system-ui,
-    sans-serif;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
 }
-.found span {
+.dates button:hover {
+  text-decoration: underline;
+}
+.try {
+  max-width: 60rem;
+  padding-bottom: 2rem;
+}
+.try h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+}
+.now {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1.5rem;
-  margin-top: 0.5rem;
+  gap: 0.5rem 1.25rem;
+  min-height: 2.75rem;
+  margin: 0 0 1rem;
+  font-weight: 600;
 }
-/* stays in its column when the dates are hidden */
-.updates > div {
-  grid-column: -2 / -1;
+.now button,
+#fall button {
+  min-height: 2.75rem;
+  padding: 0.3rem 0.9rem;
+  border: 2px solid currentColor;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#fall {
+  margin: 0 0 2rem;
+  color: var(--ink-2);
 }
 article {
-  max-width: 47rem;
-  padding-block: 1.25rem 2.5rem;
+  max-width: 52rem;
+  padding-block: 1.25rem 2rem;
 }
 article + article {
   border-top: 1px solid var(--line-strong);
 }
 article h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1.625rem;
-  letter-spacing: -0.015em;
-}
-article time {
-  display: block;
-  margin-bottom: 0.3rem;
-  color: var(--ink-2);
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-article.quiet {
-  padding-block: 0.9rem 1rem;
-}
-.quiet details {
-  margin-top: 0.5rem;
-}
-.quiet h2 {
-  margin-bottom: 0;
-}
-article.quiet h2 {
-  font-size: 1.1875rem;
-}
-article h3 {
-  margin: 1.25rem 0 0.4rem;
-  font-size: 1rem;
-}
-article > p,
-details p,
-details ul {
-  max-width: 40rem;
-}
-article > p {
-  margin: 0.75rem 0;
-}
-details {
-  margin-top: 1rem;
-  background: var(--field);
-  border: 1px solid var(--line);
-}
-summary {
-  padding: 0.6rem 1rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-summary:hover {
-  background: var(--own-wash);
-}
-details > :not(summary) {
-  margin-inline: 1rem;
-}
-details > :last-child {
-  margin-bottom: 1rem;
-}
-details ul {
-  padding-left: 1.1rem;
-  list-style: disc;
-}
-details li {
-  margin: 0.4rem 0;
-}
-article > .other {
-  max-width: none;
-  padding: 0.7rem max(1rem, 100% - 39rem) 0.7rem 1rem;
-}
-[data-origin='upstream'] .other {
-  background: var(--fork-wash);
-}
-[data-origin='fork'] .other {
-  background: var(--upstream-wash);
-}
-article footer {
-  margin-top: 0.9rem;
-  color: var(--ink-2);
-  font-size: 0.875rem;
+  margin: 0 0 0.25rem;
+  font-size: 1.375rem;
 }
 figure {
-  margin: 1.25rem 0;
+  margin: 0.75rem 0 0.25rem;
 }
 figure img {
   display: block;
   max-width: 100%;
-  height: auto;
+  max-height: 24rem;
   border: 1px solid var(--line-strong);
-}
-figure a {
-  display: block;
-}
-figcaption {
-  margin-top: 0.5rem;
-  color: var(--ink-2);
-  font-size: 0.9375rem;
 }
 
 /* how the two come together */
@@ -482,12 +497,8 @@ figcaption {
     position: static;
     gap: 0 1.25rem;
   }
-  .dates a {
+  .dates button {
     padding-block: 0.6rem;
-  }
-  .dates p {
-    flex-basis: 100%;
-    margin: 0.25rem 0 0.5rem;
   }
 }
 @media (max-width: 36rem) {
@@ -495,14 +506,14 @@ figcaption {
   main {
     padding-inline: 1rem;
   }
-  .pages {
+  .views {
     margin-bottom: 1.25rem;
   }
   .start {
     padding-block: 1.5rem 2rem;
   }
   .map .tabs {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
   .map .body {
     grid-template-columns: auto auto 1fr auto;
@@ -511,13 +522,25 @@ figcaption {
     padding-inline: 0.2rem;
     font-size: 0.8125rem;
   }
-  [data-at] {
-    grid-template-columns: 5.75rem minmax(0, 1fr);
-    gap: 0 0.75rem;
+  .views button {
+    padding-inline: 0.5rem;
   }
-  /* screenshots use the whole width, under their text */
-  figure {
-    margin-left: -6.5rem;
+  .entry {
+    grid-template-columns: 5.75rem minmax(0, 1fr);
+    gap: 0.35rem 0.75rem;
+  }
+  .entry .text {
+    grid-column: 1 / 3;
+  }
+  .entry .at {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .entry .at span {
+    flex-shrink: 0;
+    width: 2.5rem;
+    height: 1.6rem;
+    margin: 0;
   }
   .flow {
     grid-template: auto auto auto / 1fr 1fr;
