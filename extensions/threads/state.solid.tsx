@@ -3,6 +3,7 @@ import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-du
 import { createMemo } from 'solid-js'
 import type { Accessor } from 'solid-js'
 import {
+  closePanel,
   openPanel,
   ROOT,
   useAction,
@@ -78,6 +79,10 @@ export function useOpenThread() {
       openPanel(PANEL)
     },
     close: (source: ConversationId) => set(source, undefined),
+    forget: (source: ConversationId, thread: ConversationId) => {
+      if (viewing(thread)) closePanel()
+      if (threads()[source] === thread) setThreads(without(threads(), source))
+    },
   }
 }
 

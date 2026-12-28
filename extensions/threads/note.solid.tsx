@@ -131,7 +131,7 @@ function Posted(props: {
             data-ui="transcript-meta"
             onClick={() => open(props.entry.conversationId, { thread: props.thread })}
             size={null}
-            title={closed() ? 'Open the closed thread' : 'Open the thread beside this one'}
+            title={closed() ? 'Open the ended thread' : 'Open the thread beside this one'}
             variant={null}
           >
             <MessagesSquare
@@ -175,7 +175,7 @@ function Posted(props: {
               {(title) => <span class="min-w-0 truncate text-foreground/80">{title()}</span>}
             </Show>
             <Show when={closed()}>
-              <span class="shrink-0 text-muted-foreground/60">· closed</span>
+              <span class="shrink-0 text-muted-foreground/60">· ended</span>
             </Show>
             <Show when={!summary()?.busy && last()}>
               {(at) => (
@@ -247,7 +247,7 @@ function NoteLine(props: { entry: EntryRecord & { data: ThreadNote } }) {
           </Match>
           <Match when={note().event === 'closed'}>
             <MessagesSquare class="size-3 shrink-0" />
-            <span class="shrink-0">thread closed ·</span>
+            <span class="shrink-0">thread ended ·</span>
             <ConversationRef id={target()} title={title()} />
           </Match>
         </Switch>

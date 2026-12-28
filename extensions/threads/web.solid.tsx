@@ -32,6 +32,7 @@ import {
 } from '@/sdk/solid'
 import type { ComposerTarget, SolidComposerProps } from '@/sdk/solid'
 import { AnchorScope, RepliesDivider, ThreadAnchor } from './anchor.solid.tsx'
+import { EndDialog, endThread } from './end.solid.tsx'
 import { StartEntry } from './entries.shared.ts'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
@@ -301,14 +302,31 @@ function PanelHeader(props: {
       >
         of #{props.source}
       </Button>
+      <Show when={!closed() && props.thread}>
+        {(thread) => (
+          <Button
+            aria-label={`End thread #${thread()}`}
+            class="ml-auto"
+            onClick={() => endThread({ source: props.source, thread: thread(), from: 'panel' })}
+            size="xs"
+            title="End this thread: it leaves the sidebar, its line in the chat still opens it"
+            variant="outline"
+          >
+            End
+          </Button>
+        )}
+      </Show>
       <Button
         aria-label={props.thread ? `Hide thread #${props.thread}` : 'Discard new thread'}
-        class="ml-auto size-7 shrink-0 text-muted-foreground"
+        class={cn(
+          'size-7 shrink-0 text-muted-foreground',
+          (closed() || !props.thread) && 'ml-auto',
+        )}
         onClick={() => props.onClose()}
         size="icon"
         title={
           props.thread
-            ? 'Hide this panel; a running answer carries on'
+            ? 'Hide this panel; the thread stays open and a running answer carries on'
             : 'Discard: nothing was sent'
         }
         variant="ghost"
@@ -437,7 +455,7 @@ const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
 })
 
 export default defineWebExtension({
-  slots: { 'composer.top': [ModeToggle] },
+  slots: { 'composer.top': [ModeToggle], overlay: [EndDialog] },
   commands: [
     {
       id: 'threads.mode',

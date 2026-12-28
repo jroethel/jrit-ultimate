@@ -33,4 +33,5 @@ While a goal is open, the input that starts a run carries a hidden `goal.note` (
 
 - `start { text, proposal? }` → @ultimate's new hands-off goal; `proposal` is the id of the proposal's tool call.
 - `end` → the ended hands-off goal.
+- `open { id }` → a conversation's open goal, or null; ending a thread asks with it first.
 - `images { goal, entry }` → the images of a decision's screenshot entry, on the calling conversation's goal.

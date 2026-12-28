@@ -28,13 +28,13 @@ time), and a branch's own input does not reopen it. The panel's **X** only hides
 on, and the thread stays in the sidebar.
 
 **Notes in the source.** The source gets a one-line `threads.note` per event, placed without waking it: a thread
-started, it started a branch, a branch of it landed, it closed. They are the breadcrumbs main reads to know what its
+started, it started a branch, a branch of it landed, it ended. They are the breadcrumbs main reads to know what its
 threads are doing; the full story is in the thread.
 
 **UI.** The source's transcript shows "N replies · title" under the entry a thread forked from ("replying…" while it
-works, "· closed" once closed); it opens the thread in the right panel (`threads` panel, a sheet on a phone), with its
-own transcript and composer and a header naming the thread, its source and an X that hides it. An entry's **Thread** action
-opens the panel on a draft forked there: the message it replies to on top (`ThreadAnchor`, rendered like the source's
+works, "· ended" once ended); it opens the thread in the right panel (`threads` panel, a sheet on a phone), with its
+own transcript and composer and a header naming the thread and its source, with **End** and an X that
+only hides it. An entry's **Thread** action opens the panel on a draft forked there: the message it replies to on top (`ThreadAnchor`, rendered like the source's
 transcript, fetched from history when not loaded; a tool result shows the message that called it), a "0 replies"
 divider, and the composer (`ComposerRedirect` with its own draft key); sending starts the thread. On an entry that
 already has a thread it opens that one. A thread forked from an entry (`threads.start` with `replyTo`) starts with the
@@ -42,6 +42,9 @@ collapsed "Thread context" strip (`ThreadStartCard` in messages: the summary of 
 prompt, project memory and the context at start, with a Source button), then the same anchor, then a live "N replies"
 divider above its first message, an ordinary user turn. A thread started from the composer (without `replyTo`) shows
 only the strip above its first message. Threads get no fork line. The sidebar lists open threads under their source's
-row (`UnderRow`);
-a closed thread leaves it. `threads.note` entries render as one quiet line each in the source. Which thread or draft
-is open is kept per source in UI state (`ext.threads.open`, `ext.threads.draft`).
+row (`UnderRow`); an ended thread leaves it. **End** also shows in place of a row's `#id` on hover and keyboard focus, and always on touch.
+It concludes the thread (`end.solid.tsx`): at once when idle; otherwise the sidebar's `ConcludeDialog` first names what
+would stop or be lost: a running answer, subagents, background work, a preview it started, an open goal (goal's `open`),
+unanswered questions for the user, or unlanded work. Its panel then closes, and its "· ended" line in the source still
+opens it. `threads.note` entries render as one quiet line each in the source. Which thread or draft is open is kept per
+source in UI state (`ext.threads.open`, `ext.threads.draft`).
