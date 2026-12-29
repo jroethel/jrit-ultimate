@@ -122,7 +122,7 @@ function ModeToggle() {
       <Toggle
         aria-label="Start conversations in a thread"
         bind={[thread, set]}
-        class="ml-auto h-5 min-w-0 max-w-full shrink-[0.01] gap-1.5 rounded-full px-2 font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
+        class="ml-auto h-5 min-w-0 max-w-full shrink-[0.01] max-md:shrink gap-1.5 rounded-full px-2 font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
         size={null}
         title="While on, messages sent here start new threads beside this conversation, which carries on. Tab in the prompt box switches it (plain Tab only, not inside a menu)."
         variant="ghost"

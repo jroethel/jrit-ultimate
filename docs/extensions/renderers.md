@@ -182,7 +182,7 @@ ran on another model or thinking level than the one before it this way.
 
 ## Inbox renderers
 
-An optional `inbox` renderer wraps each queued composer input with `{ item, core, cancel }`. Return `core` for inputs you do not own; when replacing it, include `cancel` to retain core cancellation. Like entry renderers, the last facet in discovery order wins and runs behind an extension boundary with core fallback. Keep provenance and domain-specific UI in the extension. Contribute a component taking `SolidInboxProps` (`extensions/subagents/inbox.solid.tsx`).
+An optional `inbox` renderer wraps each queued composer input with `{ item, core, cancel }`. Return `core` for inputs you do not own; when replacing it, include `cancel` to retain core cancellation. Unlike entry renderers, inbox renderers do not compose: the last facet in discovery order wins and runs behind an extension boundary with core fallback. Keep provenance and domain-specific UI in the extension. Contribute a component taking `SolidInboxProps` (`extensions/subagents/inbox.solid.tsx`).
 
 ## Composer renderers
 

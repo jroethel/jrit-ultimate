@@ -215,6 +215,8 @@ function useSyncItems() {
             : current.layers?.length
               ? `touches ${current.layers.join(', ')}`
               : undefined,
+        needsAnswer:
+          current.state === 'conflict' ? !!resolved : !NOTHING_TO_CLICK.includes(current.state),
         pane,
       },
     ]

@@ -10,6 +10,7 @@ export type InboxItem = {
   tag: string
   title: string
   gist?: string
+  needsAnswer?: boolean
   pane: JSX.Element
 }
 

@@ -5,6 +5,7 @@ import {
   api,
   cn,
   formatAgo,
+  plural,
   showSurface,
   switchConversation,
   useEvent,
@@ -39,7 +40,7 @@ async function backToUltimate(source: string) {
   })
 }
 
-export function Zero(props: { filter: Filter }) {
+export function Zero(props: { filter: Filter; later?: number }) {
   return (
     <div class="flex min-h-0 flex-1 overflow-y-auto" data-inbox-zero>
       <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
@@ -47,9 +48,13 @@ export function Zero(props: { filter: Filter }) {
           <Check class="size-5 text-muted-foreground" />
         </span>
         <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em]">
-          {emptyWords[props.filter]}
+          {props.later ? 'Nothing needs your answer' : emptyWords[props.filter]}
         </h2>
-        <p class="mt-1 text-[0.875rem] text-muted-foreground">Every branch has what it needs.</p>
+        <p class="mt-1 text-[0.875rem] text-muted-foreground">
+          {props.later
+            ? `${plural(props.later, 'to-do')} left, for whenever you like.`
+            : 'Every branch has what it needs.'}
+        </p>
         <Button class="mt-6" onClick={(_, { source }) => backToUltimate(source)}>
           Back to @ultimate
         </Button>

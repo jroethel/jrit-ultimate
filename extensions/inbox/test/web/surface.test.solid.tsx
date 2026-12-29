@@ -27,7 +27,7 @@ vi.mock('../../ui.solid.tsx', () => ({
   Waiting: () => {
     const all = () =>
       inboxItems([], [], [{ id: 1, kind: 'todo', text: 'Water plants', owner: 'user', at: 1 }])
-    return { all, entries: all, closed: () => closedItems(harness.messages) }
+    return { all, entries: all, closed: () => closedItems(harness.messages), loaded: () => true }
   },
 }))
 
@@ -94,7 +94,7 @@ it('reads an answered question without moving the open item or offering to act o
   expect(container.querySelector('[data-inbox-row="7"]')?.textContent).toContain(
     'Blue · Dark, please',
   )
-  await press('Read Pick a colour (#7)')
+  await press('Read Which colour? (#7)')
   expect(pane().getAttribute('data-inbox-item')).toBe('7')
   for (const text of ['Which colour?', 'Blue', 'Skipped', 'Dark, please', 'A long intro'])
     expect(pane().textContent).toContain(text)
@@ -109,7 +109,7 @@ it('reads an answered question without moving the open item or offering to act o
     expect(pane().getAttribute('data-inbox-item')).toBe('todo:1')
   }
 
-  await press('Read Pick a colour (#7)')
+  await press('Read Which colour? (#7)')
   expect(pane().getAttribute('data-inbox-item')).toBe('7')
   events.emit('inbox:open', { key: 'todo:1' })
   await settle()
@@ -156,7 +156,7 @@ it('steps through every image of the question it shows', async () => {
   uiState.set('ext.board.filter', 'all')
   const container = renderSolid(() => <InboxSurface />)
   await settle()
-  for (const ref of ['Answered questions · 1', 'Read Pick a chart (#7)']) {
+  for (const ref of ['Answered questions · 1', 'Read Which chart? (#7)']) {
     expect(await agent.act({ steps: [{ ref, action: 'press' }] })).toMatchObject({ ok: true })
     await settle()
   }

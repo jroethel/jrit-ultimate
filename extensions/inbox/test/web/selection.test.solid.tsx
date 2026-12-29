@@ -23,7 +23,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import { uiState } from '../../../../web/src/sdk/client.ts'
 
-const entry = (key: string, at: number) => ({ key, at }) as Entry
+const entry = (key: string, at: number) => ({ key, at, item: {} }) as Entry
 const [a, b] = [entry('a', 10), entry('b', 20)]
 
 function load() {
@@ -32,7 +32,11 @@ function load() {
   function Probe() {
     const [entries, setEntries] = createSignal<Entry[]>([])
     show = setEntries
-    choose = useSelection(entries).setSelected
+    choose = useSelection(
+      entries,
+      () => 'all',
+      () => true,
+    ).setSelected
     return null
   }
   renderSolid(() => <Probe />)
