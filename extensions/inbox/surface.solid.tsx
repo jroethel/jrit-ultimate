@@ -2,7 +2,7 @@ import { Inbox as InboxGlyph } from '@lucide/solid'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { Header, Sidebar, useEvent, useNow, useSurface, useUiState, useViewport } from '@/sdk/solid'
 import { Badge, LinkOverlay, SidebarRow, Zero, showOnAppIcon } from './chrome.solid.tsx'
-import { FILTER, SURFACE, asFilter, filtered, toRow } from './items.web.ts'
+import { FILTER, SURFACE, asFilter, filtered, inGroups, toRow } from './items.web.ts'
 import type { Filter, Section } from './items.web.ts'
 import { AddTodo, Filters } from './filters.solid.tsx'
 import { History } from './history.solid.tsx'
@@ -12,14 +12,14 @@ import { useSelection } from './selection.solid.tsx'
 import { Waiting } from './ui.solid.tsx'
 
 export function InboxSurface() {
-  const { all, entries: waiting, closed, failures } = Waiting()
+  const { all, entries: waiting, closed, failures, loaded } = Waiting()
   const [stored] = useUiState<Filter>(FILTER, 'all')
   const filter = () => asFilter(stored())
-  const entries = createMemo(() => filtered(all(), filter()))
+  const entries = createMemo(() => inGroups(filtered(all(), filter())))
   const viewport = useViewport()
   const phone = () => viewport() !== 'desktop'
   const now = useNow(60_000)
-  const { item: live, selected, setSelected } = useSelection(entries)
+  const { item: live, selected, setSelected } = useSelection(entries, filter, loaded)
   const history = createMemo(() => filtered(closed(), filter()))
   const [pastKey, setPastKey] = createSignal<string>()
   const [unfolded, setUnfolded] = createSignal<readonly Section[]>([])
@@ -50,12 +50,18 @@ export function InboxSurface() {
     return entry ? [entry] : []
   })
   const pane = () => (
-    <For each={openItem()} keyed={(entry) => entry.key} fallback={<Zero filter={filter()} />}>
+    <For
+      each={openItem()}
+      keyed={(entry) => entry.key}
+      fallback={<Zero filter={filter()} later={entries().length} />}
+    >
       {(entry) => <Reading entry={entry()} now={now()} onBack={close} phone={phone()} />}
     </For>
   )
   const list = () => (
     <List
+      current={live()?.key}
+      grouped={filter() === 'all'}
       head={head()}
       onSelect={leavePast}
       past={past() && toRow(past()!)}

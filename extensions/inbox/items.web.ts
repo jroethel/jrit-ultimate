@@ -25,6 +25,8 @@ export type Entry = Anchor & { closed?: { at: number; reply?: Message } } & (
   )
 export const filters = ['all', 'question', 'todo'] as const
 export type Filter = (typeof filters)[number]
+export const groups = ['answer', 'look', 'later'] as const
+export type Group = (typeof groups)[number]
 export const asFilter = (stored: string): Filter =>
   filters.find((filter) => filter === stored) ?? 'all'
 type Sender = { conversation?: ConversationId; from?: string }
@@ -32,8 +34,8 @@ export type Row = Anchor &
   Sender & {
     tag: string
     title: string
+    group: Group
     gist?: string
-    more?: number
     message?: number
     todo?: number
     look?: Look
@@ -152,6 +154,15 @@ export const late = (look: Look | undefined, at: number, now: number) =>
   (look === undefined || look === 'question' || look === 'preview') &&
   now - at > WAIT_WARNING_AFTER_MS
 
+const isTodo = ({ key }: Anchor) => key.startsWith('todo:')
+const isQuestion = ({ key }: Anchor) => key.startsWith('message:')
+
+export const groupOf = (entry: Entry): Group =>
+  isQuestion(entry) || entry.item?.needsAnswer ? 'answer' : isTodo(entry) ? 'later' : 'look'
+
+export const inGroups = (entries: readonly Entry[]) =>
+  groups.flatMap((group) => entries.filter((entry) => groupOf(entry) === group))
+
 export const filterFor = (key: string): Filter => (key.startsWith('message:') ? 'question' : 'all')
 
 export const filtered = (entries: readonly Entry[], filter: Filter) =>
@@ -161,28 +172,44 @@ export const filtered = (entries: readonly Entry[], filter: Filter) =>
 
 const byAge = (a: Anchor, b: Anchor) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 
-export function shown<T extends Anchor>(entries: readonly T[], selected: Selection): T | undefined {
-  if (!selected) return entries[0]
+export function shown(
+  entries: readonly Entry[],
+  selected: Selection,
+  filter: Filter = 'all',
+): Entry | undefined {
+  const opensByItself = (entry: Entry) => filter === 'todo' || !isTodo(entry)
+  const first = inGroups(entries).find(opensByItself)
+  if (!selected) return first
+  const alike = entries.filter((entry) =>
+    isTodo(selected)
+      ? isTodo(entry)
+      : isQuestion(selected)
+        ? groupOf(entry) === 'answer'
+        : !isTodo(entry),
+  )
   return (
     entries.find((entry) => entry.key === selected.key) ??
-    entries.find((entry) => byAge(entry, selected) > 0) ??
-    entries.at(-1)
+    alike.find((entry) => byAge(entry, selected) > 0) ??
+    alike.at(-1) ??
+    first
   )
 }
 
 export const UNLOADED = 0
 
 export function selectionAfterChange(
-  entries: readonly Anchor[],
+  entries: readonly Entry[],
   selected: Selection,
+  filter: Filter = 'all',
 ): Selection | undefined {
   if (!selected) return undefined
   const entry = entries.find((candidate) => candidate.key === selected.key)
   if (entry) return entry.at === selected.at ? undefined : { ...selected, at: entry.at }
   const linkStillLoading = selected.at === UNLOADED
   if (linkStillLoading) return undefined
-  const successor = shown(entries, selected)
-  return successor && { key: successor.key, at: successor.at, open: selected.open }
+  const successor = shown(entries, selected, filter)
+  if (successor) return { key: successor.key, at: successor.at, open: selected.open }
+  return selected.open ? { ...selected, open: false } : undefined
 }
 
 export type CardMention = {
@@ -257,15 +284,17 @@ export const titleOf = (entry: Entry) =>
 export function toRow(entry: Entry): Row {
   const { key, message, item, closed } = entry
   const at = closed?.at ?? entry.at
-  const gist = message ? message.questions?.[0]?.text : item?.gist
+  const questions = message?.questions ?? []
+  const tag = tagOf(entry)
+  const asked = `${questions.length} questions`
   return {
     key,
     at,
     ...senderOf(entry),
-    tag: tagOf(entry),
-    title: readerText(titleOf(entry)),
-    gist: gist && readerText(gist),
-    more: Math.max(0, (message?.questions?.length ?? 0) - 1),
+    group: groupOf(entry),
+    tag: questions.length < 2 ? tag : tag === 'question' ? asked : `${tag} · ${asked}`,
+    title: readerText(questions[0]?.text ?? titleOf(entry)),
+    gist: item?.gist && readerText(item.gist),
     message: message?.id,
     todo: entry.own?.kind === 'todo' ? entry.own.id : undefined,
     look: lookOf(entry),

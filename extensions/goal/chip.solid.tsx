@@ -1,26 +1,35 @@
 import { Flag } from '@lucide/solid'
-import { For, Show, createSignal, onSettled } from 'solid-js'
+import { For, Show, createMemo, createSignal, onSettled } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import {
+  ParkedRuns,
   ROOT,
   api,
+  cn,
+  events,
   formatAgo,
   formatTime,
   plural,
   showSurface,
   switchConversation,
+  useConversationId,
   useDoc,
   useDocOf,
   useNow,
+  useProvided,
   writingAs,
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
+import { MessagesDoc } from '../messages/refs.ts'
+import { emptyMessages, useUnderway } from '../messages/ui.solid.tsx'
 import { StandingAction, StandingDoc } from '../subagents/refs.ts'
 import { CriterionRow, EndGoalButton } from './cards.solid.tsx'
 import { GoalDoc } from './refs.ts'
 import type { Goal, Task } from './refs.ts'
+import { goalState } from './state.web.ts'
+import type { GoalState } from './state.web.ts'
 
 export function useUltimate() {
   const standing = useDocOf(() => ROOT, StandingDoc)
@@ -49,36 +58,81 @@ const section = 'space-y-1 border-t border-border/70 px-3 py-2'
 const action =
   'h-7 gap-1.5 rounded-sm px-2 text-[length:inherit] font-normal text-muted-foreground hover:bg-accent hover:text-foreground'
 
+const amber = 'text-amber-700 dark:text-amber-300'
+const noneParked: ReadonlySet<never> = new Set()
+
+function useGoalState() {
+  const conversation = useConversationId()
+  const log = useDocOf(() => ROOT, MessagesDoc)
+  const underway = useUnderway()
+  const parked = useProvided(ParkedRuns, () => null)
+  return (goal: Goal) =>
+    goalState(goal, {
+      conversation: conversation(),
+      messages: (log() ?? emptyMessages).messages,
+      underway,
+      parked: parked() ?? noneParked,
+    })
+}
+
+const pillLook: Record<GoalState['is'], string> = {
+  you: cn('bg-amber-500/15 hover:bg-amber-500/25', amber),
+  working: 'bg-brand/10 text-foreground hover:bg-brand/20',
+  quiet: 'border border-dashed border-border text-muted-foreground',
+}
+
+function pillWords(state: GoalState, goal: Goal) {
+  if (state.is === 'you') return `waits on you: ${state.words}`
+  if (state.is === 'working')
+    return `${plural(state.running.length, 'task')} running · ${goal.text}`
+  return state.idle ? 'nothing running' : goal.text
+}
+
 export function GoalPill() {
   const doc = useDoc(GoalDoc)
   const goal = () => doc()?.goals.find((item) => !item.ended)
   const met = () => goal()?.criteria.filter((item) => item.status === 'met').length ?? 0
+  const stateOf = useGoalState()
+  const state = createMemo((): GoalState => {
+    const open = goal()
+    return open ? stateOf(open) : { is: 'quiet', idle: true }
+  })
   return (
     <Show when={goal()}>
       {(active) => (
         <Popover>
           <StatusPopoverTrigger
             aria-label={`${active().handsOff ? 'Hands-off goal' : 'Goal'}: ${active().text}`}
-            class="h-5 min-w-0 shrink rounded-full bg-muted/60 px-2 font-mono text-[0.6563rem] text-muted-foreground"
+            aria-description={pillWords(state(), active())}
+            class={cn(
+              'h-5 min-w-0 shrink rounded-full px-2 font-mono text-[0.6563rem]',
+              pillLook[state().is],
+            )}
             data-goal-pill={active().id}
+            data-goal-state={state().is}
           >
-            <Flag aria-hidden="true" class="size-3 shrink-0 text-brand" />
-            <span class="shrink-0 text-foreground/80">
-              {active().handsOff ? 'Hands-off' : `Goal ${active().id}`}
-            </span>
+            <Show
+              when={state().is === 'working'}
+              fallback={<Flag aria-hidden="true" class="size-3 shrink-0 opacity-70" />}
+            >
+              <span class="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand" />
+            </Show>
+            <span class="shrink-0">{active().handsOff ? 'Hands-off' : `Goal ${active().id}`}</span>
             <Show when={active().criteria.length}>
               <span class="shrink-0 tabular-nums">
                 · {met()}/{active().criteria.length}
               </span>
             </Show>
-            <span class="min-w-0 truncate font-sans text-[0.6875rem]">· {active().text}</span>
+            <span class="min-w-0 truncate font-sans text-[0.6875rem]">
+              · {pillWords(state(), active())}
+            </span>
           </StatusPopoverTrigger>
           <PopoverContent
             align="start"
-            class="flex max-h-(--available-height) w-96 flex-col p-0 font-mono text-[0.7188rem]"
+            class="flex max-h-(--available-height) w-96 max-w-(--available-width) flex-col p-0 font-mono text-[0.7188rem]"
             side="top"
           >
-            <GoalSummary goal={active()} />
+            <GoalSummary goal={active()} state={state()} />
           </PopoverContent>
         </Popover>
       )}
@@ -86,7 +140,7 @@ export function GoalPill() {
   )
 }
 
-function GoalSummary(props: { goal: Goal }) {
+function GoalSummary(props: { goal: Goal; state: GoalState }) {
   const now = useNow(60_000)
   const met = () => props.goal.criteria.filter((item) => item.status === 'met').length
   const count = () => props.goal.decisions.length
@@ -104,9 +158,9 @@ function GoalSummary(props: { goal: Goal }) {
       </div>
       <div class="min-h-0 overflow-y-auto">
         <GoalText text={props.goal.text} />
-        <Show when={props.goal.waiting}>
-          {(pause) => <p class={[section, 'text-warning']}>Waiting on you: {pause().reason}</p>}
-        </Show>
+        <div class={section} data-goal-now={props.state.is}>
+          <StateNow state={props.state} />
+        </div>
         <div class={section}>
           <div class={label}>
             Criteria
@@ -173,6 +227,44 @@ function GoalSummary(props: { goal: Goal }) {
         </div>
       </Show>
     </div>
+  )
+}
+
+function StateNow(props: { state: GoalState }) {
+  const you = () => (props.state.is === 'you' ? props.state : undefined)
+  return (
+    <Show
+      when={you()}
+      fallback={
+        <p class="font-sans text-[0.75rem] leading-snug text-muted-foreground">
+          {props.state.is === 'working'
+            ? `${plural(props.state.running.length, 'linked task')} running now.`
+            : props.state.is === 'quiet' && props.state.idle
+              ? 'Nothing is running in this conversation or in a linked task.'
+              : 'No open linked task is running. Other work is, and the app does not record whether it is for this goal.'}
+        </p>
+      }
+    >
+      {(wait) => (
+        <>
+          <p class={cn('font-sans text-[0.75rem] leading-snug', amber)}>
+            Waits on you: {wait().words}
+          </p>
+          <Show when={wait().message}>
+            {(message) => (
+              <Button
+                class="mt-0.5 h-auto font-sans text-[0.75rem] font-normal text-link"
+                onClick={() => events.emit('inbox:open', { key: `message:${message()}` })}
+                size={null}
+                variant={null}
+              >
+                Answer in the Inbox
+              </Button>
+            )}
+          </Show>
+        </>
+      )}
+    </Show>
   )
 }
 

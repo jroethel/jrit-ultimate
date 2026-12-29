@@ -23,7 +23,11 @@ While a goal is open, the input that starts a run carries a hidden `goal.note` (
 
 ## UI
 
-- One pill leads the `composer.top` row while the shown conversation has an open goal: `Goal N · met/total · text`, or `Hands-off` for a hands-off goal. It opens a popover with the goal, its criteria, its tasks (each linking its conversation), the latest decisions and, when hands-off, links to @ultimate and End hands-off.
+- One pill leads the `composer.top` row while the shown conversation has an open goal: `Goal N · met/total · …`, or `Hands-off` for a hands-off goal. It claims only what the app records (`state.web.ts`):
+  - amber, **waits on you: …**, while the goal is paused on the user or a conversation linked to an open task has a question open to them;
+  - filled with a pulsing dot, **N tasks running**, while a conversation linked to an open task has work under way;
+  - dashed and quiet otherwise: **nothing running**, or the goal's text while the conversation itself is busy. No run records whether it is for the goal, so the pill never says it is, nor that it is not.
+- The pill opens a popover with the goal, that state (with **Answer in the Inbox** for a question), its criteria, its tasks (each linking its conversation), the latest decisions and, when hands-off, links to @ultimate and End hands-off.
 - `goal.started`: the goal in the user's words, its criteria, the latest three decisions, the reminder's state and **End hands-off**; once ended, it points to the report.
 - `goal.report`: the outcome, the summary, the criteria and every decision with its time, its conversation, what was picked and why, and any screenshots.
 - `goal {action: 'propose'}`: the proposed goal in an editable field and **Start this goal**, disabled while @ultimate has a goal open.
