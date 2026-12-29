@@ -37,6 +37,7 @@ async function setup(
   await git(up, 'init', '-q', '-b', 'main')
   await commit(up, 'README.md', 'one')
   await runGit(dir, 'clone', '-q', '--bare', up, join(dir, 'fork.git'))
+  await git(up, 'checkout', '-q', '-b', 'durable')
   const clone = join(dir, 'clone')
   await runGit(dir, 'clone', '-q', join(dir, 'fork.git'), clone)
   await git(clone, 'remote', 'add', 'upstream', up)
@@ -130,12 +131,37 @@ it('freshness picks the newest commit old enough, and quiet waits for a 3 h paus
   await git(clone, 'fetch', '-q', 'upstream')
   const now = new Date('2026-11-30T11:00:00Z')
   const subject = async (sha?: string) => sha && git(clone, 'log', '-1', '--format=%s', sha)
-  expect(await subject(await pickTarget(clone, 'upstream/main', 'latest', now))).toBe('c.txt: new')
-  expect(await subject(await pickTarget(clone, 'upstream/main', '24h', now))).toBe('b.txt: day')
-  expect(await subject(await pickTarget(clone, 'upstream/main', '48h', now))).toBe('a.txt: old')
-  expect(await pickTarget(clone, 'upstream/main', 'quiet', now)).toBeUndefined()
+  expect(await subject(await pickTarget(clone, 'upstream/durable', 'latest', now))).toBe(
+    'c.txt: new',
+  )
+  expect(await subject(await pickTarget(clone, 'upstream/durable', '24h', now))).toBe('b.txt: day')
+  expect(await subject(await pickTarget(clone, 'upstream/durable', '48h', now))).toBe('a.txt: old')
+  expect(await pickTarget(clone, 'upstream/durable', 'quiet', now)).toBeUndefined()
   const later = new Date('2026-11-30T13:00:00Z')
-  expect(await subject(await pickTarget(clone, 'upstream/main', 'quiet', later))).toBe('c.txt: new')
+  expect(await subject(await pickTarget(clone, 'upstream/durable', 'quiet', later))).toBe(
+    'c.txt: new',
+  )
+})
+
+it('follows upstream durable when upstream main is an unrelated project, and refuses when durable is unrelated or gone', async () => {
+  const { up, clone, sync, config } = await setup({ autoMerge: true })
+  await commit(up, 'up.txt', 'theirs')
+  await git(up, 'checkout', '-q', '--orphan', 'new-app')
+  await commit(up, 'new-app.txt', 'unrelated')
+  await git(up, 'branch', '-f', 'main', 'new-app')
+  expect((await sync.check(await config(), false))!.text).toMatch(/^upstream-sync merged: 1 /)
+  expect(existsSync(join(clone, 'up.txt'))).toBe(true)
+  expect(existsSync(join(clone, 'new-app.txt'))).toBe(false)
+  expect(await originHead(clone)).toBe(await head(clone))
+
+  await git(up, 'branch', '-f', 'durable', 'new-app')
+  expect((await sync.check(await config(), false))!.text).toMatch(
+    /^upstream-sync refused: upstream\/durable shares no history .*UPSTREAM_BRANCH/,
+  )
+  await git(up, 'branch', '-D', 'durable')
+  expect((await sync.check(await config(), false))!.text).toMatch(
+    /^upstream-sync refused: upstream\/durable no longer exists/,
+  )
 })
 
 it('ask mode reports once and changes nothing; skip silences that range', async () => {
@@ -274,7 +300,7 @@ it('pushes before the fast-forward: when another machine merged the target first
   const before = await head(clone)
   const other = join(dir, 'other')
   await runGit(dir, 'clone', '-q', join(dir, 'fork.git'), other)
-  await git(other, 'pull', '-q', '--no-rebase', '--no-edit', up, 'main')
+  await git(other, 'pull', '-q', '--no-rebase', '--no-edit', up, 'durable')
   await writePrefs({ checks: [{ command: `git -C ${other} push -q origin main`, timeout: 30 }] })
   const message = await sync.check(await config(), false)
   expect(message!.text).toMatch(/^upstream-sync current: another machine merged/)

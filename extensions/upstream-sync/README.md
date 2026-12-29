@@ -19,11 +19,13 @@ for the next pass, and `restarted`.
 
 ## The daily check
 
-At `at` in `timeZone` it fetches `upstream` and `origin` and picks a target on `upstream/<branch>` by `freshness`:
+At `at` in `timeZone` it fetches `upstream` and `origin` and picks a target on `upstream/durable` by `freshness`:
 `latest` (newest), `quiet` (newest once upstream has not pushed for 3 h, else hourly retries), `24h` (default) or
 `48h` (newest first-parent commit at least that old). A failed fetch retries `fetchRetries` times (default 3),
 `fetchRetryDelay` seconds apart (default 3600), carrying an approve along; only a fetch that fails every retry is
-refused. A fetch of a GitHub origin retries over the other transport (SSH ↔ HTTPS).
+refused. A fetch of a GitHub origin retries over the other transport (SSH ↔ HTTPS). `durable` is upstream's branch for
+this app (`UPSTREAM_BRANCH` in `sync.ts`), since its `main` may become a project that shares no history with the fork;
+when the branch is gone or shares no history, the check is `refused` and says so.
 
 With `autoMerge` off (default) a new range is reported once and waits for Merge or Skip. On Merge (or with
 `autoMerge` on) it merges in the scratch worktree and runs the lander's checks there: `pnpm install
@@ -69,7 +71,8 @@ packages still owed, then restarts. A failed install leaves the host running, wi
 
 `upstreamSync` in `~/.ultimate/settings.json`, shared by the user's machines: `autoMerge` (false), `autoRestart`
 (false), `freshness` (`24h`), `timeZone` (`America/New_York`), `fetchRetries` (3), `fetchRetryDelay` (3600),
-`branch` (`main`) and `checks` (`[{ command, timeout, retry? }]`, default the lander's).
+`branch` (`main`, the clone's own branch and its push target on origin) and `checks`
+(`[{ command, timeout, retry? }]`, default the lander's).
 
 ## Messages to @ultimate
 

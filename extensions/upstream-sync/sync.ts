@@ -29,6 +29,7 @@ export const CHECKS: Check[] = [
   { command: 'pnpm check', timeout: 600 },
   { command: 'pnpm test:affected', timeout: 1200, retry: 1 },
 ]
+const UPSTREAM_BRANCH = 'durable'
 const QUIET_MS = 3 * 3600_000
 const RETRY_MS = 3600_000
 export const PUSH_RETRY_MS = 60_000
@@ -502,8 +503,10 @@ export class Sync {
         ? undefined
         : { id: messageId(full), text: `upstream-sync refused: ${message}` }
     }
+    let upstreamHead: string
     try {
       await git(clone, 'fetch', '--quiet', 'upstream')
+      upstreamHead = await git(clone, 'ls-remote', 'upstream', `refs/heads/${UPSTREAM_BRANCH}`)
       await fetchOrigin((...args) => git(clone, ...args))
     } catch (error) {
       const memory = await this.memory()
@@ -551,10 +554,20 @@ export class Sync {
     )
       return this.finishConflict(config, previous, base)
 
+    const upstream = `upstream/${UPSTREAM_BRANCH}`
+    const problem = !upstreamHead
+      ? 'no longer exists'
+      : (await tryGit(clone, 'merge-base', 'HEAD', upstream)).ok
+        ? undefined
+        : 'shares no history with this fork'
+    if (problem)
+      return refuse(
+        `${upstream} ${problem}, so nothing can be merged; set UPSTREAM_BRANCH in extensions/upstream-sync/sync.ts to the branch that carries this app, or turn the sync off in its panel`,
+      )
     const target =
       approved && (previous?.state === 'pending' || previous?.state === 'failed') && previous.target
         ? previous.target
-        : await pickTarget(clone, `upstream/${branch}`, config.freshness, this.now())
+        : await pickTarget(clone, upstream, config.freshness, this.now())
     if (!target) {
       await this.remember({ retryAt: this.now().getTime() + RETRY_MS })
       await this.setStatus(config, {
