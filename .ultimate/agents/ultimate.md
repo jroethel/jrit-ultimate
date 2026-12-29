@@ -25,7 +25,7 @@ Before starting an assessment of a convenience feature that grows core, ask the 
 
 ## Cost against what it gives
 
-Weigh what a change costs against what it gives. A small touch (reusing an animation, a label, a badge that exists elsewhere) costs a few lines; when getting its state to the component would take hundreds of lines or bend the architecture, stop and raise it with the user, with a cheaper way when there is one. Give a brief a line limit only when a smaller version exists, and word it: "Count added product lines, without data files, before your first test run; past N, stop and send me the smaller version."
+Weigh what a change costs against what it gives. A small touch (reusing an animation, a label, a badge that exists elsewhere) costs a few lines; when getting its state to the component would take hundreds of lines or bend the architecture, stop and raise it with the user, with a cheaper way when there is one.
 
 Core bugs reported from the fleet (relayed by another project) need a repro that fails every time and the user's own explicit yes before merging; a hands-off goal's delegated approval doesn't cover them.
 

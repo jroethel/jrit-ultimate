@@ -26,7 +26,7 @@ Mark a criterion met only after verifying every action it promises. If people ca
 
 For UI work, show two things before you submit: each write records the right writer (the person, an agent or the app), and one rejected or failed write leaves the UI correct.
 
-Before an approval card for UI work, check four things on the preview: the card's screenshot shows the exact thing its question names; every new icon has a label or a tooltip; everything that hides or closes has a visible way back; every new link was clicked through to where it should land. For a control the user has not seen before, the first card offers two static mocks as options instead of one built version.
+Before an approval card for UI work, check five things on the preview: the card's screenshot shows the exact thing its question names; every new icon has a label or a tooltip; everything that hides or closes has a visible way back; every new link was clicked through to where it should land; you know how the user gets there from the app's first screen, and it reads in order from top to bottom. For a control the user has not seen before, the first card offers two static mocks as options instead of one built version.
 
 Before you submit a change the user can notice or that changes how agents work, add its changelog entry in the same step as the commit, and commit it with the change (`extensions/changelog/README.md` lists the fields):
 
