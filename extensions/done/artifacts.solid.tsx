@@ -633,13 +633,18 @@ export function ArtifactsSurface() {
   const close = () => setSelected((value) => value && { ...value, open: false })
   const head = () => (
     <div class="flex flex-col gap-2 px-3 pt-3 pb-1">
-      <SearchBox
-        label="Artifacts"
-        phone={phone()}
-        placeholder="search titles, projects, file names"
-        query={query()}
-        setQuery={setQuery}
-      />
+      <div class="flex items-center gap-2">
+        <SearchBox
+          label="Artifacts"
+          phone={phone()}
+          placeholder="search titles, projects, file names"
+          query={query()}
+          setQuery={setQuery}
+        />
+        <Show when={phone()}>
+          <ViewControls phone />
+        </Show>
+      </div>
       <ScopeFilters pages={matching()} />
     </div>
   )
@@ -860,9 +865,11 @@ export function ArtifactsSurface() {
               <Library class="size-4 text-muted-foreground" />
               Artifacts
             </span>
-            <Fit narrow={<ViewControls compact phone={phone()} />}>
-              <ViewControls phone={phone()} />
-            </Fit>
+            <Show when={!phone()}>
+              <Fit narrow={<ViewControls compact phone={false} />}>
+                <ViewControls phone={false} />
+              </Fit>
+            </Show>
           </Header>
         </Show>
         {body()}

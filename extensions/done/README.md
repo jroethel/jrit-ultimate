@@ -115,8 +115,8 @@ The unread count is the Done tab's badge only: never the app icon, the Inbox cou
 **Artifacts** (`order: 12`, between Done and System) lists every published page this machine serves, in all three
 scopes (see the artifacts README), from the artifacts `list` action, polled every 30 s while the page is visible.
 It shares Done's search box (`/`) and Unread chip, has scope chips (All, Global, Local, Project) with counts, and
-List or Board (Columns or Rows) grouped by Date, Conversation, Project or Scope; phones show the list by date. A card
-shows the scope badge, project, time, title, page count and source conversation. The reading pane has **Open page**
+List or Board (Columns or Rows) grouped by Date, Conversation, Project or Scope; phones group by date, with the
+List/Board control beside the search box. A card shows the scope badge, project, time, title, page count and source conversation. The reading pane has **Open page**
 (the tailnet link over the tailnet), the source conversation, **Move to Global/Local**, the desktop and tailnet links
 and the folder to copy, and the other pages of a folder. **Keep** and **Delete** are there and on each card, which
 shows when a local page expires (amber in its last 7 days). Under the list, Undo follows a delete and **Trash** lists
