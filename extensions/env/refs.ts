@@ -9,6 +9,8 @@ export type EnvRow = {
   does: string
   /** Who reads it, and when. */
   who: string
+  /** What a saved value must be, for names whose reader refuses anything else. */
+  expects?: string
   /** What is used when it is not set. */
   default: string
   group: EnvGroup

@@ -1,11 +1,33 @@
 import type { EnvGroup, EnvRow } from './refs.ts'
 
+export type Check = (value: string) => boolean
+
 type Known = {
   name: string
+  expects?: string
   does: string
   who: string
   default: string
   group: EnvGroup
+}
+
+const positiveNumber: Check = (value) => /^\d+(\.\d+)?$/.test(value) && Number(value) > 0
+const workers: Check = (value) => /^[1-9]\d*%?$/.test(value)
+const zeroOrOne: Check = (value) => value === '0' || value === '1'
+const absolutePath: Check = (value) => value.startsWith('/')
+const urlWith =
+  (...protocols: string[]): Check =>
+  (value) =>
+    URL.canParse(value) && protocols.includes(new URL(value).protocol)
+
+export const checks: Record<string, Check> = {
+  ULTIMATE_BASH_TIMEOUT: positiveNumber,
+  ULTIMATE_CHROMIUM: absolutePath,
+  ULTIMATE_CHROMIUM_SANDBOX: zeroOrOne,
+  ULTIMATE_CLOUD_URL: urlWith('https:', 'http:', 'wss:', 'ws:'),
+  ULTIMATE_OPENAI_TEST_URL: urlWith('https:', 'http:'),
+  ULTIMATE_PARALLEL_TEST_URL: urlWith('https:', 'http:'),
+  VITEST_MAX_WORKERS: workers,
 }
 
 export const SECRET_NAMES = ['ULTIMATE_CLOUD_TOKEN', 'ULTIMATE_CLOUD_SNAPSHOT_KEY']
@@ -22,6 +44,7 @@ const CUSTOM: Omit<Known, 'name'> = {
 export const known: Known[] = [
   {
     name: 'ULTIMATE_BASH_TIMEOUT',
+    expects: 'a positive number of seconds, such as 600',
     does: 'The bash tool’s default timeout, in seconds, when a call passes none.',
     who: 'the bash tool, each call',
     default: '600',
@@ -29,6 +52,7 @@ export const known: Known[] = [
   },
   {
     name: 'ULTIMATE_CHROMIUM',
+    expects: 'an absolute path starting with /, such as /usr/bin/chromium',
     does: 'The browser tool’s Chromium executable, tried before the built-in lookup.',
     who: 'the browser tool, each launch',
     default: 'the first Chromium found: system Chrome, then Playwright’s',
@@ -36,6 +60,7 @@ export const known: Known[] = [
   },
   {
     name: 'ULTIMATE_CHROMIUM_SANDBOX',
+    expects: '0 (sandbox off) or 1 (sandbox on)',
     does: 'Set to 0 to run Chromium without its sandbox, for kernels that block it.',
     who: 'the browser tool, each launch',
     default: 'sandbox on',
@@ -43,6 +68,7 @@ export const known: Known[] = [
   },
   {
     name: 'ULTIMATE_CLOUD_URL',
+    expects: 'a URL starting with https://, http://, wss:// or ws://',
     does: 'Your cloud backup server. Overrides the Cloud section’s URL.',
     who: 'the cloud backup, each run',
     default: 'the Cloud section’s URL, else no backups',
@@ -57,6 +83,7 @@ export const known: Known[] = [
   },
   {
     name: 'ULTIMATE_OPENAI_TEST_URL',
+    expects: 'a URL starting with https:// or http://',
     does: 'Points watch_video at another OpenAI-compatible endpoint. A test override.',
     who: 'watch_video, each call',
     default: 'the OpenAI API',
@@ -64,6 +91,7 @@ export const known: Known[] = [
   },
   {
     name: 'ULTIMATE_PARALLEL_TEST_URL',
+    expects: 'a URL starting with https:// or http://',
     does: 'Points the web search and page tools at another server. A test override.',
     who: 'the web tools, each search',
     default: 'the Parallel API',
@@ -71,6 +99,7 @@ export const known: Known[] = [
   },
   {
     name: 'VITEST_MAX_WORKERS',
+    expects: 'a whole number of workers such as 4, or a percentage such as 50%',
     does: 'Caps the workers Vitest runs tests with; the two test configs name 8. A lower number keeps a machine with few performance cores responsive.',
     who: 'test runs, each suite',
     default: '8, from the test configs',

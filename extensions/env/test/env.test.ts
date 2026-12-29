@@ -156,3 +156,32 @@ it('says the settings file is not applied when its env block is malformed', asyn
     actions.view(null, { host: { userHome } } as unknown as ActionContext),
   ).rejects.toThrow('env must be an object of string values')
 })
+
+it('refuses a value its reader cannot use, naming what is expected', async () => {
+  const userHome = await home({ VITEST_MAX_WORKERS: 'many' })
+  const context = ctx(userHome)
+  const refuse = (name: string, value: string, expected: string) =>
+    expect(actions.set({ name, value }, context)).rejects.toThrow(expected)
+  await refuse('ULTIMATE_BASH_TIMEOUT', 'ten', 'a positive number of seconds')
+  await refuse('ULTIMATE_BASH_TIMEOUT', '0', 'a positive number of seconds')
+  await refuse('VITEST_MAX_WORKERS', '0', 'a whole number of workers')
+  await refuse('ULTIMATE_CHROMIUM_SANDBOX', 'no', '0 (sandbox off) or 1')
+  await refuse('ULTIMATE_CLOUD_URL', 'example.com', 'a URL starting with https://')
+  await refuse('ULTIMATE_OPENAI_TEST_URL', 'ftp://x', 'a URL starting with https:// or http://')
+  await refuse('ULTIMATE_CHROMIUM', 'chromium', 'an absolute path')
+  for (const [name, value] of [
+    ['ULTIMATE_BASH_TIMEOUT', '900'],
+    ['VITEST_MAX_WORKERS', '50%'],
+    ['ULTIMATE_CHROMIUM_SANDBOX', '0'],
+    ['ULTIMATE_CLOUD_URL', 'wss://backup.example.com'],
+  ])
+    await actions.set({ name, value }, context)
+  const view = await viewOf(userHome)
+  expect(row(view, 'VITEST_MAX_WORKERS')).toMatchObject({ saved: '50%' })
+  expect(row(view, 'ULTIMATE_BASH_TIMEOUT')!.expects).toContain('seconds')
+})
+
+it('still shows a value written into the file by hand that the panel would refuse', async () => {
+  const userHome = await home({ ULTIMATE_BASH_TIMEOUT: 'ten' })
+  expect(row(await viewOf(userHome), 'ULTIMATE_BASH_TIMEOUT')).toMatchObject({ saved: 'ten' })
+})

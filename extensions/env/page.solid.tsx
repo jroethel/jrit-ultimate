@@ -26,8 +26,9 @@ const SOURCE = { settings: 'your env settings', process: 'the environment at sta
 const link = 'h-auto font-mono text-[0.6875rem] font-normal text-link'
 const act = 'h-auto font-mono text-[0.6875rem] font-normal text-brand hover:underline'
 const plain = { class: link, size: null, variant: null } as const
-const quiet = `${act} text-muted-foreground hover:text-foreground`
+const quiet = `${act} min-h-8 px-2 text-muted-foreground hover:text-foreground`
 const heading = 'flex items-center gap-2 border-b border-border/60 pb-1.5 section-label'
+const valueLine = 'font-mono text-[0.7188rem] leading-snug break-words text-muted-foreground'
 const small = 'mt-1 text-[0.6875rem] leading-snug empty:hidden'
 const named = (label: string, of: string) => ({ 'aria-label': `${label}: ${of}`, children: label })
 const useView = () =>
@@ -80,31 +81,30 @@ function EditableRow(props: { row: EnvRow; refetch: () => Promise<unknown> }) {
   }
   return (
     <div class="border-b border-border/40 py-3 last:border-b-0">
-      <div class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
-        <span class="font-mono text-[0.75rem] font-medium break-all">{name}</span>
-        <span
-          class="ml-auto min-w-0 max-w-full truncate font-mono text-[0.7188rem] text-muted-foreground"
-          title={live(row())}
-        >
-          {live(row())}
+      <div class="flex items-start gap-2">
+        <span class="min-w-0 flex-1 pt-1.5 font-mono text-[0.75rem] font-medium break-all">
+          {name}
         </span>
-        <Button
-          {...plain}
-          class={quiet}
-          disabled={busy()}
-          onClick={() => setDraft(row().saved ?? row().value ?? '')}
-          {...named('Change', name)}
-        />
-        <Show when={row().saved !== null}>
+        <span class="flex shrink-0 items-center">
           <Button
             {...plain}
             class={quiet}
             disabled={busy()}
-            onClick={() => save(null)}
-            {...named('Remove', name)}
+            onClick={() => setDraft(row().saved ?? row().value ?? '')}
+            {...named('Change', name)}
           />
-        </Show>
+          <Show when={row().saved !== null}>
+            <Button
+              {...plain}
+              class={quiet}
+              disabled={busy()}
+              onClick={() => save(null)}
+              {...named('Remove', name)}
+            />
+          </Show>
+        </span>
       </div>
+      <p class={valueLine}>{live(row())}</p>
       <p class="text-[0.75rem] leading-snug text-muted-foreground">{row().does}</p>
       <p class={`${small} text-muted-foreground`}>{row().who}</p>
       <p class={`${small} text-muted-foreground`}>{savedLine(row())}</p>
@@ -117,6 +117,9 @@ function EditableRow(props: { row: EnvRow; refetch: () => Promise<unknown> }) {
           .join(' ')}
       </p>
       <Show when={draft() !== undefined}>
+        <p class={`${small} text-muted-foreground`}>
+          Expects {row().expects ?? 'any non-empty value'}.
+        </p>
         <div class="mt-2 flex max-w-xl flex-wrap items-center gap-1.5">
           <Input
             aria-label={`Value of ${name}`}
@@ -144,15 +147,8 @@ function ReadOnlyRow(props: { row: EnvRow }) {
   const shown = () => (row().group === 'secret' ? (row().set ? 'set' : 'not set') : live(row()))
   return (
     <div class="border-b border-border/40 py-3 last:border-b-0">
-      <div class="flex min-h-6 flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span class="font-mono text-[0.75rem] font-medium break-all">{row().name}</span>
-        <span
-          class="ml-auto min-w-0 max-w-full truncate font-mono text-[0.7188rem] text-muted-foreground"
-          title={row().value ?? undefined}
-        >
-          {shown()}
-        </span>
-      </div>
+      <span class="block font-mono text-[0.75rem] font-medium break-all">{row().name}</span>
+      <p class={valueLine}>{shown()}</p>
       <p class="text-[0.75rem] leading-snug text-muted-foreground">{row().does}</p>
       <p class={`${small} text-muted-foreground`}>{row().who}</p>
       <p class={`${small} text-warning`}>{row().problem}</p>

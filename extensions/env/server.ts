@@ -5,7 +5,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { readSecret, validName } from '../../lib/secrets.ts'
 import { updateSettings, userEnv, userSettingsPath } from '../../lib/settings.ts'
-import { GROUP_ORDER, SECRET_NAMES, customRow, known } from './inventory.ts'
+import { GROUP_ORDER, checks, SECRET_NAMES, customRow, known } from './inventory.ts'
 import { SetAction, ViewAction } from './refs.ts'
 import type { EnvRow, EnvView } from './refs.ts'
 
@@ -93,6 +93,9 @@ export const actions = {
         `${name} is read where Ultimate starts, before these settings apply. Set it in the environment of the command that starts Ultimate.`,
       )
     const clean = value === null ? null : value.trim()
+    const entry = known.find((item) => item.name === name)
+    if (clean !== null && entry && checks[name] && !checks[name](clean))
+      throw new Error(`${name} must be ${entry.expects}; got ${JSON.stringify(clean)}`)
     const path = userSettingsPath(ctx.host.userHome)
     const stored = await userEnv(ctx.host.userHome).catch((error: unknown) => {
       throw new Error(`env in ${path} is not applied: ${messageOf(error)}`)
