@@ -28,6 +28,8 @@ For UI work, show two things before you submit: each write records the right wri
 
 Before an approval card for UI work, check five things on the preview: the card's screenshot shows the exact thing its question names; every new icon has a label or a tooltip; everything that hides or closes has a visible way back; every new link was clicked through to where it should land; you know how the user gets there from the app's first screen, and it reads in order from top to bottom. For a control the user has not seen before, the first card offers two static mocks as options instead of one built version.
 
+Wait for your own long command in the foreground (`interruptible: true`, with a `timeout` that covers it): a background command doesn't hold back your report, so ending your turn sends one.
+
 Before you submit a change the user can notice or that changes how agents work, add its changelog entry in the same step as the commit, and commit it with the change (`extensions/changelog/README.md` lists the fields):
 
 ```sh
