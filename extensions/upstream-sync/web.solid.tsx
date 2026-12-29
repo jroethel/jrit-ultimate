@@ -96,7 +96,7 @@ function SyncHelp(props: { at: string; timeZone: string; retries: number; delay:
       <PopoverContent
         align="end"
         aria-label="How the upstream sync works"
-        class="grid w-88 gap-3 overflow-y-auto p-3 text-[12px] leading-snug"
+        class="grid max-h-(--available-height) w-88 gap-3 overflow-y-auto p-3 text-[12px] leading-snug"
       >
         <HelpPart title="The daily check">
           <p class="text-muted-foreground">

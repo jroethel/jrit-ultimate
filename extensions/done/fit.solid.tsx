@@ -1,6 +1,6 @@
 import { ChevronDown } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
-import { For, Show, createSignal, onSettled } from 'solid-js'
+import { For, Show, createSignal, flush, onSettled } from 'solid-js'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,8 +18,19 @@ export function Fit(props: { children: JSX.Element; narrow: JSX.Element }) {
   let box!: HTMLDivElement
   let wide!: HTMLDivElement
   onSettled(() => {
-    const measure = () =>
-      setFits(wide.getBoundingClientRect().width <= box.getBoundingClientRect().width + 0.5)
+    const measure = () => {
+      const next = wide.getBoundingClientRect().width <= box.getBoundingClientRect().width + 0.5
+      if (next === fits()) return
+      const focusLeavesWithTheOldControls = box.contains(document.activeElement)
+      setFits(next)
+      if (!focusLeavesWithTheOldControls) return
+      flush()
+      const shown = next ? wide : box.lastElementChild!
+      const control =
+        shown.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
+        shown.querySelector<HTMLElement>('button')
+      control?.focus()
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(box)

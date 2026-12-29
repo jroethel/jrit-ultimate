@@ -218,3 +218,47 @@ it('collapses the kind chips into one menu when the column is narrower than they
   expect(container.querySelector('[data-fit]')?.getAttribute('data-fit')).toBe('wide')
   expect(container.querySelector('[aria-haspopup="menu"]')).toBeNull()
 })
+
+it('keeps the keyboard focus on the picked kind when the menu it was picked from gives way to the chips', async ({
+  onTestFinished,
+}) => {
+  let column = 300
+  const resized = new Set<() => void>()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(changed: () => void) {
+        resized.add(changed)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  const measured = vi
+    .spyOn(Element.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: Element) {
+      return new DOMRect(0, 0, this.hasAttribute('data-fit') ? column : 700, 24)
+    })
+  onTestFinished(() => {
+    measured.mockRestore()
+    vi.unstubAllGlobals()
+  })
+  uiState.set(UNREAD, false)
+  uiState.set(FILTER, 'decision')
+  const items: Item[] = [item(3, false), { ...item(2, true), kind: 'decision' }]
+  const container = renderSolid(() => (
+    <ExtensionName value="done">
+      <Filters items={items} />
+    </ExtensionName>
+  ))
+  await settle()
+  container.querySelector<HTMLElement>('[aria-label="Show in Done: Decisions"]')!.focus()
+
+  column = 700
+  for (const changed of resized) changed()
+  flush()
+  await settle()
+  expect(document.activeElement?.getAttribute('role')).toBe('radio')
+  expect(document.activeElement?.textContent).toBe('Decisions1')
+})
