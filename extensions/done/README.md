@@ -48,7 +48,7 @@ Both reactions start from the moment the extension first opens, so earlier landi
 
 ## Surface
 
-**Done** is the tab right after Inbox (`order: 11`). Kind chips with counts over a list grouped Today, Yesterday, then
+**Done** is the tab after Inbox and Open (`order: 11`). Kind chips with counts over a list grouped Today, Yesterday, then
 by date, newest first; each row shows the feature tag, title, gist, link chips, time and an unread dot. The reading
 pane shows the full text, the links, **Open page** for an artefact (the tailnet link when the page itself is open over
 the tailnet, else the desktop link) and the branch notes, collapsed. Opening a row marks it read. One column on phones.
