@@ -54,6 +54,7 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');
 const config = JSON.parse(fs.readFileSync(${JSON.stringify(config)}, 'utf8'));
+if (config.macApp && process.env.TAILSCALE_BE_CLI !== '1' && !process.env.TERM) { console.log('The Tailscale GUI failed to start: Cannot run Tailscale GUI. Another instance is already running.'); process.exit(0); }
 if (config.error && (!config.errorOn || args.join(' ') === config.errorOn)) { console.error(config.error); process.exit(1); }
 if (config.refuse) { console.log(config.refuse); process.exit(1); }
 if (args[0] === 'status') console.log(config.statusJson ?? JSON.stringify(config.node));
@@ -341,6 +342,19 @@ it('reports a missing DNS name on a running daemon as a metadata error', async (
   expect(app.access.origins()).toEqual([])
   expect(await f.invocations()).toEqual([['status', '--json']])
 })
+// Seen on a Mac where Ultimate starts at login: without a terminal, the app's bundled binary tried to open its GUI
+// and printed that instead of status JSON.
+it('serves at login on a Mac by asking the app binary for its CLI', async () => {
+  const f = await fixture({ macApp: true })
+  vi.stubEnv('TERM', undefined)
+  vi.stubEnv('TAILSCALE_BE_CLI', undefined)
+  const app = await f.instance()
+  expect(await app.status()).toMatchObject({
+    state: 'ready',
+    url: 'https://rog.example.ts.net:4747',
+  })
+  expect(process.env.TAILSCALE_BE_CLI).toBeUndefined()
+})
 // Seen after a reboot: tailscaled reported Running before its status listed the owner's login.
 it('admits the owner once status reports the login it lacked at start', async () => {
   const f = await fixture({ node: { ...node, User: {} } })
@@ -545,7 +559,7 @@ it('keeps the live mapping through a scratch server of the same project, and Che
   expect((await registry())['/project/a'].owner).toMatch(new RegExp(`^${process.pid}:`))
   expect(live.access.origins()).toEqual(['https://rog.example.ts.net:4747'])
 
-  // A check that fails once shows the failure; the next one finds the mapping standing and shows it ready again.
+  // A check that fails once keeps the address and names the failure; the next one shows it plainly ready again.
   const retry = async () =>
     (await actions.retry(null, { host: live.host } as Parameters<
       typeof actions.retry
@@ -555,7 +569,11 @@ it('keeps the live mapping through a scratch server of the same project, and Che
     f.config,
     JSON.stringify({ ...JSON.parse(healthy), error: 'boom', errorOn: 'serve status --json' }),
   )
-  expect((await retry()).state).toBe('error')
+  expect(await retry()).toMatchObject({
+    state: 'ready',
+    verifiedAt: expect.any(String),
+    hint: expect.stringContaining('boom'),
+  })
   await writeFile(f.config, healthy)
   expect(await retry()).toEqual(checked)
 })
@@ -667,7 +685,7 @@ async function lapseAdminAndRestart(f: Awaited<ReturnType<typeof fixture>>, root
   const before = await f.instance(root)
   await refuseCli(f)
   await before.close()
-  expect(before.notices.at(-1)).toContain('left the Serve mapping in place')
+  expect(before.notices).toEqual([])
 }
 
 it('keeps serving the last verified registration across a restart while the CLI is refused', async () => {
@@ -679,8 +697,9 @@ it('keeps serving the last verified registration across a restart while the CLI 
     url: 'https://rog.example.ts.net:4747',
     allow: ['owner@example.com'],
     verifiedAt: expect.any(String),
-    hint: expect.stringMatching(/admin.*sudo tailscale set --operator=\$USER/s),
+    hint: 'Ultimate checks again when this account has admin rights.',
   })
+  expect(app.notices).toEqual([])
   expect(await admit(tailnet('owner@example.com'), '4747', app.access.rules)).toBe(true)
   expect(await admit(tailnet('shared@example.com'), '4747', app.access.rules)).toBe(false)
   await app.close()
@@ -696,15 +715,53 @@ it('keeps serving the last verified registration across a restart while the CLI 
   expect(await admit(tailnet('owner@example.com'), '4747', listed.access.rules)).toBe(false)
 })
 
+it('keeps its own mapping without a notice when Check again finds the CLI refused', async () => {
+  const f = await fixture()
+  const app = await f.instance()
+  await refuseCli(f)
+  expect(await retry(app.host)).toMatchObject({
+    state: 'ready',
+    url: 'https://rog.example.ts.net:4747',
+    verifiedAt: expect.any(String),
+  })
+  expect(app.notices).toEqual([])
+  expect(await admit(tailnet('owner@example.com'), '4747', app.access.rules)).toBe(true)
+  await app.close()
+  expect((await f.invocations()).filter((args) => args.includes('off'))).toEqual([])
+})
+
 it('admits nobody and says why when no verified registration is stored', async () => {
   const f = await fixture({ refuse })
   const app = await f.instance()
   expect(await app.status()).toMatchObject({
     state: 'not-operator',
     allow: [],
-    hint: expect.stringMatching(/admin.*no registration.*sudo tailscale set --operator=\$USER/s),
+    hint: expect.stringMatching(/no registration.*once this account has them, choose Check again/s),
   })
+  expect((await app.status()).hint).not.toContain('sudo')
+  expect(app.notices).toEqual([expect.stringContaining('no registration')])
   expect(app.access.origins()).toEqual([])
+})
+
+it('files a notice when the kept registration admits nobody', async () => {
+  const f = await fixture({ node: { ...node, User: {} } })
+  await lapseAdminAndRestart(f)
+  const app = await f.instance()
+  expect(await app.status()).toMatchObject({ state: 'ready', allow: [] })
+  expect(app.notices).toEqual([expect.stringContaining('No one can open it')])
+})
+
+it('names the failure instead of admin rights when the CLI fails for another reason', async () => {
+  const f = await fixture()
+  await lapseAdminAndRestart(f)
+  const app = await f.instance()
+  const config = JSON.parse(await readFile(f.config, 'utf8'))
+  await writeFile(f.config, JSON.stringify({ ...config, refuse: 'unexpected crash' }))
+  expect(await retry(app.host)).toMatchObject({
+    state: 'ready',
+    hint: 'The Tailscale CLI fails (unexpected crash); Ultimate checks again every 30 s.',
+  })
+  expect(app.notices).toEqual([])
 })
 
 it('does not keep a registration whose mapping a clean shutdown removed', async () => {
@@ -825,6 +882,6 @@ it('keeps a published page at its address while the CLI is refused, but cannot c
   )
   await expect(app.service().publish(pages, 4791)).rejects.toThrow(/creating one needs the CLI/)
   await expect(app.service().publish(join(f.home, 'new'), 4792)).rejects.toThrow(
-    /sudo tailscale set --operator/,
+    /once this account has them/,
   )
 })

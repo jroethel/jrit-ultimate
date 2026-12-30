@@ -32,7 +32,7 @@ While the clone is behind, the status line shows `↓ v2026.12.1 · update` on `
   - a changed lockfile or patch also needs `pnpm install`;
   - bin needs a supervisor restart.
 
-**Update now** runs the update. After an update that needs a restart, the item reads `updated · restart`, and the popover offers **Restart now** (the core swap, as `core changed · restart` does). Every Ultimate on the clone shows it once packages were installed after it started, or once `server/` or `shared/` on disk differ from what its core booted with (`host.coreChanged()`, the test that also holds reloads: a landing, another Ultimate's update or an edit), also when another one updated. While `pnpm-lock.yaml` differs from the installed packages, the item reads `install owed` and offers **Retry pnpm install**.
+**Update now** runs the update. After an update that needs a restart, the item reads `updated · restart`, and the popover offers **Restart now** (the core swap, as `core changed · restart` does). Every Ultimate on the clone shows it once the installed packages differ from the ones it booted with (the content of `node_modules/.pnpm/lock.yaml`, which includes each patch's hash; a rewrite with the same content doesn't count), or once `server/` or `shared/` on disk differ from what its core booted with (`host.coreChanged()`, the test that also holds reloads: a landing, another Ultimate's update or an edit), also when another one updated. While `pnpm-lock.yaml` differs from the installed packages, the item reads `install owed` and offers **Retry pnpm install**.
 
 One case restarts by itself: an extension's server facet that fails to load (`host.onLoadError`) while the running core is stale by the same test (core changed or packages installed since boot). It most likely needs the new core, so the host restarts at once through the core swap without draining, busy agents included, and their work resumes in the new process. Facets failing in one reload cause one restart, and none starts within 10 minutes of the last automatic one (`update-auto-restart.json` in the home), so a restart that does not help never loops. A facet that fails while the core is current is a bug and stays a load error.
 
@@ -50,12 +50,23 @@ It refuses, and changes nothing, when:
 - the clone has uncommitted changes to tracked files;
 - it is on another branch or detached;
 - it has diverged from origin;
+- the branch it follows shares no commit with it (below);
 - `channel === 'stable'` and `origin/<default>` has no release tag yet, or `HEAD` is ahead of the latest release tag (waiting for the next release);
 - incoming commits add a `migrations/*.md` guide (excluding `migrations/README.md`), unless `{ allowMigration: true }` is passed;
 - the lander is landing into the clone: on a machine where the clone is also the project, landings fast-forward the same branch. It is checked after the fetch, right before the merge; a landing that starts after that sees the moved branch and retries;
 - another Ultimate holds the clone's lock.
 
 It never stashes, rebases or resets.
+
+## Following the app to `durable`
+
+The app continues on `origin/durable` once `origin/main` holds another project. After each successful fetch (hourly, **Check now** or **Update now**), under the clone's lock, an installed clone moves along with git refs only (`durable.ts`): it renames local `main` to `durable`, sets its upstream to `origin/durable`, then points `origin/HEAD` there. `HEAD`'s commit, the index, files, commits of its own and other branches stay as they are, so uncommitted changes don't hold it back; they still refuse the update itself. A move cut short is finished after the next fetch.
+
+It moves only when `origin/HEAD` names `main` or `durable`, the checkout is on `main` or `durable` with that branch's upstream at `origin/main` or `origin/durable`, `origin/durable` shares history with it, `origin/main` is gone or shares none, and no other local `durable` is in the way. A git error stops the check instead of counting as an answer; a shallow clone that shares nothing visible asks for `git fetch --unshallow`.
+
+A clone the app is developed in never moves, whichever project's Ultimate checks it, because its lander's branches target `main`. It counts as one when it is this Ultimate's project, or when `~/.ultimate/projects/` holds its default home, which opening the clone as a project once creates. A clone developed in with plain git, or only ever with an `ULTIMATE_HOME` of its own, isn't recognized and moves like an install.
+
+While the followed branch shares no commit with the checkout, the state carries `unrelated` and `refused` says why and what to do: the commands when only they are missing, else what is in the way. The chip stays quiet, nothing counts as incoming, and `update` (with `allowMigration` too), `merge` and `upgrade` refuse.
 
 ## Upgrading with @ultimate (`migrations/`)
 

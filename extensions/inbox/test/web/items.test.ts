@@ -1,11 +1,15 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import {
-  answeredToday,
+  closedItems,
+  filtered,
+  groupOf,
   inboxItems,
+  inGroups,
   keyOf,
   late,
   lead,
+  sectionOf,
   selectionAfterChange,
   shown,
   since,
@@ -13,7 +17,7 @@ import {
   UNLOADED,
   WAIT_WARNING_AFTER_MS,
 } from '../../items.web.ts'
-import type { Anchor, Entry, Selection } from '../../items.web.ts'
+import type { Entry, Selection } from '../../items.web.ts'
 import type { Item } from '../../refs.ts'
 import type { InboxItem } from '../../points.web.ts'
 import type { Message } from '../../../messages/refs.ts'
@@ -70,14 +74,19 @@ it('moves on to the next oldest when the shown item is answered', () => {
   )
   expect(shown(after, selected)?.key).toBe('message:7')
   expect(shown(after.slice(0, -1), { key: 'message:7', at: 700, open: false })?.key).toBe(
-    'shell:old',
+    'message:1',
   )
   expect(shown([], selected)).toBeUndefined()
 })
 
-const step = (entries: Anchor[], selected: Selection) =>
+const step = (entries: Entry[], selected: Selection) =>
   selectionAfterChange(entries, selected) ?? selected
-const at = (key: string, time: number): Anchor => ({ key, at: time })
+const at = (key: string, time: number): Entry => ({ key, at: time, item: item(key, time) })
+const todo = (id: number, time: number): Entry => ({
+  key: `todo:${id}`,
+  at: time,
+  own: { id, kind: 'todo', text: `To-do ${id}`, owner: 'user', at: time },
+})
 
 it('keeps the item that took the shown one’s place when a newer one arrives, mounted or not', () => {
   const [a, b, d] = [at('a', 10), at('b', 20), at('d', 40)]
@@ -85,6 +94,56 @@ it('keeps the item that took the shown one’s place when a newer one arrives, m
   expect(selected).toEqual({ key: 'b', at: 20, open: true })
   selected = step([a, b, d], selected)
   expect(shown([a, b, d], selected)?.key).toBe('b')
+})
+
+it('puts what needs an answer first and to-dos last, oldest first in each', () => {
+  const asks = { ...item('sync:1', 60), needsAnswer: true }
+  const own = [todo(1, 10), todo(2, 5)].map((entry) => entry.own!)
+  const entries = inGroups(inboxItems(log, [[item('shell:a', 20), asks]], own))
+  expect(entries.map((entry) => `${groupOf(entry)} ${entry.key}`)).toEqual([
+    'answer sync:1',
+    'answer message:1',
+    'answer message:3',
+    'answer message:7',
+    'look shell:a',
+    'later todo:2',
+    'later todo:1',
+  ])
+})
+
+it('opens the next question after an answer, then what is worth a look, and never a to-do', () => {
+  const [first, second] = inboxItems([ask(1, 100), ask(3, 300)].toReversed())
+  const [old, newer, notice] = [todo(1, 10), todo(2, 900), at('notice:4', 50)]
+  const answered: Selection = { key: 'message:1', at: 100, open: true }
+  expect(step([second, notice, old, newer], answered)).toMatchObject({ key: 'message:3' })
+  const last: Selection = { key: 'message:3', at: 300, open: true }
+  expect(step([first, notice, old, newer], last)).toMatchObject({ key: 'message:1' })
+  expect(step([notice, old, newer], last)).toMatchObject({ key: 'notice:4' })
+  expect(shown([old, newer], last)).toBeUndefined()
+  expect(step([old, newer], last)).toEqual({ ...last, open: false })
+  expect(shown([old, newer], null)).toBeUndefined()
+  expect(shown([old, newer], null, 'todo')?.key).toBe('todo:1')
+  expect(step([first, newer], { key: 'todo:1', at: 10, open: true })).toMatchObject({
+    key: 'todo:2',
+  })
+})
+
+it('leads a row with the decision and counts the questions of a card with several', () => {
+  const questions = [
+    { text: 'Decision: **which** colour?', kind: 'text' as const },
+    { text: 'Which size?', kind: 'text' as const },
+  ]
+  const row = (fields: Partial<Message>) =>
+    toRow({ key: 'message:1', at: 1, message: ask(1, 1, fields) })
+  expect(row({ questions })).toMatchObject({
+    title: 'Decision: which colour?',
+    tag: '2 questions',
+  })
+  expect(row({ questions: questions.slice(1) })).toMatchObject({
+    title: 'Which size?',
+    tag: 'question',
+  })
+  expect(row({}).title).toBe('Question 1')
 })
 
 it('waits for a linked key, then moves on from it by its real age', () => {
@@ -111,7 +170,7 @@ it('reads a link as a key, a plain number as a message id', () => {
   expect(keyOf('')).toBeUndefined()
 })
 
-it('uses inline Markdown text for rows and answered labels, without link URLs or images', () => {
+it('uses inline Markdown text for rows, without link URLs or images', () => {
   const pr = '[PR 1784](https://example.com/pr/1784)'
   const text = `**Remove the throttle: ${pr}**\n\nBody`
   const message = ask(1, 1, { text })
@@ -124,11 +183,6 @@ it('uses inline Markdown text for rows and answered labels, without link URLs or
       item: { ...item('shell:a', 1), title: `${pr} ![image](https://example.com/image.png)` },
     }).title,
   ).toBe('PR 1784')
-  const now = Date.now()
-  expect(
-    answeredToday([{ ...message, state: 'answered' }, ask(2, now, { from: 'user', re: 1 })], now)[0]
-      .title,
-  ).toBe('Remove the throttle: PR 1784')
   expect(
     toRow({
       key: 'message:2',
@@ -184,9 +238,60 @@ it('dates each kind by what happened, and warns only about questions left waitin
   expect(late('question', 0, WAIT_WARNING_AFTER_MS)).toBe(false)
 })
 
-it('shows a question’s gist as plain text', () => {
-  const message = ask(1, 0, {
-    questions: [{ text: '**Pick a release window**', kind: 'text' }],
+it('lists what the user closed by when, with the latest answer, and leaves out what closed itself', () => {
+  const reply = (id: number, re: number, fields: Partial<Message> = {}) =>
+    ask(id, id * 100, { from: 'user', to: 9 as ConversationId, re, text: 'As sent', ...fields })
+  const messages = [
+    ask(1, 100, { state: 'answered', text: 'See http://localhost:5173/' }),
+    ask(2, 200, { state: 'answered' }),
+    ask(3, 300, { state: 'dismissed' }),
+    ask(4, 400, { state: 'dismissed', closed: { replacedBy: 5 } }),
+    ask(5, 500, { state: 'dismissed', closed: { concluded: true } }),
+    ask(6, 600),
+    reply(11, 2),
+    reply(12, 3, { dismissed: true }),
+    reply(13, 1, { dismissed: true }),
+    reply(14, 1, {
+      response: { answers: [{ question: 'Which?', answer: ['Red', 'Blue'] }], note: 'Not green' },
+    }),
+  ]
+  const own = (id: number, kind: Item['kind'], owner: Item['owner'], done?: number): Item => ({
+    id,
+    kind,
+    owner,
+    text: `Item ${id}`,
+    at: id,
+    ...(done === undefined ? {} : { done }),
   })
-  expect(toRow({ key: 'message:1', at: 0, message }).gist).toBe('Pick a release window')
+  const closed = closedItems(messages, [
+    own(1, 'todo', 'user', 1350),
+    own(2, 'todo', 'ultimate', 1250),
+    own(3, 'notice', 'user', 1150),
+    own(4, 'failure', 'ultimate', 1050),
+    own(5, 'todo', 'user'),
+  ])
+  const keys = (filter: Parameters<typeof filtered>[1]) =>
+    filtered(closed, filter).map((entry) => `${sectionOf(entry)} ${entry.key}`)
+  expect(keys('all')).toEqual([
+    'answered message:1',
+    'completed todo:1',
+    'dismissed message:3',
+    'dismissed notice:3',
+    'answered message:2',
+  ])
+  expect(keys('question')).toEqual([
+    'answered message:1',
+    'dismissed message:3',
+    'answered message:2',
+  ])
+  expect(keys('todo')).toEqual(['completed todo:1', 'completed todo:2'])
+  const rows = closed.map(toRow)
+  expect(rows[0]).toMatchObject({
+    at: 1400,
+    tag: 'question',
+    answer: 'Red, Blue · Not green',
+    closed: 'Answered',
+  })
+  expect(rows.find((row) => row.message === 2)?.answer).toBe('As sent')
+  expect(rows.find((row) => row.message === 3)?.answer).toBeUndefined()
 })

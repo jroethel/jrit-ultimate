@@ -1,12 +1,15 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { exec } from '../../../lib/exec.ts'
 import { git as runGit } from '../../../lib/git.ts'
-import { temp } from '../../../test/helpers.ts'
-import { conflictResolved, pickTarget, readConfig, Sync } from '../sync.ts'
-import { inputOf } from '../server.ts'
+import { rememberBootPackages } from '../../../lib/packages.ts'
+import type { ExtensionHost } from '../../../server/extensions.ts'
+import { createTestExtensionHost, temp } from '../../../test/helpers.ts'
+import { whileHoldingLandingLock } from '../../workspaces/landing-lock.ts'
+import { conflictResolved, pickTarget, readConfig, stateDirOf, Sync } from '../sync.ts'
+import { inputOf, restartAfterMerge } from '../server.ts'
 
 const git = (cwd: string, ...args: string[]) =>
   runGit(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args)
@@ -34,6 +37,7 @@ async function setup(
   await git(up, 'init', '-q', '-b', 'main')
   await commit(up, 'README.md', 'one')
   await runGit(dir, 'clone', '-q', '--bare', up, join(dir, 'fork.git'))
+  await git(up, 'checkout', '-q', '-b', 'durable')
   const clone = join(dir, 'clone')
   await runGit(dir, 'clone', '-q', join(dir, 'fork.git'), clone)
   await git(clone, 'remote', 'add', 'upstream', up)
@@ -48,7 +52,14 @@ async function setup(
     )
   await writePrefs({})
   let now = new Date('2026-11-30T07:00:00Z')
-  const sync = new Sync({ settingsPath, stateDir, clone, projectRoot: clone, now: () => now })
+  const sync = new Sync({
+    settingsPath,
+    stateDir,
+    clone,
+    projectRoot: clone,
+    whileHoldingLandingLock,
+    now: () => now,
+  })
   const config = () => readConfig(settingsPath, stateDir)
   const flag = (name: string) => writeFile(join(stateDir, name), '')
   const texts = async (pass: Promise<{ text: string }[]>) => (await pass).map((m) => m.text)
@@ -120,12 +131,37 @@ it('freshness picks the newest commit old enough, and quiet waits for a 3 h paus
   await git(clone, 'fetch', '-q', 'upstream')
   const now = new Date('2026-11-30T11:00:00Z')
   const subject = async (sha?: string) => sha && git(clone, 'log', '-1', '--format=%s', sha)
-  expect(await subject(await pickTarget(clone, 'upstream/main', 'latest', now))).toBe('c.txt: new')
-  expect(await subject(await pickTarget(clone, 'upstream/main', '24h', now))).toBe('b.txt: day')
-  expect(await subject(await pickTarget(clone, 'upstream/main', '48h', now))).toBe('a.txt: old')
-  expect(await pickTarget(clone, 'upstream/main', 'quiet', now)).toBeUndefined()
+  expect(await subject(await pickTarget(clone, 'upstream/durable', 'latest', now))).toBe(
+    'c.txt: new',
+  )
+  expect(await subject(await pickTarget(clone, 'upstream/durable', '24h', now))).toBe('b.txt: day')
+  expect(await subject(await pickTarget(clone, 'upstream/durable', '48h', now))).toBe('a.txt: old')
+  expect(await pickTarget(clone, 'upstream/durable', 'quiet', now)).toBeUndefined()
   const later = new Date('2026-11-30T13:00:00Z')
-  expect(await subject(await pickTarget(clone, 'upstream/main', 'quiet', later))).toBe('c.txt: new')
+  expect(await subject(await pickTarget(clone, 'upstream/durable', 'quiet', later))).toBe(
+    'c.txt: new',
+  )
+})
+
+it('follows upstream durable when upstream main is an unrelated project, and refuses when durable is unrelated or gone', async () => {
+  const { up, clone, sync, config } = await setup({ autoMerge: true })
+  await commit(up, 'up.txt', 'theirs')
+  await git(up, 'checkout', '-q', '--orphan', 'new-app')
+  await commit(up, 'new-app.txt', 'unrelated')
+  await git(up, 'branch', '-f', 'main', 'new-app')
+  expect((await sync.check(await config(), false))!.text).toMatch(/^upstream-sync merged: 1 /)
+  expect(existsSync(join(clone, 'up.txt'))).toBe(true)
+  expect(existsSync(join(clone, 'new-app.txt'))).toBe(false)
+  expect(await originHead(clone)).toBe(await head(clone))
+
+  await git(up, 'branch', '-f', 'durable', 'new-app')
+  expect((await sync.check(await config(), false))!.text).toMatch(
+    /^upstream-sync refused: upstream\/durable shares no history .*UPSTREAM_BRANCH/,
+  )
+  await git(up, 'branch', '-D', 'durable')
+  expect((await sync.check(await config(), false))!.text).toMatch(
+    /^upstream-sync refused: upstream\/durable no longer exists/,
+  )
 })
 
 it('ask mode reports once and changes nothing; skip silences that range', async () => {
@@ -264,7 +300,7 @@ it('pushes before the fast-forward: when another machine merged the target first
   const before = await head(clone)
   const other = join(dir, 'other')
   await runGit(dir, 'clone', '-q', join(dir, 'fork.git'), other)
-  await git(other, 'pull', '-q', '--no-rebase', '--no-edit', up, 'main')
+  await git(other, 'pull', '-q', '--no-rebase', '--no-edit', up, 'durable')
   await writePrefs({ checks: [{ command: `git -C ${other} push -q origin main`, timeout: 30 }] })
   const message = await sync.check(await config(), false)
   expect(message!.text).toMatch(/^upstream-sync current: another machine merged/)
@@ -501,4 +537,81 @@ it('a landing that moves the clone during the checks of a resolved merge is merg
   expect(await head(clone, 'HEAD^2')).toBe(target)
   expect(await readFile(join(clone, 'fork.txt'), 'utf8')).toBe('both')
   expect(await originHead(clone)).toBe(await head(clone))
+})
+
+it('waits for a landing that holds the landing lock, then leaves the clone it moved alone', async () => {
+  const { up, clone, sync, config } = await setup({ autoMerge: true })
+  await commit(up, 'up.txt', 'theirs')
+  const before = await head(clone)
+  const asked = Promise.withResolvers<void>()
+  sync.env.whileHoldingLandingLock = (source, move) => {
+    asked.resolve()
+    return whileHoldingLandingLock(source, move)
+  }
+  const { syncing, seen } = await whileHoldingLandingLock(clone, async () => {
+    const pass = sync.check(await config(), false)
+    await Promise.race([asked.promise, pass])
+    const headWhileHeld = await head(clone)
+    await commit(clone, 'landed.txt', 'landing')
+    return { syncing: pass, seen: headWhileHeld }
+  })
+  const landed = await head(clone)
+  expect((await syncing)!.text).toMatch(/^upstream-sync merged: .*the clone had moved/)
+  expect(seen).toBe(before)
+  expect(await head(clone)).toBe(landed)
+  expect(await git(clone, 'status', '--porcelain')).toBe('')
+  expect(await git(clone, 'log', '-1', '--format=%P', await originHead(clone))).toBe(
+    `${before} ${await head(up)}`,
+  )
+})
+
+// 2026-12-27: a merge of package updates announced a restart, but the host kept running on the old packages.
+it('a merge that changes only the lockfile restarts the host that syncs, once', async () => {
+  const { up, clone, sync, config, dir } = await setup({ autoMerge: true, autoRestart: true })
+  const installed = join(clone, 'node_modules/.pnpm/lock.yaml')
+  await mkdir(join(clone, 'node_modules/.pnpm'), { recursive: true })
+  await writeFile(installed, 'v1')
+  const beforeBoot = new Date(performance.timeOrigin - 60_000)
+  await utimes(installed, beforeBoot, beforeBoot)
+  const hostOf = (projectRoot: string) => {
+    const restart = vi.fn<ExtensionHost['restart']>(
+      async () => 'A core swap is already in progress',
+    )
+    const resources = new Map<string, unknown>()
+    const host = createTestExtensionHost({
+      userHome: dir,
+      ultimateRoot: clone,
+      projectRoot,
+      coreChanged: () => false,
+      need: () => ({ whileHoldingLandingLock }),
+      resource<T>(key: string, create: () => T): T {
+        if (!resources.has(key)) resources.set(key, create())
+        return resources.get(key) as T
+      },
+      restart,
+      notice: vi.fn<ExtensionHost['notice']>(),
+    })
+    return { host, restart }
+  }
+  const syncing = hostOf(clone)
+  const otherProject = hostOf(up)
+  await rememberBootPackages(syncing.host)
+  await rememberBootPackages(otherProject.host)
+
+  await commit(up, 'pnpm-lock.yaml', 'v2')
+  expect((await sync.check(await config(), false))!.text).toMatch(/the host restarts by itself/)
+  await writeFile(installed, 'v2')
+  const stateDir = stateDirOf(dir)
+  await mkdir(stateDir, { recursive: true })
+  await writeFile(join(stateDir, 'status.json'), JSON.stringify(await sync.status()))
+  await writeFile(
+    join(dir, '.ultimate/settings.json'),
+    JSON.stringify({ upstreamSync: { autoRestart: true } }),
+  )
+
+  await restartAfterMerge(otherProject.host)
+  expect(otherProject.restart).not.toHaveBeenCalled()
+  await restartAfterMerge(syncing.host)
+  await restartAfterMerge(syncing.host)
+  expect(syncing.restart).toHaveBeenCalledOnce()
 })

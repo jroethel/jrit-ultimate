@@ -25,12 +25,15 @@ import {
   useOverview,
 } from '../conversations/ui.solid.tsx'
 import { Waiting } from '../inbox/ui.solid.tsx'
-import { WaitTimers, useUnderway } from '../messages/ui.solid.tsx'
+import { MessagesDoc } from '../messages/refs.ts'
+import { WaitTimers, emptyMessages, useUnderway } from '../messages/ui.solid.tsx'
+import { DoneDoc } from '../done/refs.ts'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import { groupHint, groupWord, groupsOf } from './groups.web.ts'
 import type { Group, Row, State, Target } from './groups.web.ts'
 import { ColumnEdge, columnClass, useColumnWidth } from './columns.solid.tsx'
 import { GoalsColumn } from './goals.solid.tsx'
+import { landedOf, ownOf } from './goals.web.ts'
 import { StateLine } from './state.solid.tsx'
 
 const noParked: ReadonlySet<number> = new Set()
@@ -43,7 +46,8 @@ function useGroups() {
   const parked = useProvided(ParkedRuns, () => null)
   const timers = useProvided(WaitTimers, () => null)
   const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
-  const { all, messages, failures } = Waiting()
+  const { all, failures } = Waiting()
+  const messages = useDocOf(() => ROOT, MessagesDoc)
   const now = useNow(60_000)
   const hidden = createMemo(() => hiddenConversationIds(conversations(), concluded()))
   const groups = createMemo(() =>
@@ -54,7 +58,7 @@ function useGroups() {
         overview: overview(),
         underway,
         parked: parked() ?? noParked,
-        messages: messages(),
+        messages: (messages() ?? emptyMessages).messages,
         waiting: all(),
         queue: workspaces()?.queue ?? [],
         landed: Object.values(workspaces()?.results ?? {}).map((r) => ({
@@ -78,6 +82,16 @@ function useGroups() {
   const stateOf = (id: ConversationId): State | undefined =>
     states().get(id) ?? (hidden().has(id) ? { text: 'concluded' } : undefined)
   return { groups, failures, hidden, stateOf }
+}
+
+function useGoalFacts(concluded: () => ReadonlySet<number>) {
+  const conversations = useConversations()
+  const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
+  const doneOn = useEnabled('done')
+  const done = useDocOf(() => (doneOn() ? ROOT : undefined), DoneDoc)
+  const own = createMemo(() => ownOf(conversations()))
+  const landed = createMemo(() => landedOf(workspaces(), doneOn() ? done() : null))
+  return () => ({ concluded: concluded(), own: own(), landed: landed() })
 }
 
 function go(target: Target) {
@@ -187,6 +201,7 @@ function Column(props: { group: Group; now: number }) {
 export function OpenSurface() {
   const { groups, failures, hidden, stateOf } = useGroups()
   const goalsOn = useEnabled('goal')
+  const facts = useGoalFacts(hidden)
   const now = useNow(60_000)
   const total = createMemo(() => groups().reduce((sum, group) => sum + group.rows.length, 0))
   return (
@@ -227,7 +242,7 @@ export function OpenSurface() {
                       />
                     )}
                   >
-                    <GoalsColumn concluded={hidden()} now={now()} stateOf={stateOf} />
+                    <GoalsColumn facts={facts()} now={now()} stateOf={stateOf} />
                   </Errored>
                 </Show>
               </>

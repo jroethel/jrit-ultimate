@@ -2,9 +2,10 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { Concluded } from '../conversations/api.ts'
 import { PruneAction, type PruneReport } from './refs.ts'
 
-type Host = Pick<ExtensionHost, 'sql' | 'uiState' | 'userHome'>
+type Host = Pick<ExtensionHost, 'eventLog' | 'sql' | 'uiState' | 'userHome'>
 type Block = { type: string; data?: string; mimeType?: string; text?: string }
 type Stored = {
   kind?: string
@@ -48,12 +49,20 @@ export async function prune(host: Host, apply: boolean, now = Date.now()): Promi
   const period = days((await readSettings(userSettingsPath(host.userHome))).storageDiet)
   const ui = await host.uiState(BACKGROUND_CONTEXT)
   const concluded = ui['ext.conversations.concluded']
-  const at = ui['ext.conversations.concludedAt']
-  const since = at && typeof at === 'object' && !Array.isArray(at) ? at : {}
+  const events = await host.eventLog.recent({
+    events: [Concluded],
+    order: 'ascending',
+    limit: Infinity,
+  })
+  const lastConcludedAt = new Map<number, number>(
+    events.flatMap(({ at, data }) =>
+      data.conversations.map((id): [number, number] => [id, Date.parse(at)]),
+    ),
+  )
   const old = new Set(
     (Array.isArray(concluded) ? concluded : []).filter((id): id is number => {
-      const concludedAt = typeof id === 'number' ? since[String(id)] : undefined
-      return typeof concludedAt === 'number' && now - concludedAt >= period * 864e5
+      const concludedAt = typeof id === 'number' ? lastConcludedAt.get(id) : undefined
+      return concludedAt !== undefined && now - concludedAt >= period * 864e5
     }),
   )
   const [conversations] = await host.sql([

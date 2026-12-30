@@ -176,9 +176,14 @@ async function fixture({ nudge = false } = {}) {
         at: Date.now(),
       })
     }, context)
+  const standing = (name: string, id: ConversationId) =>
+    opened.harness.commit(async (tx) => {
+      ;(await tx.doc(Standing, ROOT_CONVERSATION_ID))[name] = id
+    }, context)
   return {
     root,
     host,
+    standing,
     action,
     records,
     record,
@@ -434,7 +439,7 @@ it('rolls back a fire and its cursor together, then retries exactly once', async
   expect((await f.record(a.id)).fires).toBe(1)
 })
 
-it('uses context hysteresis and catches a missed crossing on open once', async () => {
+it('fires once per context crossing and catches a missed crossing on open once', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   const f = await fixture()
   await f.harness.commit(async (tx) => {
@@ -448,8 +453,7 @@ it('uses context hysteresis and catches a missed crossing on open once', async (
     [79, 0, true],
     [81, 1, false],
     [85, 1, false],
-    [75, 1, false],
-    [69, 1, true],
+    [79, 1, true],
     [81, 2, false],
   ] as const) {
     await f.usage(percent)
@@ -547,6 +551,7 @@ it('lists the core and registered event definitions and validates trigger inputs
 
 it('nudges with a prompt above the composer, no model message, once per crossing, cleared when context drops', async () => {
   const f = await fixture({ nudge: true })
+  await f.standing('ultimate', f.target)
   await f.harness.commit(
     (tx) =>
       configure(tx, f.target, {
@@ -604,22 +609,55 @@ it('shows a prompt automation in each subscriber instead of waking it, one per a
   expect(await shown()).toEqual([])
 })
 
-it('skips compaction-nudge on threads while still nudging regular conversations', async () => {
+it('nudges only the standing @ultimate, not a coordinator or another standing agent that can compact', async () => {
   const f = await fixture({ nudge: true })
-  const thread = await f.harness.commit(async (tx) => {
-    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, child.id, {})
-    ;(await tx.doc(AgentDoc, child.id)).tools = ['compact']
-    ;(await tx.doc(Metadata, child.id)).label = 'thread'
-    return child.id
-  }, context)
+  const agent = () =>
+    f.harness.commit(async (tx) => {
+      const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      await configure(tx, child.id, {})
+      ;(await tx.doc(AgentDoc, child.id)).tools = ['compact']
+      return child.id
+    }, context)
+  const coordinator = await agent()
+  const triage = await agent()
+  await f.standing('ultimate', f.target)
+  await f.standing('triage', triage)
   const nudges = async (id: ConversationId) =>
     (await f.harness.snapshot(Prompts, id, context))?.prompts ?? []
-  await f.usage(45, thread)
-  await f.usage(45, f.target)
+  await f.usage(45, coordinator)
+  await f.usage(45, triage)
+  await f.usage(45)
   await until(async () => (await nudges(f.target)).length === 1)
-  expect(await nudges(thread)).toEqual([])
+  expect(await nudges(coordinator)).toEqual([])
+  expect(await nudges(triage)).toEqual([])
   const record = await f.record('compaction-nudge')
   expect(record.fires).toBe(1)
   expect(record.condition?.nudged).toEqual([f.target])
+})
+
+it('re-arms a context condition below its line and evaluates a changed one at once', async () => {
+  const f = await fixture()
+  await f.standing('ultimate', f.target)
+  const { id } = (await f.action('create', {
+    name: 'Low threshold',
+    condition: { metric: 'context', of: '@ultimate', above: 10 },
+  })) as Automation
+  const measure = async (percent: number) => {
+    await f.usage(percent)
+    await until(async () => (await f.record(id)).condition?.value === percent)
+    return (await f.record(id)).fires
+  }
+  const save = async (above: number) => {
+    await f.action('update', { id, condition: { metric: 'context', of: '@ultimate', above } })
+    return (await f.record(id)).fires
+  }
+  expect(await measure(11)).toBe(1)
+  expect(await measure(6)).toBe(1)
+  expect(await measure(11)).toBe(2)
+  await f.emit('conversations.compacted', { conversation: f.target, entry: 1 })
+  await f.settle()
+  expect(await measure(40)).toBe(2)
+  expect(await save(10)).toBe(2)
+  expect(await save(22)).toBe(3)
+  expect(await save(22)).toBe(3)
 })

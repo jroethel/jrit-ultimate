@@ -26,7 +26,17 @@ export { answered, cardKey, cardOf, CARDS_KEY } from './card-state.web.ts'
 export type { CardState } from './card-state.web.ts'
 /** The sender and timestamp header used by message-shaped cards. */
 export { BubbleHeader } from './bubble.solid.tsx'
+/**
+ * What the user replied to a settled question card, read-only: each of its `questions` with the answer or Skipped, the
+ * note, and the options behind each question. `closed` means it was dismissed; `answer` is the user's reply message.
+ */
+export { SettledAnswer } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
+/**
+ * The full answer of a card asked with `final: false`, in a frame of `class` above its questions: a line while it is
+ * written, then the answer itself, open and foldable, with a link to `questions` while out of view.
+ */
+export { FullAnswer } from './full-answer.solid.tsx'
 export { MessageExtras, WaitTimers } from './points.web.ts'
 /**
  * The system prompt a branch's handoff card shows: `entry` is the branch's first `pi.system` entry, the full prompt of

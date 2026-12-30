@@ -528,6 +528,7 @@ function DefinitionForm(props: {
                   <>
                     Families and who runs on each are set in{' '}
                     <TextButton
+                      class="text-link"
                       onClick={() => {
                         props.close()
                         openSettings('agents')
@@ -792,10 +793,13 @@ function DefinitionForm(props: {
   )
 }
 
-function TextButton(props: { onClick: () => void; children: string }) {
+function TextButton(props: { onClick: () => void; children: string; class?: string }) {
   return (
     <Button
-      class="inline h-auto text-left text-[0.7188rem] font-normal text-foreground hover:underline"
+      class={cn(
+        'inline h-auto text-left text-[0.7188rem] font-normal text-foreground hover:underline',
+        props.class,
+      )}
       onClick={() => props.onClick()}
       size={null}
       variant={null}

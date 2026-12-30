@@ -118,20 +118,20 @@ function Posted(props: {
         </div>
         <div
           class={cn(
-            'flex min-w-0 items-center gap-2 border-t border-border/50 bg-muted/25 px-3.5 py-1.5 transition-colors group-hover/thread-card:bg-muted/50',
+            'flex min-w-0 items-center gap-x-2 gap-y-1 border-t border-border/50 max-sm:flex-wrap bg-muted/25 px-3.5 py-1.5 transition-colors group-hover/thread-card:bg-muted/50',
             shown() && 'bg-muted/50',
           )}
           data-thread-replies={props.entry.id}
         >
           <Button
             aria-label={`Open thread #${props.thread}: ${label()}`}
-            class="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-sm font-mono text-[0.6875rem] font-normal text-muted-foreground"
+            class="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-sm max-sm:flex-auto font-mono text-[0.6875rem] font-normal text-muted-foreground"
             data-selected={shown() ? 'true' : undefined}
             data-thread={props.thread}
             data-ui="transcript-meta"
             onClick={() => open(props.entry.conversationId, { thread: props.thread })}
             size={null}
-            title={closed() ? 'Open the closed thread' : 'Open the thread beside this one'}
+            title={closed() ? 'Open the ended thread' : 'Open the thread beside this one'}
             variant={null}
           >
             <MessagesSquare
@@ -175,7 +175,7 @@ function Posted(props: {
               {(title) => <span class="min-w-0 truncate text-foreground/80">{title()}</span>}
             </Show>
             <Show when={closed()}>
-              <span class="shrink-0 text-muted-foreground/60">· closed</span>
+              <span class="shrink-0 text-muted-foreground/60">· ended</span>
             </Show>
             <Show when={!summary()?.busy && last()}>
               {(at) => (
@@ -186,7 +186,7 @@ function Posted(props: {
             </Show>
           </Button>
           <MessageActions
-            class="shrink-0 flex-nowrap cursor-default"
+            class="ml-auto shrink-0 flex-nowrap cursor-default"
             entry={props.entry}
             text={props.message.text}
             timestamp={timestamp()}
@@ -233,22 +233,22 @@ function NoteLine(props: { entry: EntryRecord & { data: ThreadNote } }) {
           <Match when={note().event === 'started'}>
             <MessagesSquare class="size-3 shrink-0 text-brand" />
             <span class="shrink-0">thread started →</span>
-            <ConversationRef id={target()} title={title()} />
+            <ConversationRef class="text-link" id={target()} title={title()} />
           </Match>
           <Match when={note().event === 'branched'}>
             <GitBranch class="size-3 shrink-0 text-brand" />
             <span class="shrink-0">thread #{note().thread} branched →</span>
-            <ConversationRef id={target()} title={title()} />
+            <ConversationRef class="text-link" id={target()} title={title()} />
           </Match>
           <Match when={note().event === 'landed'}>
             <GitMerge class="size-3 shrink-0 text-success" />
             <span class="shrink-0">thread #{note().thread} landed</span>
-            <ConversationRef id={target()} />
+            <ConversationRef class="text-link" id={target()} />
           </Match>
           <Match when={note().event === 'closed'}>
             <MessagesSquare class="size-3 shrink-0" />
-            <span class="shrink-0">thread closed ·</span>
-            <ConversationRef id={target()} title={title()} />
+            <span class="shrink-0">thread ended ·</span>
+            <ConversationRef class="text-link" id={target()} title={title()} />
           </Match>
         </Switch>
       </span>

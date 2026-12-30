@@ -60,7 +60,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { FileUpload, provide } from '../../../../web/src/sdk/solid.ts'
+import { FileUpload, provide, SEND_TEXT, setShortcuts } from '../../../../web/src/sdk/solid.ts'
 import { installShortcuts } from '../../../../web/src/app/keyboard.ts'
 import { MessageQuestions } from '../../answer-card.solid.tsx'
 import { Bubble } from '../../bubble.solid.tsx'
@@ -90,8 +90,8 @@ const message: Message = {
 
 beforeEach(async () => {
   vi.useFakeTimers()
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query !== '(pointer: coarse)',
     addEventListener() {},
     removeEventListener() {},
   }))
@@ -107,6 +107,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   store.stop()
+  setShortcuts({})
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -328,6 +329,63 @@ it('opens the next question on Enter when recommended picks answer every questio
   ])
 })
 
+it('shows the description, opens the explanation on demand and still answers by key after it', async () => {
+  const [first, second] = message.questions!
+  const explained: Message = {
+    ...message,
+    id: 11,
+    questions: [
+      { ...first, description: 'It is hidden today.', explanation: 'The **sidebar** is wider.' },
+      second,
+    ],
+  }
+  const card = renderSolid(() => <MessageQuestions message={explained} keys={true} />)
+  const current = () => card.querySelector('fieldset[data-current]')
+  expect(current()?.textContent).toContain('It is hidden today.')
+  expect(card.textContent).not.toContain('is wider')
+  const more = card.querySelector<HTMLButtonElement>(
+    '[aria-label="More about question 1 · message 11"]',
+  )!
+  more.focus()
+  more.click()
+  flush()
+  expect(card.querySelector('strong')?.textContent).toBe('sidebar')
+  for (const key of ['b', 'Enter'])
+    more.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  flush()
+  expect(card.querySelector('[data-selected]')?.textContent).toContain('Status line')
+  expect(current()?.closest('[data-question]')?.getAttribute('data-question')).toBe('1')
+  await vi.advanceTimersByTimeAsync(10)
+})
+
+it('renders a description as inline Markdown, whose link opens without picking an option', async () => {
+  const [first, second] = message.questions!
+  const description =
+    '# See `https://example.com/a` or <Card>\n- **now** ![x](https://example.com/x.png)'
+  const card = renderSolid(() => (
+    <MessageQuestions
+      message={{ ...message, id: 12, questions: [{ ...first, description }, second] }}
+      keys
+    />
+  ))
+  const about = card.querySelector('[data-question-about]')!
+  expect(about.querySelector('strong')?.textContent).toBe('now')
+  expect(about.textContent).toContain('or <Card> - now')
+  expect(about.querySelector('h1, li, img')).toBeNull()
+  const link = about.querySelector<HTMLElement>('[data-href="https://example.com/a"]')!
+  link.focus()
+  for (const key of ['b', 'Enter'])
+    link.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  flush()
+  expect(card.querySelector('fieldset[data-current] [data-question-about]')).toBe(about)
+  link.click()
+  flush()
+  expect(document.querySelector('[role="dialog"][data-open]')?.textContent).toContain(
+    'https://example.com/a',
+  )
+  expect(card.querySelector('[data-selected]')).toBeNull()
+})
+
 it('keeps typed drafts without recording them, and records a person picking and sending', async () => {
   const typed: Message = { ...message, id: 8 }
   const card = renderSolid(() => <MessageQuestions message={typed} keys={false} />)
@@ -362,35 +420,71 @@ it('keeps typed drafts without recording them, and records a person picking and 
   ])
 })
 
-it.each([
-  { id: 9, send: { ctrlKey: true } },
-  { id: 10, send: { metaKey: true } },
-])('breaks the line on Enter in the note and sends on $send', async ({ id, send }) => {
-  const card = renderSolid(() => <MessageQuestions message={{ ...message, id }} keys />)
-  const note = card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!
-  note.value = 'First line'
-  note.dispatchEvent(new InputEvent('input', { bubbles: true }))
+const enterIn = (field: HTMLTextAreaElement, init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent('keydown', {
+    key: 'Enter',
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  })
+  field.dispatchEvent(event)
   flush()
-  expect(card.textContent).toContain('send from note')
-  const key = (init: KeyboardEventInit) => {
-    const event = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-      ...init,
-    })
-    note.dispatchEvent(event)
-    return event
-  }
-  const breaks = [key({}), key({ shiftKey: true })]
-  await vi.advanceTimersByTimeAsync(3000)
-  expect(breaks.map((event) => event.defaultPrevented)).toEqual([false, false])
-  expect(harness.actions).toEqual([])
-  key(send)
-  await vi.advanceTimersByTimeAsync(3000)
-  expect(harness.actions).toMatchObject([
-    { name: 'answer', args: { messageId: id, note: 'First line' } },
-  ])
+  return event.defaultPrevented
+}
+
+it.each([
+  { id: 20, keys: 'enter', sends: [{}, { ctrlKey: true }, { metaKey: true }], hint: 'Shift ↵' },
+  {
+    id: 30,
+    keys: 'mod+enter',
+    sends: [{ ctrlKey: true }, { metaKey: true }],
+    hint: 'Ctrl ↵',
+  },
+])('sends from a field and from the note alike when $keys sends', async (choice) => {
+  setShortcuts({ [SEND_TEXT]: choice.keys })
+  const breaks = [{ shiftKey: true }, { isComposing: true }, ...(choice.id === 30 ? [{}] : [])]
+  const questions: Message['questions'] = [{ text: 'Which name?', kind: 'text' }]
+  let id = choice.id
+  for (const place of ['[data-question]', '[data-note-box]'])
+    for (const send of choice.sends) {
+      id += 1
+      const card = renderSolid(() => (
+        <MessageQuestions message={{ ...message, id, questions }} keys />
+      ))
+      const field = card.querySelector<HTMLTextAreaElement>(`${place} textarea`)!
+      field.value = 'First line'
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      flush()
+      expect([...card.querySelectorAll('kbd')].map((key) => key.textContent)).toContain(choice.hint)
+      for (const init of breaks) expect(enterIn(field, init)).toBe(false)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(harness.actions).toEqual([])
+      expect(enterIn(field, send)).toBe(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(harness.actions.splice(0)).toMatchObject([
+        { name: 'answer', args: { messageId: id }, source: 'person' },
+      ])
+    }
+})
+
+it('follows the setting while a field has focus, and goes on to the next question', async () => {
+  const questions: Message['questions'] = [
+    { text: 'Which name?', kind: 'text' },
+    { text: 'Which size?', kind: 'text' },
+  ]
+  const card = renderSolid(() => (
+    <MessageQuestions message={{ ...message, id: 40, questions }} keys />
+  ))
+  const field = card.querySelector<HTMLTextAreaElement>('[data-question] textarea')!
+  const current = () => card.querySelector('[data-question]:has([data-current])')
+  field.focus()
+  setShortcuts({ [SEND_TEXT]: 'mod+enter' })
+  flush()
+  expect(enterIn(field)).toBe(false)
+  expect(current()?.getAttribute('data-question')).toBe('0')
+  expect(enterIn(field, { ctrlKey: true })).toBe(true)
+  expect(current()?.getAttribute('data-question')).toBe('1')
+  await uiState.flush()
 })
 
 it('lets an agent choose, undo a send, send again, and dismiss another card', async () => {

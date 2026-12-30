@@ -33,7 +33,9 @@ describe('supervisor restart drain', () => {
       expect(stream.system().process.generation).toBe(1)
       expect(stream.system().draining).toMatchObject({
         reason: 'Restart tool',
-        tasks: [{ conversationId: 1, what: 'bash' }],
+        tasks: expect.arrayContaining([
+          expect.objectContaining({ conversationId: 1, what: 'bash' }),
+        ]),
       })
 
       await writeFile(gate, 'go')

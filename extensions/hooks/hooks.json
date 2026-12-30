@@ -1,0 +1,13 @@
+[
+  {
+    "name": "Applies your nudge setting",
+    "does": "Copies the nudge setting to its automation",
+    "when": "You change it, or the app starts",
+    "who": "This app",
+    "group": "safety",
+    "reason": "Plumbing",
+    "code": {
+      "server.ts": 1
+    }
+  }
+]

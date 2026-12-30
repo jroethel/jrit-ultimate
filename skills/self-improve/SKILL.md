@@ -66,4 +66,4 @@ Send @ultimate the usual assessment shape:
 5. Memory changes as add, update and delete ops, each with its reason and evidence.
 6. A `Decisions:` block: one numbered line per proposal (`1. **slug:** (a) do it; (b) skip.`), then `My picks: …`.
 
-Say what you could not check.
+Say what you could not check. List checks @ultimate can run itself separately; it runs them before sending the card.

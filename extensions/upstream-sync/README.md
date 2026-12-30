@@ -19,17 +19,23 @@ for the next pass, and `restarted`.
 
 ## The daily check
 
-At `at` in `timeZone` it fetches `upstream` and `origin` and picks a target on `upstream/<branch>` by `freshness`:
+At `at` in `timeZone` it fetches `upstream` and `origin` and picks a target on `upstream/durable` by `freshness`:
 `latest` (newest), `quiet` (newest once upstream has not pushed for 3 h, else hourly retries), `24h` (default) or
 `48h` (newest first-parent commit at least that old). A failed fetch retries `fetchRetries` times (default 3),
 `fetchRetryDelay` seconds apart (default 3600), carrying an approve along; only a fetch that fails every retry is
-refused. A fetch of a GitHub origin retries over the other transport (SSH ↔ HTTPS).
+refused. A fetch of a GitHub origin retries over the other transport (SSH ↔ HTTPS). `durable` is upstream's branch for
+this app (`UPSTREAM_BRANCH` in `sync.ts`), since its `main` may become a project that shares no history with the fork;
+when the branch is gone or shares no history, the check is `refused` and says so.
 
 With `autoMerge` off (default) a new range is reported once and waits for Merge or Skip. On Merge (or with
 `autoMerge` on) it merges in the scratch worktree and runs the lander's checks there: `pnpm install
 --frozen-lockfile --prefer-offline`, `pnpm check`, `pnpm test:affected` (one retry), with `ULTIMATE_LANDER_BASE` set
 to the clone's HEAD. Then it pushes the merge to `origin/<branch>` (non-force, retried once over the other
-transport) and only after a successful push fast-forwards the clone. When the push fails:
+transport) and only after a successful push fast-forwards the clone, comparing and moving it under the lander's
+[landing lock](../workspaces/README.md#landing-lock); checks, the scratch merge and the push run outside it. A landing
+that holds the lock makes it wait; after two minutes the pass ends with a notice and later passes try the fast-forward
+again, the merge kept. When that landing moved the clone, the sync leaves it there with the merge on origin; with
+`lander.push`, origin refuses the landing's push and the lander integrates the merge on its retry. When the push fails:
 
 - origin already holds the target (another machine merged it): the state is `current`, the merge is dropped and the
   clone is left for the `update` extension to fast-forward;
@@ -52,17 +58,21 @@ reported as pending with the guides named, also with `autoMerge` on, and after i
 itself: the guide's steps come before the switch, so @ultimate works through them with the user first.
 
 Nothing lands on a conflict or a failed check. A conflict waits in the scratch worktree to be resolved, committed
-and approved. While a conflicted merge waits there (`conflict`, or `failed` after its checks), the daily check,
+and approved. The coordinator makes and checks the same merge in its own worktree first: the commit in the scratch
+worktree comes last, because Land resolved merge appears with it. While a conflicted merge waits there (`conflict`, or `failed` after its checks), the daily check,
 Check now, auto-merge and a refusal leave it in place; only approve or skip moves on, and Merge again runs the
 checks on the committed resolution again. Uncommitted edits in the worktree fail the landing before the checks. A
 host restarted during the checks turns `checking` into `failed` (Merge again), back into `conflict` (approve again),
-or `merged` with the push still owed. With `autoRestart` on, a merge that changed the core restarts the host once.
+or `merged` with the push still owed. With `autoRestart` on, a merge that changed the core or
+the installed packages restarts the host that runs the sync once: when the clone holds the merge, it installs the
+packages still owed, then restarts. A failed install leaves the host running, with a notice.
 
 ## Preferences
 
 `upstreamSync` in `~/.ultimate/settings.json`, shared by the user's machines: `autoMerge` (false), `autoRestart`
 (false), `freshness` (`24h`), `timeZone` (`America/New_York`), `fetchRetries` (3), `fetchRetryDelay` (3600),
-`branch` (`main`) and `checks` (`[{ command, timeout, retry? }]`, default the lander's).
+`branch` (`main`, the clone's own branch and its push target on origin) and `checks`
+(`[{ command, timeout, retry? }]`, default the lander's).
 
 ## Messages to @ultimate
 

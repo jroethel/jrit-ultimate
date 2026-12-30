@@ -9,6 +9,7 @@ import { provide } from '../../../../web/src/sdk/types.ts'
 import { MessagesDoc } from '../../../messages/refs.ts'
 import type { InboxItem } from '../../points.web.ts'
 import { InboxItems } from '../../points.web.ts'
+import { InboxDoc } from '../../refs.ts'
 import { AppBadge } from '../../surface.solid.tsx'
 
 const harness = vi.hoisted(() => ({
@@ -69,9 +70,9 @@ it('shows the waiting count on the app icon once it has loaded, and clears it at
   expect(setAppBadge).not.toHaveBeenCalled()
   expect(clearAppBadge).not.toHaveBeenCalled()
 
-  harness
-    .server!.of(ROOT)!
-    .send('doc', { kind: MessagesDoc.kind, value: { messages: [], next: 1 } })
+  const root = harness.server!.of(ROOT)!
+  root.send('doc', { kind: MessagesDoc.kind, value: { messages: [], next: 1 } })
+  root.send('doc', { kind: InboxDoc.kind, value: null })
   flush()
   await settle()
   expect(setAppBadge).toHaveBeenLastCalledWith(2)

@@ -1,6 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import {
@@ -15,15 +15,15 @@ import { Memory } from '../api.ts'
 import { validateToolArguments } from '@earendil-works/pi-ai/utils/validation'
 import { Standing } from '../../subagents/api.ts'
 import { context } from '../../../server/harness.ts'
-import { branchProbe, fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
+import { branchProbe, fauxServer, post, temp, until } from '../../../test/helpers.ts'
 import { anchor } from './lineage-fixture.ts'
 
-let ultimateRoot: string
+let projectRoot: string
 beforeAll(async () => {
-  ultimateRoot = await sourceCopy(await temp())
-  await branchProbe(ultimateRoot)
+  projectRoot = await temp()
+  await branchProbe(projectRoot)
   // The default summary model is faux's own on a faux server.
-  await writeFile(join(ultimateRoot, '.ultimate/settings.json'), JSON.stringify({}))
+  await writeFile(join(projectRoot, '.ultimate/settings.json'), JSON.stringify({}))
 })
 type Server = Awaited<ReturnType<typeof fauxServer>>
 const servers: Server[] = []
@@ -41,7 +41,7 @@ const textOf = (content: unknown) =>
 /** A faux server that echoes; compaction summary requests are recorded and can be held. */
 async function fixture() {
   const home = await temp('ultimate-memory-')
-  const server = await fauxServer({ ultimateRoot, home, userHome: home })
+  const server = await fauxServer({ ultimateRoot: resolve('.'), projectRoot, home, userHome: home })
   servers.push(server)
   const state = {
     condensed: [] as string[],
@@ -302,7 +302,8 @@ it('wakes @ultimate once after its manual compaction, never after an automatic o
   // It follows the manual summary, which now heads the context, and started a turn that answered it.
   expect(view.entries[0].kind).toBe('pi.compaction')
   expect(view.entries[0].data).toEqual({ reason: 'manual' })
-  const last = (await ultimate.context(context)).entries.at(-1)!
+  // A reply's sidebar summary is background work: its entry, which the model never reads, may land here at any time.
+  const last = (await ultimate.context(context)).entries.findLast((entry) => entry.model?.length)!
   expect(last.kind).toBe('pi.assistant')
 
   // A summary that goes stale, because a reset replaced its context while it was written, wakes nothing.
@@ -328,7 +329,9 @@ it('wakes @ultimate once after its manual compaction, never after an automatic o
     id: ultimate.id,
     compaction: stale,
   })
-  expect(await kinds()).toEqual(['pi.reset'])
+  const afterReset = await ultimate.context(context)
+  expect(afterReset.entries[0].kind).toBe('pi.reset')
+  expect(afterReset.messages).toEqual([])
 })
 
 it('lets any conversation compact itself with the tool and wakes it to continue', async () => {

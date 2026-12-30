@@ -35,7 +35,7 @@ import { activityBehavior } from './activity.ts'
 import { activityStats } from './activity-stats.ts'
 import { compactionEvents } from './compactions.ts'
 import { contextBehavior } from './context.ts'
-import { concludedIn, concludedOnceIn, ownerIn } from './projection.ts'
+import { concludedIn, ownerIn } from './projection.ts'
 import { answers, SubmitAfter, submitAfter } from './submit.ts'
 import {
   ContextUsageDoc,
@@ -228,8 +228,8 @@ async function concludeAndStopOtherTrees(
       )?.abort(context, { background: includeBackgroundTasks })
   }
   const previews = (await host.want(Previews)?.stop([...tree], context)) ?? []
-  const kept = (await host.want(Release)?.release(concluded, context)) ?? []
-  return { concluded, skipped, stopped, previews, kept }
+  if (concluded.length) host.want(Release)?.release(concluded)
+  return { concluded, skipped, stopped, previews }
 }
 async function ownedTree(tx: Tx, ids: ConversationId[]) {
   const tree = new Set(ids)
@@ -269,16 +269,6 @@ export async function concludeIn(
   ui['ext.conversations.concluded'] = [
     ...new Set([...(Array.isArray(previous) ? previous : []), ...ids]),
   ]
-  const lastConcludedAtRetainedOnResume = ui['ext.conversations.concludedAt']
-  const now = Date.now()
-  ui['ext.conversations.concludedAt'] = {
-    ...(lastConcludedAtRetainedOnResume &&
-    typeof lastConcludedAtRetainedOnResume === 'object' &&
-    !Array.isArray(lastConcludedAtRetainedOnResume)
-      ? lastConcludedAtRetainedOnResume
-      : {}),
-    ...Object.fromEntries(ids.map((id) => [id, now])),
-  }
   const tree = await ownedTree(tx, ids)
   await host.emit(tx, Concluded, { conversations: [...tree].toSorted((a, b) => a - b), by })
   return tree
@@ -349,7 +339,6 @@ export default (host: ExtensionHost) => {
     concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
     concludedIn,
     ownerIn,
-    concludedOnceIn,
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),
     setAutomaticSummaries,
@@ -384,7 +373,7 @@ export default (host: ExtensionHost) => {
     hooks: [
       ...summaries.hooks,
       announce,
-      // Pi upstream: @earendil-works/pi-durable@1.10.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
+      // Pi upstream: @earendil-works/pi-durable@1.11.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
       hook(GenerationTask, {
         beforeInput: async (_input, api) => {
           await resumeWithAncestorsIn(api.tx, [api.conversationId])

@@ -145,7 +145,7 @@ export const actions = {
 }
 
 const startText = (source: ConversationId) =>
-  `You are now a thread of #${source}: the user forked it at this point to take one question further. You know everything #${source} knew up to here; #${source} carries on without seeing this thread. You can do everything #${source} can. Branches you start belong to this thread and report here; #${source} gets a one-line note when you start one, when it lands and when the thread closes, and reads this thread with ultimate.entries when it needs more. When the user closes the thread, your branches report to #${source}.`
+  `You are now a thread of #${source}: the user forked it at this point to take one question further. You know everything #${source} knew up to here; #${source} carries on without seeing this thread. You can do everything #${source} can. Branches you start belong to this thread and report here; #${source} gets a one-line note when you start one, when it lands and when the thread ends, and reads this thread with ultimate.entries when it needs more. When the user ends the thread (End in its window or on its sidebar row), your branches report to #${source}.`
 
 const hasPromptCacheKey = (payload: unknown): payload is Record<string, unknown> =>
   typeof payload === 'object' &&
@@ -184,12 +184,12 @@ async function note(host: ExtensionHost, tx: Tx, source: ConversationId, data: T
   const thread = `#${data.thread}${'title' in data && data.title ? ` · ${data.title}` : ''}`
   const text =
     data.event === 'started'
-      ? `Thread ${thread} started; the user talks to it there. Read it with ultimate.entries(${data.thread}).`
+      ? `Thread ${thread} started; the user talks to it there. Read its latest entries, without the history before the fork, with (await ultimate.entries(${data.thread})).filter((e) => e.id > ${(await tx.doc(Thread, data.thread)).at}).`
       : data.event === 'branched'
         ? `Thread ${thread} started branch #${data.branch}${data.title ? ` · ${data.title}` : ''}.`
         : data.event === 'landed'
           ? `Branch #${data.branch} of thread #${data.thread} landed as ${data.sha.slice(0, 8)}.`
-          : `Thread ${thread} closed; its branches report here from now on.`
+          : `Thread ${thread} ended; its branches report here from now on.`
   await host.need(ConversationsApi).submitAfter(tx, source, {
     type: 'write',
     requestId: `threads:${data.event}:${data.thread}:${'branch' in data ? data.branch : ''}`,

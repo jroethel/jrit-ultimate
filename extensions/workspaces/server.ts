@@ -15,11 +15,12 @@ import {
   section,
   ToolTask,
 } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { hostDefault } from '../../lib/agents.ts'
 import type { ActionInput } from '../../lib/actions.ts'
 import { git, isolatable } from '../../lib/git.ts'
-import { installedSince, installOwed } from '../../lib/packages.ts'
+import { installOwed, packagesChanged, rememberBootPackages } from '../../lib/packages.ts'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { DEFAULT_DRAIN_TIMEOUT_MS } from '../../shared/protocol.ts'
@@ -38,8 +39,9 @@ import {
 import type { GithubRepo } from './refs.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
 import { sweepChecks } from './lander.ts'
+import { whileHoldingLandingLock } from './landing-lock.ts'
 import { landingPending, Workspaces, workspaces } from './workspaces.ts'
-import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
+import { inProcess, rebuiltOnOpen } from '../../lib/errors.shared.ts'
 export const order = -200
 export const docs = [Workspaces]
 const githubReposOncePerProcess = new Map<string, Promise<GithubRepo>>()
@@ -134,16 +136,13 @@ export const actions = {
 export async function restartAfterLanding(
   host: Pick<
     ExtensionHost,
-    'projectRoot' | 'ultimateRoot' | 'coreChanged' | 'system' | 'restart' | 'notice'
+    'projectRoot' | 'ultimateRoot' | 'coreChanged' | 'resource' | 'restart' | 'notice'
   >,
 ) {
   if (process.env.ULTIMATE_INSTANCE_OWNER) return
   if ((await realpath(host.projectRoot)) !== (await realpath(host.ultimateRoot))) return
   if (await installOwed(host.ultimateRoot)) return
-  const stale =
-    host.coreChanged() ||
-    (await installedSince(host.ultimateRoot, Date.parse(host.system().process.startedAt)))
-  if (!stale) return
+  if (!host.coreChanged() && !(await packagesChanged(host))) return
   const error = await host.restart(async () => {}, {
     drain: { timeoutMs: DEFAULT_DRAIN_TIMEOUT_MS, reason: 'Restarting for landed core changes' },
   })
@@ -154,15 +153,22 @@ export async function restartAfterLanding(
 export default function workspaceExtension(host: ExtensionHost) {
   host.want(Branches)
   host.want(CheckCache)
+  inProcess('the next process remembers the packages it boots with', rememberBootPackages(host))
   const conversations = host.need(ConversationsApi)
   const service = serviceFor(host)
   host.implement(WorkspacesApi, {
     ...service,
     git,
+    whileHoldingLandingLock,
     doc: Workspaces,
     landingPending,
   })
-  host.implement(Release, { release: (ids, caller) => service.release(ids, caller) })
+  let scheduleRelease: ((ids: ConversationId[]) => void) | undefined
+  host.implement(Release, {
+    release: (ids) => {
+      if (ids.length) scheduleRelease?.(ids)
+    },
+  })
   if (!process.env.ULTIMATE_INSTANCE_OWNER)
     host.react(
       'restart-landed',
@@ -188,14 +194,33 @@ export default function workspaceExtension(host: ExtensionHost) {
   host.onOpen(async (opened) => {
     const releaseController = new AbortController()
     const { signal } = releaseController
-    const releasing = conversations
+    let releasing = conversations
       .concluded(context)
-      .then((ids) => service.release([...ids], context, signal))
+      .then((ids) => service.releaseOwnHome([...ids], context, signal))
       .then(() => service.sweep(context, signal))
       .catch((error: unknown) => {
         host.notice(`Workspace release failed: ${String(error)}`)
       })
+    const schedule = (ids: ConversationId[]) => {
+      releasing = releasing
+        .then(async () => {
+          if (signal.aborted) return
+          const concluded = await conversations.concluded(context)
+          const pending = ids.filter((id) => concluded.has(id))
+          if (!pending.length) return
+          for (const { id, reason } of await service.release(pending, context, signal))
+            if (reason)
+              host.notice(
+                `Cleaning up the checkout of #${id} failed, retried on the next start: ${reason}`,
+              )
+        })
+        .catch((error: unknown) => {
+          host.notice(`Workspace release failed: ${String(error)}`)
+        })
+    }
+    scheduleRelease = schedule
     opened.defer(async () => {
+      if (scheduleRelease === schedule) scheduleRelease = undefined
       releaseController.abort()
       await releasing
     })

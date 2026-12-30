@@ -6,6 +6,7 @@ import { exec } from '../../lib/exec.ts'
 import { fetchOrigin, otherTransport } from '../../lib/fast-forward.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
 import { needsRestart } from '../../lib/layers.ts'
+import type { WorkspaceService } from '../workspaces/api.ts'
 import type { Check, Freshness, HostFile, Message, Prefs, Status } from './refs.ts'
 
 export const FRESHNESS: readonly Freshness[] = ['latest', 'quiet', '24h', '48h']
@@ -28,6 +29,7 @@ export const CHECKS: Check[] = [
   { command: 'pnpm check', timeout: 600 },
   { command: 'pnpm test:affected', timeout: 1200, retry: 1 },
 ]
+const UPSTREAM_BRANCH = 'durable'
 const QUIET_MS = 3 * 3600_000
 const RETRY_MS = 3600_000
 export const PUSH_RETRY_MS = 60_000
@@ -174,8 +176,8 @@ export function layersOf(files: string[]) {
 const restartNote = (config: Config, status: Pick<Status, 'restart' | 'migrations'>) =>
   status.restart
     ? config.autoRestart && !status.migrations?.length
-      ? 'the host restarts on the new core'
-      : 'the core changed: restart owed (Restart now on the update item)'
+      ? 'the host restarts by itself once the clone holds the merge'
+      : 'restart owed (Restart now on the update item)'
     : 'reloads by itself'
 const migrationGuides = (added: string[]) =>
   added.filter((file) => /^migrations\/[^/]+\.md$/.test(file) && file !== 'migrations/README.md')
@@ -199,6 +201,7 @@ export type Env = {
   settingsPath: string
   clone: string
   projectRoot: string
+  whileHoldingLandingLock: WorkspaceService['whileHoldingLandingLock']
   now?: () => Date
   log?: (line: string) => void
 }
@@ -316,21 +319,23 @@ export class Sync {
     return (await tryGit(this.env.clone, 'merge-base', '--is-ancestor', ancestor, ref)).ok
   }
 
-  private async fastForwardClone(config: Config, base: string, merge: string) {
+  private fastForwardClone(config: Config, base: string, merge: string) {
     const clone = this.env.clone
-    const head = await git(clone, 'rev-parse', 'HEAD')
-    if (head === merge) return true
-    if (
-      head !== base ||
-      (await git(clone, 'rev-parse', '--abbrev-ref', 'HEAD')) !== config.branch
-    ) {
-      this.log(
-        `pushed ${short(merge)}, but ${clone} moved from ${short(base)}; the update item fast-forwards it`,
-      )
-      return false
-    }
-    await git(clone, 'merge', '--quiet', '--ff-only', merge)
-    return true
+    return this.env.whileHoldingLandingLock(clone, async () => {
+      const head = await git(clone, 'rev-parse', 'HEAD')
+      if (head === merge) return true
+      if (
+        head !== base ||
+        (await git(clone, 'rev-parse', '--abbrev-ref', 'HEAD')) !== config.branch
+      ) {
+        this.log(
+          `pushed ${short(merge)}, but ${clone} moved from ${short(base)}; the update item fast-forwards it`,
+        )
+        return false
+      }
+      await git(clone, 'merge', '--quiet', '--ff-only', merge)
+      return true
+    })
   }
 
   private async mergedStatus(config: Config, info: Partial<Status>, merge: string, note: string) {
@@ -498,8 +503,10 @@ export class Sync {
         ? undefined
         : { id: messageId(full), text: `upstream-sync refused: ${message}` }
     }
+    let upstreamHead: string
     try {
       await git(clone, 'fetch', '--quiet', 'upstream')
+      upstreamHead = await git(clone, 'ls-remote', 'upstream', `refs/heads/${UPSTREAM_BRANCH}`)
       await fetchOrigin((...args) => git(clone, ...args))
     } catch (error) {
       const memory = await this.memory()
@@ -547,10 +554,20 @@ export class Sync {
     )
       return this.finishConflict(config, previous, base)
 
+    const upstream = `upstream/${UPSTREAM_BRANCH}`
+    const problem = !upstreamHead
+      ? 'no longer exists'
+      : (await tryGit(clone, 'merge-base', 'HEAD', upstream)).ok
+        ? undefined
+        : 'shares no history with this fork'
+    if (problem)
+      return refuse(
+        `${upstream} ${problem}, so nothing can be merged; set UPSTREAM_BRANCH in extensions/upstream-sync/sync.ts to the branch that carries this app, or turn the sync off in its panel`,
+      )
     const target =
       approved && (previous?.state === 'pending' || previous?.state === 'failed') && previous.target
         ? previous.target
-        : await pickTarget(clone, `upstream/${branch}`, config.freshness, this.now())
+        : await pickTarget(clone, upstream, config.freshness, this.now())
     if (!target) {
       await this.remember({ retryAt: this.now().getTime() + RETRY_MS })
       await this.setStatus(config, {

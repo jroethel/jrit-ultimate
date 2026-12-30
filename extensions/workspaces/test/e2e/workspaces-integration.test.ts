@@ -1,6 +1,7 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { cp, mkdir, readdir, readFile, writeFile, access, realpath, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { obj } from '@earendil-works/pi-schema'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -23,6 +24,7 @@ import workspaceExtension, { actions, order as workspacesOrder } from '../../ser
 import { Workspaces, workspaces } from '../../workspaces.ts'
 import { git } from '../../../../lib/git.ts'
 import { exec } from '../../../../lib/exec.ts'
+import { sqliteCode } from '../../../../lib/errors.shared.ts'
 import { setup } from '../../setup.ts'
 import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
@@ -39,7 +41,7 @@ import {
   concludeIn,
   subject,
 } from '../../../conversations/server.ts'
-import { concludedIn, concludedOnceIn, ownerIn } from '../../../conversations/projection.ts'
+import { concludedIn, ownerIn } from '../../../conversations/projection.ts'
 import { ConversationsApi } from '../../../conversations/api.ts'
 import type { ConversationsService } from '../../../conversations/api.ts'
 import { setAutomaticSummaries, Summaries } from '../../../conversations/summary.ts'
@@ -180,6 +182,7 @@ async function fixture(
       summaryModel: async () => undefined,
     }),
   )
+  services.set('coding-tools', { stopBackground: async () => undefined })
   const service = workspaces(host)
   if (messagesEnabled) prepared.registry.install(messagesExtension(host))
   prepared.registry.install(workspaceExtension(host))
@@ -1123,7 +1126,6 @@ async function concluding() {
       subject: async () => ({}),
       concludeIn: (tx, ids, by) => concludeIn(f.host, tx, ids, by),
       concludedIn,
-      concludedOnceIn,
       ownerIn,
     }),
   )
@@ -1634,6 +1636,16 @@ it.concurrent('fails once on a failing check in a group without rerunning and em
   expect(runs(submissions[0])).toEqual(['echo PASSING_SUMMARY passed', 'echo run passed'])
   for (const event of checks) expect(event.data.ms).toEqual(expect.any(Number))
 })
+it.concurrent('lands a submission as its own commit when git is configured with merge.ff=false', async () => {
+  const f = await lander({})
+  await git(f.projectRoot, 'config', 'merge.ff', 'false')
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const tip = await commit((await f.service.get(id, context))!.path)
+  await f.service.submit(id, 'None', context)
+  expect((await submitted(f, id))[0]).toContain('landed as')
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(tip)
+})
 it.concurrent('fast-forwards the worktree that has the target checked out, past unrelated dirty files but not over overlapping ones', async () => {
   const f = await lander({})
   const id = await f.create()
@@ -1658,6 +1670,194 @@ it.concurrent('fast-forwards the worktree that has the target checked out, past 
   expect(reports.at(-1)).toContain('refused the fast-forward')
   expect(reports.at(-1)).toContain('overlap.txt')
   expect(await git(elsewhere, 'rev-parse', 'HEAD')).toBe(tip)
+})
+/** A workspace and another branch, each one commit ahead of main, over a project checkout with the user's own edits. */
+async function competing() {
+  const f = await lander({})
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const tip = await commit((await f.service.get(id, context))!.path, 'ours.txt')
+  const rivalTree = join(f.directory, 'rival')
+  await git(f.projectRoot, 'worktree', 'add', '-q', '-b', 'rival', rivalTree, 'main')
+  const rival = await commit(rivalTree, 'rival.txt')
+  await writeFile(join(f.projectRoot, 'base.txt'), 'user edit')
+  await writeFile(join(f.projectRoot, 'notes.txt'), 'user notes')
+  const result = async () =>
+    Object.values(
+      (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!.results,
+    )[0]
+  return {
+    f,
+    id,
+    tip,
+    rival,
+    result,
+    attempts: async () =>
+      (await result()).steps.filter(({ step }) => step === 'fast-forwarding').length,
+    onlyUserEditsLeft: async () => {
+      expect(await git(f.projectRoot, 'diff', '--cached', '--name-only')).toBe('')
+      expect(await git(f.projectRoot, 'diff', '--name-only')).toBe('base.txt')
+      expect(await git(f.projectRoot, 'ls-files', '--others')).toBe('notes.txt')
+      expect(await readFile(join(f.projectRoot, 'base.txt'), 'utf8')).toBe('user edit')
+      expect(await readFile(join(f.projectRoot, 'notes.txt'), 'utf8')).toBe('user notes')
+    },
+  }
+}
+/** Run `script` once inside the first fast-forward of the project checkout: files and index written, branch not moved yet. */
+async function insideFastForward(root: string, script: string) {
+  const reached = join(root, '.git/fast-forward-reached')
+  await writeFile(
+    join(root, '.git/hooks/post-index-change'),
+    `#!/bin/sh
+case "$(ps -ww -p "$PPID" -o args=)" in *"git merge "*"--ff-only "*) ;; *) exit 0 ;; esac
+mkdir '${reached}' 2>/dev/null || exit 0
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+${script}
+`,
+    { mode: 0o755 },
+  )
+  return reached
+}
+async function holdFastForward(root: string) {
+  const started = join(root, '.git/fast-forward-started')
+  const gate = join(root, '.git/fast-forward-gate')
+  await exec('mkfifo', [gate])
+  await insideFastForward(root, `touch '${started}'\nread release < '${gate}'`)
+  return {
+    started: () =>
+      until(() =>
+        access(started).then(
+          () => true,
+          () => false,
+        ),
+      ),
+    release: () => writeFile(gate, 'ready\n'),
+  }
+}
+/** Called when a statement on the database at this path is refused, as when a landing finds its lock taken. */
+const lockRefused = new Map<string, () => void>()
+const runStatement = Object.getOwnPropertyDescriptor(DatabaseSync.prototype, 'exec')!
+  .value as DatabaseSync['exec']
+vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (
+  this: DatabaseSync,
+  sql: string,
+) {
+  try {
+    runStatement.call(this, sql)
+  } catch (error) {
+    lockRefused.get(this.location() ?? '')?.()
+    throw error
+  }
+})
+/** The landing lock as another program takes it: only its path and kind, none of our code. */
+async function foreignLandingLock(root: string) {
+  const common = await git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+  const path = join(common, 'ultimate-landing.lock.db')
+  const database = new DatabaseSync(path)
+  return {
+    path,
+    take: () => {
+      try {
+        database.exec('BEGIN EXCLUSIVE')
+        return true
+      } catch (error) {
+        if (sqliteCode(error) !== 5) throw error
+        return false
+      }
+    },
+    release: () => {
+      database.exec('ROLLBACK')
+      database.close()
+    },
+  }
+}
+it.concurrent('lands again on top when another program moves the target after the comparison', async () => {
+  const { f, id, tip, rival, result, attempts, onlyUserEditsLeft } = await competing()
+  const reached = await insideFastForward(
+    f.projectRoot,
+    `git -C '${f.projectRoot}' merge --ff-only ${rival}`,
+  )
+  await f.service.submit(id, 'None', context)
+  await submitted(f, id)
+  await access(reached)
+  expect((await result()).outcome).toBe('landed')
+  expect(await attempts()).toBe(2)
+  for (const sha of [tip, rival])
+    await git(f.projectRoot, 'merge-base', '--is-ancestor', sha, 'main')
+  await onlyUserEditsLeft()
+})
+it.concurrent.each(['workspace submit', 'subagent land'])(
+  'another lander waits for a %s that is moving the target',
+  async (route) => {
+    const { f, id, tip, rival, onlyUserEditsLeft } = await competing()
+    const submits = route === 'workspace submit'
+    const merge = await holdFastForward(f.projectRoot)
+    const base = await git(f.projectRoot, 'rev-parse', 'main')
+    const landing = submits
+      ? f.service.submit(id, 'None', context).then(() => submitted(f, id))
+      : f.service.land(id, context).catch((error: Error) => error.message)
+    await merge.started()
+    const lock = await foreignLandingLock(f.projectRoot)
+    const overlapped = lock.take()
+    expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+    if (overlapped) await git(f.projectRoot, 'merge', '--ff-only', rival)
+    await merge.release()
+    await landing
+    await onlyUserEditsLeft()
+    expect(overlapped).toBe(false)
+    expect(lock.take()).toBe(true)
+    lock.release()
+    expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(tip)
+  },
+)
+/** Another lander holds the lock halfway through moving the target; `land` starts, finds the lock taken, then it finishes. */
+async function landDuringAnotherLanding<T>(
+  { f, rival, onlyUserEditsLeft }: Awaited<ReturnType<typeof competing>>,
+  land: () => Promise<T>,
+) {
+  const lock = await foreignLandingLock(f.projectRoot)
+  expect(lock.take()).toBe(true)
+  const merge = await holdFastForward(f.projectRoot)
+  const theirs = git(f.projectRoot, 'merge', '--ff-only', rival).then(
+    () => 'moved',
+    (error: Error) => error.message,
+  )
+  await merge.started()
+  const waiting = Promise.withResolvers<void>()
+  lockRefused.set(lock.path, waiting.resolve)
+  const landing = land()
+  await Promise.race([waiting.promise, landing])
+  await merge.release()
+  const rivalOutcome = await theirs
+  lock.release()
+  const outcome = await landing
+  await onlyUserEditsLeft()
+  expect(rivalOutcome).toBe('moved')
+  return outcome
+}
+it.concurrent('a workspace submit waits for another lander that is moving the target, then lands on top', async () => {
+  const race = await competing()
+  const { f, id, tip, rival, result, attempts } = race
+  await landDuringAnotherLanding(race, async () => {
+    await f.service.submit(id, 'None', context)
+    await submitted(f, id)
+  })
+  expect((await result()).outcome).toBe('landed')
+  expect(await attempts()).toBe(2)
+  for (const sha of [tip, rival])
+    await git(f.projectRoot, 'merge-base', '--is-ancestor', sha, 'main')
+})
+it.concurrent('a subagent land waits for another lander that is moving the target, then refuses the moved target', async () => {
+  const race = await competing()
+  const { f, id, rival } = race
+  const refusal = await landDuringAnotherLanding(race, () =>
+    f.service.land(id, context).then(
+      () => 'landed',
+      (error: Error) => error.message,
+    ),
+  )
+  expect(refusal).toContain('Target moved or diverged')
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(rival)
 })
 it.concurrent('kills the whole process group of a running check when the lander is aborted', async () => {
   const f = await fixture()
@@ -2474,8 +2674,9 @@ it.concurrent('reconcile and recreate keep new work found in an interrupted remo
   expect(await readFile(join(workspace.path, 'precious.txt'), 'utf8')).toBe('keep me')
 })
 
-async function nestedFixture() {
+async function nestedFixture(worktree?: JsonObject) {
   const f = await fixture()
+  if (worktree) f.host.projectSettings = async () => ({ isolates: { worktree } })
   const parent = await f.create()
   await f.service.ready(parent, context)
   const parentWorkspace = (await f.service.get(parent, context))!
@@ -2491,6 +2692,50 @@ async function nestedFixture() {
   const childWorkspace = (await f.service.get(child, context))!
   return { f, parent, child, parentWorkspace, childWorkspace }
 }
+it.concurrent('opening a copied database frees its own concluded checkouts but not those of the home it was copied from', async () => {
+  const trees = join(await temp('ultimate-workspaces-trees-'), '{name}')
+  const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture({ path: trees })
+  const foreign = [parentWorkspace, childWorkspace]
+  const tips = [await commit(parentWorkspace.path), await commit(childWorkspace.path, 'child.txt')]
+  for (const id of [child, parent])
+    await (await f.opened.harness.conversation(id, context))!.waitForIdle(context)
+  const recordState = (state: 'ready' | 'removed') =>
+    f.opened.harness.commit(async (tx) => {
+      const { items } = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+      for (const id of [parent, child]) items[String(id)].state = state
+    }, context)
+  const home = join(f.directory, 'copied-state')
+  await mkdir(home)
+  // The copy is from when both were concluded and removed; the original home uses them again.
+  await recordState('removed')
+  using database = new DatabaseSync(join(f.home, 'state.sqlite'), { readOnly: true })
+  database.prepare('VACUUM INTO ?').run(join(home, 'state.sqlite'))
+  await recordState('ready')
+
+  const copy = await fixture([], { directory: f.directory, projectRoot: f.projectRoot, home })
+  copy.host.projectSettings = async () => ({ isolates: { worktree: { path: trees } } })
+  const own = await copy.create()
+  await copy.service.ready(own, context)
+  const ownWorkspace = (await copy.service.get(own, context))!
+  copy.host.implement(
+    ConversationsApi,
+    conversations({ concluded: async () => new Set([parent, own]) }),
+  )
+  await copy.reopen()
+  // Releases run in order, the copy's own last; deleting its branch is the last step.
+  await until(async () => !(await git(f.projectRoot, 'branch', '--list', ownWorkspace.branch)))
+  await expect(access(ownWorkspace.path)).rejects.toThrow('ENOENT')
+  const registered = await git(f.projectRoot, 'worktree', 'list', '--porcelain')
+  for (const [index, { path, branch }] of foreign.entries())
+    expect(registered).toContain(
+      `worktree ${path}\nHEAD ${tips[index]}\nbranch refs/heads/${branch}`,
+    )
+  await access(join(parentWorkspace.path, 'change.txt'))
+  await access(join(childWorkspace.path, 'child.txt'))
+
+  expect(await copy.service.release([parent], context)).toEqual([])
+  for (const { path } of foreign) await expect(access(path)).rejects.toThrow('ENOENT')
+})
 it.concurrent('subagent land refuses the project checkout when its lander checks or pushes, and still lands into a coordinator worktree', async () => {
   const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
   f.host.projectSettings = async () => ({ lander: { checks: ['true'] } })
@@ -2892,4 +3137,57 @@ it.concurrent('checks stale references in the project subdirectory rather than t
   const [report] = await submitted(f, id)
   expect(report).toContain('Stale reference: AGENTS.md:1: `docs/gone.md` does not exist')
   expect(report).not.toContain('missing-at-root.md')
+})
+
+it.concurrent('conclude returns promptly while release runs in the background and skips resumed conversations', async () => {
+  const f = await fixture()
+  f.host.implement(
+    ConversationsApi,
+    conversations({
+      concluded: (caller) => f.opened.harness.commit((tx) => concludedIn(tx), caller),
+    }),
+  )
+  const [slow, resumed, after] = [await f.create(), await f.create(), await f.create()]
+  for (const id of [slow, resumed, after]) await f.service.ready(id, context)
+  const slowWorkspace = (await f.service.get(slow, context))!
+  const resumedWorkspace = (await f.service.get(resumed, context))!
+  const afterWorkspace = (await f.service.get(after, context))!
+  const started = join(f.directory, 'remove-started')
+  const gate = join(f.directory, 'remove-go')
+  f.host.projectSettings = async () => ({
+    isolates: {
+      worktree: {
+        remove: `echo 1 > '${started}'; while [ ! -f '${gate}' ]; do sleep 0.05; done; git worktree remove {path}`,
+      },
+    },
+  })
+  const actionContext = { host: f.host } as ActionContext
+
+  const result = await conversationActions.conclude({ ids: [slow] }, actionContext)
+  expect(result).toEqual({ concluded: [slow], skipped: [], stopped: [], previews: [] })
+  await until(() =>
+    access(started).then(
+      () => true,
+      () => false,
+    ),
+  )
+  await access(slowWorkspace.path)
+
+  await conversationActions.conclude({ ids: [resumed] }, actionContext)
+  await conversationActions.resume({ ids: [resumed] }, actionContext)
+  await conversationActions.conclude({ ids: [after] }, actionContext)
+  await writeFile(gate, 'go')
+
+  await until(() =>
+    access(afterWorkspace.path).then(
+      () => false,
+      () => true,
+    ),
+  )
+  await expect(access(slowWorkspace.path)).rejects.toThrow('ENOENT')
+  await until(async () => !(await git(f.projectRoot, 'branch', '--list', slowWorkspace.branch)))
+  expect((await f.service.get(slow, context))!.state).toBe('removed')
+  expect((await f.service.get(after, context))!.state).toBe('removed')
+  await access(resumedWorkspace.path)
+  expect((await f.service.get(resumed, context))!.state).toBe('ready')
 })

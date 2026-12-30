@@ -8,7 +8,7 @@ import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
 import { ContextDoc, MarksDoc, OverviewDoc, ThreadDoc } from './refs.ts'
 import type { AgentMarkStyle, ContextUsage, ThreadState } from './refs.ts'
-import type { ConversationSubject, KeptWork, OverviewState } from './types.ts'
+import type { ConversationSubject, OverviewState } from './types.ts'
 import type {
   accountResponse,
   askSummaryModel,
@@ -32,8 +32,6 @@ export type ConversationsService = {
    * cannot strand it.
    */
   ownerIn(tx: Tx, id: ConversationId): Promise<ConversationId>
-  /** Read inside `tx` the conversations ever concluded, including those an input or Resume has reopened since. */
-  concludedOnceIn(tx: Tx): Promise<Set<ConversationId>>
   /**
    * Conclude conversations `ids` inside `tx`, as the Conclude action does before it frees their resources through
    * `Release`; throws for unknown conversations, roots and standing agents. The action skips subagents, which conclude
@@ -83,8 +81,8 @@ export type ConversationsService = {
   submitAfter(tx: Tx, to: ConversationId, draft: SubmissionDraft): Promise<void>
 }
 export type ReleaseService = {
-  /** Free what concluded conversations `ids` and their owned descendants hold; returns the work kept, and why. */
-  release(ids: ConversationId[], caller: Context): Promise<KeptWork[]>
+  /** Schedule freeing what concluded conversations `ids` and their owned descendants hold in the background. */
+  release(ids: ConversationId[]): void
 }
 /** The extension point concluding frees resources through; workspaces provides it (worktrees). */
 export const Release = defineApi<ReleaseService>()('conversations.release')

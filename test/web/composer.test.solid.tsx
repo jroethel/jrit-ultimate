@@ -55,10 +55,19 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
 
 import { fillComposer, getDraft } from '../../web/src/app/drafts.ts'
 import { Composer } from '../../web/src/app/composer.solid.tsx'
+import { UserText } from '../../web/src/app/user-turn.solid.tsx'
+import { quoteText } from '../../web/src/app/quotes.ts'
 import { Dock, StatusLine } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { Button } from '../../web/src/components/ui/button.solid.tsx'
-import { ComposerRedirect, Dictation, provide, writingAs } from '../../web/src/sdk/solid.ts'
+import {
+  ComposerRedirect,
+  Dictation,
+  provide,
+  SEND_TEXT,
+  setShortcuts,
+  writingAs,
+} from '../../web/src/sdk/solid.ts'
 import type { ComposerTarget, SolidInboxProps } from '../../web/src/sdk/solid.ts'
 
 const faux = { provider: 'faux', id: 'faux-1', available: true }
@@ -78,7 +87,10 @@ beforeEach(({ onTestFinished }) => {
   onTestFinished(() => store.stop())
   harness.sources[0].open()
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  setShortcuts({})
+  vi.unstubAllGlobals()
+})
 
 async function show(
   id: number,
@@ -178,6 +190,61 @@ it('steers on Enter, queues a follow-up on Alt+Enter, cancels a queued input and
     { path: '/api/conversations/8/inbox/80/cancel', body: {}, source: 'person' },
     { path: '/api/conversations/8/abort', body: {}, source: 'person' },
   ])
+})
+
+it('sends on ⌘/Ctrl+Enter only once Enter starts a new line, and still queues on Alt+Enter', async () => {
+  await show(8, { 'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } } })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  expect(container.textContent).toContain('↵ steer')
+  setShortcuts({ [SEND_TEXT]: 'mod+enter' })
+  flush()
+  expect(container.textContent).toContain('Ctrl ↵ steer')
+  const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  for (const keys of [{}, { shiftKey: true }, { altKey: true }, { ctrlKey: true }]) {
+    await act([{ ref: 'Prompt for conversation #8', action: 'setValue', args: ['one'] }])
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...keys }))
+    await settle()
+  }
+  expect(submits().map(({ body }) => (body as { whenBusy: string }).whenBusy)).toEqual([
+    'followUp',
+    'steer',
+  ])
+})
+
+it('names the keys that send now, and the ones that steer while a run is busy', async () => {
+  await show(8)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const hint = () => container.querySelector('[data-ui="send-hint"]')?.textContent
+  expect(hint()).toBe('↵ send · Shift ↵ new line')
+  setShortcuts({ [SEND_TEXT]: 'mod+enter' })
+  flush()
+  expect(hint()).toBe('Ctrl ↵ send · ↵ new line')
+  await show(8, { 'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } } })
+  await settle()
+  flush()
+  expect(hint()).toBeUndefined()
+  expect(container.textContent).toContain('Ctrl ↵ steer · Alt ↵ follow-up')
+})
+
+it('starts a new line on Return behind a touch keyboard', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  await show(8)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  await act([{ ref: 'Prompt for conversation #8', action: 'setValue', args: ['one'] }])
+  const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  container.querySelector('#composer-input')!.dispatchEvent(event)
+  await settle()
+  expect(event.defaultPrevented).toBe(false)
+  expect(submits()).toEqual([])
 })
 
 it('queues a follow-up from a long press on send', async () => {
@@ -603,5 +670,72 @@ it('a transcript that arrives after the box switched drafts lands in the draft i
   later!('late words')
   expect(getDraft('dictated-a').get().text).toBe('late words')
   expect(getDraft('dictated-b').get().text).toBe('')
+  await registry.setLoaders({})
+})
+
+it('keeps a pasted quote as one chip beside the typed text until it is sent', async () => {
+  await show(7)
+  const page = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const quote = quoteText(
+    { project: 'garden', machine: 'studio', conversation: 812, entry: 9031 },
+    'agent',
+    'Plant garlic\nin autumn',
+  )
+  const editor = page.querySelector('textarea')!
+  const paste = async (text = quote) => {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.assign(event, { clipboardData: { getData: () => text, items: [] } })
+    editor.dispatchEvent(event)
+    await settle()
+    flush()
+    return event.defaultPrevented
+  }
+  const chips = () => page.querySelectorAll('[data-ui="quote-chip"]').length
+  const type = { ref: 'Prompt for conversation #7', action: 'setValue', args: ['And onions?'] }
+  const send = { ref: 'Send prompt to conversation #7', action: 'press' }
+
+  expect(await paste(`${quote}\n\nWhich bed?`)).toBe(false)
+  expect(chips()).toBe(0)
+
+  await paste()
+  expect([chips(), editor.value]).toEqual([1, ''])
+  await act([type, { ref: 'Remove quote 1 from conversation #7', action: 'press' }])
+  expect([chips(), editor.value]).toEqual([0, 'And onions?'])
+
+  await paste()
+  harness.failSubmit = true
+  await act([send])
+  expect([chips(), editor.value]).toEqual([1, 'And onions?'])
+  harness.failSubmit = false
+  await act([send])
+  expect(submits().at(-1)!.body).toEqual({ text: `${quote}\n\nAnd onions?`, images: [] })
+  expect([chips(), editor.value]).toEqual([0, ''])
+})
+
+it('shows a sent quote as plain text and links only the words around it', async () => {
+  await registry.setLoaders({
+    '/extensions/linker/web.solid.tsx': async () => ({
+      default: {
+        link: (props: { href: string; children: unknown }) => (
+          <a href={props.href}>{props.children as string}</a>
+        ),
+      },
+    }),
+  })
+  const quote = quoteText(
+    { project: 'garden', conversation: 812, entry: 9031 },
+    'user',
+    'see #1234 and project:soup',
+  )
+  const page = renderSolid(() => <UserText text={`${quote}\n\nask project:pantry`} />)
+  await settle()
+  flush()
+  expect([...page.querySelectorAll('a')].map((link) => link.textContent)).toEqual([
+    'project:garden · conversation #812 · message #9031',
+    'project:pantry',
+  ])
+  expect(page.querySelector('[data-ui="quote"] p')!.textContent).toBe('see #1234 and project:soup')
   await registry.setLoaders({})
 })

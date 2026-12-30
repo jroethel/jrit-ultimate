@@ -2,7 +2,7 @@ Publishes the HTML pages agents produce (diagrams, reports) under stable links t
 
 ## Publishing
 
-Any agent calls `publish {path, title, slug?}`. `path` is an `.html` file or a folder holding pages and their
+Any agent calls `publish {path, title, slug?, scope?, available?, keep?}`. `path` is an `.html` file or a folder holding pages and their
 assets; `slug` (lowercase letters, digits, dashes) defaults from the title. The tool copies the files into
 `<root>/<slug>/`, never links them, so a symlink in the source cannot reach outside the root and the source can be
 deleted afterwards. It skips dotfiles, symlinks and every type it does not serve, among them JSON (Archify's receipts
@@ -15,13 +15,41 @@ sanitized as in the transcript, and the page forbids scripts; relative links to 
 pages. Front matter shows folded above the text. Each block (paragraph, heading, list item, table row, code block) carries `data-source-line`, its line
 in the `.md` file, for tools that annotate the page. The page follows the reader's light or dark scheme.
 
+**Brand.** A Markdown file whose first line is `brand: elucid-flow`, or whose front matter has that key, gets that brand
+pack's look: its type, colours and tables, and a contents list from the headings (a strip of tabs on a phone). `brand: none`
+or no line is the plain look. Each file in a folder decides for itself.
+
+- **Where packs are found:** the `craft-build` skill's order, first match wins: `brand-packs/` in the publishing agent's
+  working directory, `~/.config/jrit/brand-packs/`, the team folder named in `~/.config/jrit/inventory-pointer.md`, then
+  `~/.ultimate/skills/craft-build/brand-packs/`. The publish answer names the pack's folder.
+- **What a pack needs:** `pack.md`, the brand book it names (its Google Fonts link gives the type) and
+  `kit/<folder name>.css` with the variables and classes `brands.ts` checks for.
+- **A snapshot:** the stylesheet is copied into the page, so the page keeps its look when the pack changes or goes.
+  Publishing or refreshing it takes the pack as it is then; a changed pack alone does not mark the page as changed.
+- **Fonts** are downloaded from Google once, on a brand's first publish, and stored in `~/.ultimate/brand-fonts/`. Each page
+  carries the alphabets its text uses (about 150 KB for Latin with Elucid Flow), so opening it contacts nobody and works
+  offline. Delete the folder to download them again. A first publish without a connection is refused.
+- **Refused, never plain:** an unknown brand, a pack without a kit stylesheet or a broken one fails the publish or
+  refresh with the fix, and a page that is already live stays as it was.
+- **Left out:** scripts stay blocked, so the pack's animated figures and light/dark switch do not run.
+
 **Keeping it current.** For local and global pages, `.artifact.json` records the `source` path and a `stamp` of its files' names, sizes and
 modification times. On the machine that published it, `list` stamps the source again and reports `onDisk`
 (`same`, `changed`, `missing`); the Artifacts tab marks a changed page and its Refresh button calls `refresh {path}`,
 which publishes it again from the source. No agent is involved. It returns the desktop link and, once mapped, the tailnet link, and emits `artifacts.published` (`slug`,
 `title`, `desktop`, `tailnet?`, `conversation`).
 
-**Nothing is ever deleted automatically.** Remove a page by deleting its folder in the root.
+**Deleting.** `delete` (the Artifacts tab's Delete) moves a local or global page to `<its root>/.trash/<slug>.<when>.<why>/`
+with one rename, so a crash leaves the page either published or restorable. `restore` puts it back and restarts its
+days. After 30 days in the trash the files are removed and only `.artifact.json` stays, for the address: a deleted or
+expired page answers 410 with what happened, when, and where its source was. The source file is never touched. A
+project page is deleted in its repository.
+
+**Expiry.** A local page moves to the trash 30 days after it was last published or restored; publishing it again
+restarts the days. `artifacts.expireDays` in `~/.ultimate/settings.json` changes the number, or `"never"`. **Keep**
+(the `keep` action, or `keep: true` on `publish`) exempts a page: an empty file `<root>/.kept/<slug>`, outside the
+page's folder, so publishing again leaves it. Global and project pages never expire. The Ultimate serving the pages
+looks once an hour and moves what is due in a durable task; a failure is a notice.
 
 ## Where a page exists, and where it is available
 
@@ -56,27 +84,42 @@ card per page, with where it exists and where else it is available; each scope c
   plan is `~/.ultimate/artifacts-global` as a clone of a private repo, pulled, committed and pushed by the Ultimate
   holding the pages lock. Until that is built this extension only reads and writes the folder.
 
-**References** name their target portably: `{scope: 'project', repo, slug}`, `{scope: 'local', machine, slug}` or
+**References** name their target portably: `{scope: 'project', repo, slug}`, `{scope: 'local', machineId, machine, slug}` or
 `{scope: 'global', slug}`. A reference whose target this machine does not have (its project is not checked out or
 not pulled yet, or it is local to another machine) lists as unavailable with the reason, and its address answers 404
 with the same reason.
+
+A local target is matched by `machineId`, a random id in `<root>/.machine-id`; `machine`, the hostname, is only there to
+be read, and a reference committed to a project leaves it out.
+
+**One page per address.** Publishing, moving or sharing a page to an address another page holds, itself or through a
+reference, is refused before anything is written.
+
+**Expiry and the trash** follow the one copy: only a page that exists in local expires, however many scopes reference
+it, and a reference never expires or goes to the trash by itself. While the copy is in the trash its references are not
+listed and their addresses answer 410; restoring it brings them all back.
 
 **Moving** a page (the `move` action, the tab's Exists in control) copies its files to the new scope and turns its
 old folder, and every reference, into a reference to the new place, so every address it had keeps working. Removing a
 scope from where it is available (`available`, the tab's Available in toggles) leaves a stub there that redirects
 (301) to where the page exists.
 
-Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms), `project`,
-`repo`, `conversation` and `machine`; a reference records `title` and `ref`, a redirect `title` and `movedTo`.
-`<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock` says which Ultimate serves them.
+Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms), `project` and
+`repo`. Local and global pages also record `conversation`, `machine` and where their source is; a project page never
+does, since its file is committed and may be public. The Artifacts tab therefore shows no conversation or machine for a
+project page; its row in Done still opens the conversation. A reference records `title`, `updated` and `ref`, a redirect
+`title` and `movedTo`. `<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock` says which
+Ultimate serves them.
 
 Pages published before these two locations exist where their scope says, are available only there and keep their
 addresses: no migration.
 
 ## Actions
 
-- `list` returns `{ pages }`: every page once, newest first, with where it exists, where it is available, its
-  addresses, links and folder, or why it is unavailable here.
+- `list` returns `{ pages, trash, expireDays }`: every page once, newest first, with where it exists, where it is
+  available, its addresses, links, folder and expiry, or why it is unavailable here; and every deleted or expired page.
+- `keep { slug, keep }` sets or clears Keep on a page that exists in local.
+- `delete { slug, scope }` returns `{ id }`; `restore { id, scope }` puts that copy back (`local` or `global`).
 - `refresh { path }` publishes the page at `path` again from its recorded source, on the machine that published it.
 - `move { path, to }` stores the page at `path` in `to` and returns `{ path }`, its new address.
 - `available { path, in }` makes the page at `path` available in exactly the scopes `in`.
@@ -96,8 +139,9 @@ the next holder serves them. Until something is published the root does not exis
 It serves `GET` and `HEAD` only, and only files inside a published slug (one holding `.artifact.json`, or the copy a
 reference there points at), resolved with
 `realpath` and kept inside it; dotfiles and types off its allowlist (HTML, CSS, JS, text, images, PDF, fonts) are
-refused, and there are no directory listings: `/` lists published titles, `/<slug>/` opens the page or lists the
-folder's pages. Responses carry `X-Content-Type-Options: nosniff` and no CORS headers.
+refused, and there are no directory listings: `/` lists the pages available in local with the
+date each was last published, newest first (a page without `updated` comes last, undated), and `/<slug>/` opens the
+page or lists the folder's pages. Responses carry `X-Content-Type-Options: nosniff` and no CORS headers.
 
 ## Tailnet
 

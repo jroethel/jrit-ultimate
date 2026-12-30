@@ -26,6 +26,7 @@ import {
   hasAddCommand,
   listWorktrees,
   removeCheckout as removeCheckoutWithoutForce,
+  shellWord,
   treeName,
   treePath,
 } from './tree.ts'
@@ -37,6 +38,7 @@ import {
   landerSettings,
   log,
 } from './lander.ts'
+import { whileHoldingLandingLock } from './landing-lock.ts'
 import type { LandResult, SubmitResult, WorkspaceIndex, WorkspaceInfo } from './types.ts'
 import type { KeptWork } from '../conversations/types.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -168,6 +170,16 @@ async function onlyIgnored(workspace: WorkspaceIndex['items'][string]) {
   const matched = new Set(ignored?.split('\n'))
   return paths.every((path) => matched.has(path))
 }
+async function clearInterruptedRemoval(workspace: WorkspaceIndex['items'][string]) {
+  const { source, path, branch, base } = workspace
+  const holdsOnlyIgnoredFiles = !(await onDisk(path)) || (await onlyIgnored(workspace))
+  if (!holdsOnlyIgnoredFiles || (await git(source, 'rev-parse', `refs/heads/${branch}`)) !== base)
+    throw new Error(
+      `The checkout at ${path} lost its .git file, and ${holdsOnlyIgnoredFiles ? `its branch ${branch} has moved` : 'it holds files Git does not ignore'}, so nothing was deleted. Move that folder away, then run: git -C ${shellWord(source)} worktree remove ${shellWord(path)}`,
+    )
+  await rm(path, { recursive: true, force: true })
+  await git(source, 'worktree', 'remove', path)
+}
 async function registeredCheckout(
   workspace: WorkspaceIndex['items'][string],
 ): Promise<{ registered: boolean; error?: string }> {
@@ -184,6 +196,8 @@ async function registeredCheckout(
   }
 }
 export function workspaces(host: Host) {
+  const homeBranch = (id: ConversationId) =>
+    `ultimate/${createHash('sha256').update(host.home).digest('hex').slice(0, 6)}-${id}`
   const sourceWriteQueues = host.resource(
     'workspaces.land',
     () => new Map<string, Promise<unknown>>(),
@@ -205,7 +219,7 @@ export function workspaces(host: Host) {
     conclude: async (tx, id) =>
       void (await host.need(ConversationsApi).concludeIn(tx, [id], 'landing')),
     ownerIn: (tx, id) => host.need(ConversationsApi).ownerIn(tx, id),
-    release: (id, context) => release([id], context),
+    release: (id, context) => releaseOwnHome([id], context),
   })
   async function settleLanded(
     id: ConversationId,
@@ -248,7 +262,7 @@ export function workspaces(host: Host) {
         return false
       }
     }, context)
-    if (concluded) await release([id], context)
+    if (concluded) await releaseOwnHome([id], context)
   }
   type IdleReadBeforeWrites = string
   const startIdleLander = async (tx: Tx, index: WorkspaceIndex, source: IdleReadBeforeWrites) => {
@@ -354,6 +368,14 @@ export function workspaces(host: Host) {
             if (reservedAddInterrupted) {
               await clearCheckout(workspace.source, workspace.path)
               registered = await findRegistered()
+            }
+            const removalInterrupted =
+              pathReservedBeforeCrash &&
+              registered?.branch === workspace.branch &&
+              !(await onDisk(join(workspace.path, '.git')))
+            if (removalInterrupted) {
+              await clearInterruptedRemoval(workspace)
+              registered = undefined
             }
             if (registered) {
               if (!pathReservedBeforeCrash || registered.branch !== workspace.branch)
@@ -563,6 +585,7 @@ export function workspaces(host: Host) {
     ids: ConversationId[],
     context: Context,
     signal?: AbortSignal,
+    skipOtherHomes = false,
   ): Promise<KeptWork[]> {
     const kept: KeptWork[] = []
     if (signal?.aborted) return kept
@@ -572,6 +595,7 @@ export function workspaces(host: Host) {
       if (signal?.aborted) break
       const record = await get(id, context)
       if (!record) continue
+      if (skipOtherHomes && record.branch !== homeBranch(id)) continue
       await serializeSourceWrites(record.source, async () => {
         if (signal?.aborted) return
         const workspace = (await get(id, context))!
@@ -629,6 +653,8 @@ export function workspaces(host: Host) {
     }
     return kept
   }
+  const releaseOwnHome = (ids: ConversationId[], context: Context, signal?: AbortSignal) =>
+    release(ids, context, signal, true)
   async function sweep(context: Context, signal?: AbortSignal) {
     const directory = join(host.home, 'worktrees')
     const names = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
@@ -709,10 +735,11 @@ export function workspaces(host: Host) {
         files: [],
       }
       if (!integrated) {
-        if (!(await contains(source, head, tip)))
-          throw new Error(
+        const targetMoved = () =>
+          new Error(
             `Target moved or diverged; update the workspace onto ${workspace.target} and verify again`,
           )
+        if (!(await contains(source, head, tip))) throw targetMoved()
         const commits = (await git(workspace.path, 'log', '--oneline', `${head}..${tip}`))
           .split('\n')
           .filter(Boolean)
@@ -730,7 +757,10 @@ export function workspaces(host: Host) {
         const needsRestart =
           (await realpath(source)) === (await realpath(host.ultimateRoot)) &&
           restartNeeded(files.map((file) => file.path))
-        await git(source, 'merge', '--ff-only', tip)
+        await whileHoldingLandingLock(source, async () => {
+          if ((await git(source, 'rev-parse', 'HEAD')) !== head) throw targetMoved()
+          await git(source, 'merge', '--ff-only', tip)
+        })
         result = {
           text: `Landed commits:\n${commits.join('\n')}\nChanged files:\n${files.map((file) => `${file.path} +${file.added} -${file.removed}`).join('\n')}${needsRestart ? '\nNeeds restart.' : ''}`,
           landed: tip,
@@ -929,6 +959,7 @@ export function workspaces(host: Host) {
     pending,
     progress,
     release,
+    releaseOwnHome,
     settleLanded,
     sweep,
     async create(tx: Tx, id: ConversationId, cwd: string) {
@@ -941,7 +972,7 @@ export function workspaces(host: Host) {
       const { source, target } = checkout
       const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
       if (index.items[String(id)]) throw new Error('Conversation already has a workspace')
-      const branch = `ultimate/${createHash('sha256').update(host.home).digest('hex').slice(0, 6)}-${id}`
+      const branch = homeBranch(id)
       let path = await treePath(await host.projectSettings(), treeName(branch))
       if (!path) {
         await mkdir(join(host.home, 'worktrees'), { recursive: true })

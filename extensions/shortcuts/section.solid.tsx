@@ -7,6 +7,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import {
   ROOT,
+  SEND_TEXT,
   api,
   chordOf,
   cn,
@@ -95,6 +96,7 @@ export function ShortcutsSection() {
   const groups = createMemo(() => [...Map.groupBy(shown(), (row) => row.extension)])
   const changed = () => list().filter(keep.changed).length
   const problems = () => list().filter(keep.problems).length
+  const sendKey = () => (data()?.[SEND_TEXT] === 'mod+enter' ? 'mod+enter' : 'enter')
   const titles = createMemo(() => Map.groupBy(list(), (row) => folded(row.title)))
   const name = (row: Row) =>
     (titles().get(folded(row.title))?.length ?? 0) > 1 ? `${row.title} (${row.id})` : row.title
@@ -126,6 +128,22 @@ export function ShortcutsSection() {
 
   return (
     <div>
+      <div class="mb-4 space-y-1.5 border-b border-border/60 px-3 pb-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[0.7813rem]">
+          When you write text, Enter
+          <SegmentedControl
+            aria-label="What Enter does when you write text"
+            bind={[sendKey, (keys) => void write(api.action(SetAction, { id: SEND_TEXT, keys }))]}
+          >
+            <SegmentedControlItem value="enter">sends</SegmentedControlItem>
+            <SegmentedControlItem value="mod+enter">starts a new line</SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+        <p class="text-[0.7188rem] leading-snug text-muted-foreground">
+          In the chat box, cards, notes and dialogs of every project. {flat('mod+enter')} always
+          sends; {flat('shift+enter')}, or Return on a touch keyboard, starts a new line.
+        </p>
+      </div>
       <div>
         <div class="flex flex-col gap-2 px-3 pb-1">
           <div class="flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">

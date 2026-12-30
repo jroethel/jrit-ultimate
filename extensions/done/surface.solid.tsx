@@ -28,6 +28,7 @@ import {
 } from './chrome.solid.tsx'
 import { FILTER, SELECTED, asFilter, filtered, searched, shown, unreadOnly } from './items.web.ts'
 import type { Filter, Selection } from './items.web.ts'
+import { Fit } from './fit.solid.tsx'
 import { List } from './list.solid.tsx'
 import { Reading } from './reading.solid.tsx'
 import { LIST, READING, ResizeHandle, createWidth } from './resize.solid.tsx'
@@ -130,6 +131,24 @@ export function DoneSurface() {
       </Show>
     </div>
   )
+  const controls = (compact: boolean) => (
+    <>
+      <ViewToggle compact={compact} phone={phone()} />
+      <Show when={unread() > 0}>
+        <Button
+          aria-label="Mark all read"
+          class="shrink-0 font-mono text-[0.6875rem] font-normal text-muted-foreground"
+          onClick={() => api.action(ReadAction, { all: true })}
+          size={phone() || compact ? 'icon-xs' : 'xs'}
+          title="Mark all read"
+          variant="ghost"
+        >
+          <CheckCheck />
+          {phone() || compact ? '' : 'Mark all read'}
+        </Button>
+      </Show>
+    </>
+  )
   return (
     <div class="flex min-h-0 flex-1">
       <Sidebar />
@@ -140,19 +159,7 @@ export function DoneSurface() {
               <CircleCheckBig class="size-4 text-muted-foreground" />
               Done <Badge count={unread()} />
             </span>
-            <ViewToggle phone={phone()} />
-            <Show when={unread() > 0}>
-              <Button
-                aria-label="Mark all read"
-                class="shrink-0 font-mono text-[0.6875rem] font-normal text-muted-foreground"
-                onClick={() => api.action(ReadAction, { all: true })}
-                size={phone() ? 'icon-xs' : 'xs'}
-                variant="ghost"
-              >
-                <CheckCheck />
-                {phone() ? '' : 'Mark all read'}
-              </Button>
-            </Show>
+            <Fit narrow={controls(true)}>{controls(false)}</Fit>
           </Header>
         </Show>
         <Show when={items().length > 0} fallback={<Zero filter={filter()} />}>

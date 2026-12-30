@@ -217,10 +217,11 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
   const upgrade = () => !!remote().migrations?.length
   const needsOpen = () => remote().refused || remote().merge || remote().install || remote().restart
   const status = () => {
-    const { offline, refused, merge, install, restart, behind } = remote()
+    const { offline, refused, unrelated, merge, install, restart, behind } = remote()
     if (offline) return 'offline'
     if (upgrade()) return 'migration required'
     if (merge) return 'merge required'
+    if (unrelated) return 'no longer updates from origin'
     if (refused) return refused
     if (install) return 'install owed'
     if (restart) return 'restart needed'
@@ -267,7 +268,8 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
             class={cn(
               'text-muted-foreground',
               (upgrade() || remote().behind) && !remote().offline && 'text-brand',
-              (remote().refused || remote().install || remote().restart) && 'text-warning',
+              ((remote().refused && !remote().unrelated) || remote().install || remote().restart) &&
+                'text-warning',
             )}
           >
             {status()}
@@ -279,7 +281,7 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
               <Show when={href()}>
                 {(url) => (
                   <Button
-                    class="h-auto font-normal text-muted-foreground hover:text-brand"
+                    class="h-auto font-normal text-link"
                     render={(link) => (
                       <a {...link} href={url()} rel="noreferrer" target="_blank">
                         {upgrade() ? `Upgrade on ${remote().machine} ↗` : 'Open ↗'}
@@ -476,7 +478,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
               <Show when={state().compare}>
                 {(compare) => (
                   <Button
-                    class="h-auto self-start p-0 font-normal text-muted-foreground hover:text-brand"
+                    class="h-auto self-start p-0 font-normal text-link"
                     render={(link) => (
                       <a {...link} href={compare()} rel="noreferrer" target="_blank">
                         DiffsHub ↗
@@ -500,6 +502,11 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
             </>
           }
         >
+          <Match when={state().unrelated}>
+            <div class="break-words" data-update-unrelated>
+              {state().refused}
+            </div>
+          </Match>
           <Match when={!state().behind && !updated() && !owes()}>
             <Switch>
               <Match when={props.controls.checking()}>
@@ -557,7 +564,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
           <Show
             when={state().merge}
             fallback={
-              <Show when={state().refused}>
+              <Show when={!state().unrelated && state().refused}>
                 {(refused) => (
                   <div class="flex items-start gap-1.5 text-warning">
                     <TriangleAlert class="mt-0.5 size-3 shrink-0" />

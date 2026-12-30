@@ -268,7 +268,7 @@ function SecretRow(props: {
           {(url) => (
             <Button
               aria-label={`Get a key for ${props.secret.name}`}
-              class="h-auto gap-1 rounded-none p-0 text-[0.75rem] font-normal text-brand focus-visible:border-transparent focus-visible:underline focus-visible:ring-0 has-[>svg]:px-0"
+              class="h-auto gap-1 rounded-none p-0 text-[0.75rem] font-normal has-[>svg]:px-0"
               render={(link) => (
                 <a {...link} href={url()} rel="noreferrer" target="_blank">
                   Get a key <ExternalLink class="size-3" />

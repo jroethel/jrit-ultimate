@@ -52,7 +52,7 @@ export function Answers(props: { message: Message; keys?: boolean }) {
 
 export function openMessage(
   conversation: ConversationId,
-  target?: { entry: number } | { call: string },
+  target?: { entry: number; call?: string } | { call: string },
 ) {
   if (target) events.emit('messages:open', { conversation, ...target })
   showSurface('agent')
@@ -63,10 +63,7 @@ export function Navigate(props: ComponentProps<typeof Button>) {
   return (
     <Button
       {...props}
-      class={cn(
-        'h-auto gap-1 p-0 font-normal text-[length:inherit] hover:text-foreground',
-        props.class,
-      )}
+      class={cn('h-auto gap-1 p-0 font-normal text-[length:inherit] text-link', props.class)}
       size={null}
       variant={null}
     >

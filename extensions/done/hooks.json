@@ -1,0 +1,13 @@
+[
+  {
+    "name": "Records for the screen",
+    "does": "Keeps the Inbox, Done, titles and the event log up to date",
+    "when": "Those events",
+    "who": "No agent",
+    "group": "safety",
+    "reason": "Display only",
+    "code": {
+      "server.ts": 3
+    }
+  }
+]

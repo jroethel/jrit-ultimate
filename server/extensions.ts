@@ -69,7 +69,6 @@ export type ExtensionHost = Pick<
   | 'restart'
   | 'hold'
   | 'release'
-  | 'v2Migration'
   | 'telemetry'
 > & {
   access: Pick<Access, 'allow'>
@@ -485,7 +484,6 @@ export async function loadExtensions(
     scanSubmissions: (query, limit, cursor, caller) =>
       host.scanSubmissions(query, limit, cursor, caller),
     sql: (statements) => host.sql(statements),
-    v2Migration: () => host.v2Migration(),
     models: () => host.models(),
     telemetry: () => host.telemetry(),
     skills: (cwd) => host.skills(cwd),
@@ -638,6 +636,7 @@ export async function loadExtensions(
       }
     }
     const folders = winners.map((winner) => winner.name)
+    const opened: string[] = []
     const settings = winners.settings
     diagnostics = [
       ...settings.notices,
@@ -801,12 +800,7 @@ export async function loadExtensions(
       if (!enabled) host.builds.remove(name)
       records.set(name, record)
       targets.set(name, target)
-      if (open && replaced)
-        await Promise.all(
-          [...openers].flatMap(([callback, owner]) =>
-            owner === name ? [runOpener(callback)] : [],
-          ),
-        )
+      if (replaced) opened.push(name)
     }
     for (const name of records.keys()) {
       if (!folders.includes(name)) {
@@ -817,6 +811,12 @@ export async function loadExtensions(
         host.builds.remove(name)
       }
     }
+    if (open)
+      await Promise.all(
+        [...openers].flatMap(([callback, owner]) =>
+          opened.includes(owner) ? [runOpener(callback)] : [],
+        ),
+      )
     host.builds.refresh(winners.map(({ name, enabled }) => [name, enabled]))
     const missing = new Set(apis.missing())
     for (const message of missing) if (!missingApis.has(message)) notice(message)
@@ -911,6 +911,10 @@ export async function loadExtensions(
       return
     }
     const name = file.slice(directory.length + 1).split('/')[0]
+    const folders = [join(directory, name), targets.get(name)].map((path) => `${path}/`)
+    for (const [path, modules] of vite.moduleGraph.fileToModulesMap)
+      if (folders.some((folder) => path.startsWith(folder)))
+        for (const module of modules) vite.moduleGraph.invalidateModule(module)
     enqueue(() => reload(new Set([name]), new Set([name])))
   }
   const structure = ['add', 'unlink', 'addDir', 'unlinkDir'] as const

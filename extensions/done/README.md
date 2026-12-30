@@ -48,7 +48,7 @@ Both reactions start from the moment the extension first opens, so earlier landi
 
 ## Surface
 
-**Done** is the tab right after Inbox (`order: 11`). Kind chips with counts over a list grouped Today, Yesterday, then
+**Done** is the tab after Inbox and Open (`order: 11`). Kind chips with counts over a list grouped Today, Yesterday, then
 by date, newest first; each row shows the feature tag, title, gist, link chips, time and an unread dot. The reading
 pane shows the full text, the links, **Open page** for an artefact (the tailnet link when the page itself is open over
 the tailnet, else the desktop link) and the branch notes, collapsed. Opening a row marks it read. One column on phones.
@@ -56,6 +56,11 @@ the tailnet, else the desktop link) and the branch notes, collapsed. Opening a r
 **Unread** (the chip before the kind chips) shows only unread rows, on top of the kind filter and the search; its
 count is the unread rows of the chosen kind, and the kind chips count only unread rows while it is on. It is stored
 with the filter (`ext.done.unread`). With nothing unread it says so and offers to show read rows too.
+
+When the list column is too narrow for the kind chips on one line, they collapse into one menu that shows the chosen
+kind and its count; **Unread** stays beside it. The controls in the header (view, grouping, **Mark all read**) shorten
+the same way. `Fit` (`fit.solid.tsx`) measures the room, so dragging a pane counts and the window's width does not.
+The Artifacts tab does the same with its scope chips.
 
 **Search** (the box above the kind chips, focused with `/`) narrows List and Board as you type, on top of the kind
 filter: every word has to appear, in any order and ignoring case, in a row's title, gist, text, feature tag or the
@@ -110,10 +115,12 @@ The unread count is the Done tab's badge only: never the app icon, the Inbox cou
 **Artifacts** (`order: 12`, between Done and System) lists every published page this machine serves, in all three
 scopes (see the artifacts README), from the artifacts `list` action, polled every 30 s while the page is visible.
 It shares Done's search box (`/`) and Unread chip, has scope chips (All, Global, Local, Project) with counts, and
-List or Board (Columns or Rows) grouped by Date, Conversation, Project or Scope; phones show the list by date. A card
-shows the scope badge, project, time, title, page count and source conversation. The reading pane has **Open page**
+List or Board (Columns or Rows) grouped by Date, Conversation, Project or Scope; phones group by date, with the
+List/Board control beside the search box. A card shows the scope badge, project, time, title, page count and source conversation. The reading pane has **Open page**
 (the tailnet link over the tailnet), the source conversation, **Move to Global/Local**, the desktop and tailnet links
-and the folder to copy, and the other pages of a folder. A page is unread while Done's row for its slug is unread;
+and the folder to copy, and the other pages of a folder. **Keep** and **Delete** are there and on each card, which
+shows when a local page expires (amber in its last 7 days). Under the list, Undo follows a delete and **Trash** lists
+what can be restored. A page is unread while Done's row for its slug is unread;
 opening it marks that row read. Its view is durable UI state under `ext.done.artifacts.*`.
 
 ## Actions

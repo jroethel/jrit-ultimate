@@ -130,8 +130,8 @@ export type LinkRenderer = Component<{
 
 /**
  * An inline code span in Markdown (messages, reports): its text as `code`, `inLink` when it sits inside a link (which
- * is already a control: add no button there), and `core`, the rendering so far, starting with the default `<code>`.
- * Return `core` for spans you leave alone.
+ * is already a control: add no button there), and `core`, the rendering so far, starting with the default `<code>`,
+ * which is a link when the whole span is one http(s) address. Return `core` for spans you leave alone.
  */
 export type InlineCodeRenderer = Component<{
   code: string
@@ -329,6 +329,9 @@ export type WorkNarratorStep = {
   result?: string
 }
 
+/** One thinking summary the model gave in a work run, by its place among the run's thoughts. */
+export type WorkThought = { id: number; text: string }
+
 /** Work currently shown to a viewer, including its immediate fallback phase. */
 export type WorkNarratorInput = {
   conversationId: ConversationId
@@ -336,12 +339,20 @@ export type WorkNarratorInput = {
   working: boolean
   prompt?: string
   steps: readonly WorkNarratorStep[]
-  thinking?: string
+  /** The run's last thinking summaries, newest last; empty after a redacted one. */
+  thoughts: readonly WorkThought[]
   phase: string
 }
 
-/** The viewer's last narrative line, and whether a replacement is on its way. */
-export type WorkNarratorValue = { line?: string; pending?: boolean }
+/**
+ * The viewer's last narrative line, whether a replacement is on its way, and the run's last thinking summaries
+ * as prose, already scrubbed, newest last, while it works.
+ */
+export type WorkNarratorValue = {
+  line?: string
+  pending?: boolean
+  summary?: readonly WorkThought[]
+}
 
 /** Optional live narration for a work fold; never part of the stored transcript. */
 export const WorkNarrator = definePoint<WorkNarratorInput, WorkNarratorValue | undefined>(
@@ -397,14 +408,6 @@ export const TranscriptMark = definePoint<
   { conversation: ConversationId; entry: EntryId },
   JSX.Element
 >('ultimate.transcriptMark')
-/**
- * The text another conversation can follow to read message `id` of `conversation` (`codemode` provides it); a stored
- * message offers to copy it. No copy action while nothing provides it.
- */
-export const MessageReference = definePoint<
-  { conversation: ConversationId; id: EntryId },
-  string | undefined
->('ultimate.messageReference')
 
 /**
  * Where an error card can hand its report for debugging (`subagents` provides it: into @ultimate's composer, unsent):
@@ -514,13 +517,13 @@ export interface PromptBoxProps {
   onKeyDown?: (event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) => boolean
   /** The send button's label; default `Send prompt to <name>`. */
   sendLabel?: string
-  /** The send button's tooltip; default `Send (Enter)`. */
+  /** The send button's tooltip; default `Send` with the keys that send. */
   sendTitle?: string
   /** Offers a follow-up beside the send: a long press or right-click on send opens Steer now and Queue as follow-up. */
   followUp?: boolean
   /** Controls at the start of the box's row (model, thinking). */
   toolbar?: JSX.Element
-  /** Quiet text before the row's buttons while there is no error. */
+  /** Quiet text before the row's buttons while there is no error; default the keys that send, while the box has focus. */
   hint?: JSX.Element
   /** Buttons before send (stop). */
   actions?: JSX.Element

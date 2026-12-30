@@ -19,11 +19,14 @@ export type Decision = {
   images?: EntryId
 }
 
-/** How a goal ended: met, blocked (every remaining criterion stuck), or ended by the user or @ultimate. */
+/**
+ * How a goal ended: met, blocked (every remaining criterion stuck), ended by the user or @ultimate, or concluded: the app
+ * ended it when its conversation was concluded (`by` the user, or an agent or landing).
+ */
 export type Ending = {
   at: number
   by: 'user' | 'agent'
-  outcome: 'met' | 'blocked' | 'ended'
+  outcome: 'met' | 'blocked' | 'ended' | 'concluded'
   summary?: string
 }
 
@@ -68,6 +71,8 @@ export type GoalEntry = { goal: number }
 export const StartAction = actionRef<{ text: string; proposal?: string }, Goal>('goal', 'start')
 /** No arguments → the ended goal. Ends @ultimate's hands-off goal; it asks again as usual. */
 export const EndAction = actionRef<null, Goal>('goal', 'end')
+/** `{ id }` → conversation `id`'s open goal, or null: what would end with it. */
+export const OpenGoalAction = actionRef<{ id: ConversationId }, Goal | null>('goal', 'open')
 /** `{ goal, entry }` → the images of a decision's screenshot entry, on the calling conversation's goal. */
 export const ImagesAction = actionRef<
   { goal: number; entry: EntryId },

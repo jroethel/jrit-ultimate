@@ -13,7 +13,9 @@ import {
 } from 'node:fs/promises'
 import { basename, extname, join, sep } from 'node:path'
 import { ignoring, isMissing, settled } from '../../lib/errors.shared.ts'
-import { asPage, isMarkdown, renderMarkdown } from './markdown.ts'
+import { loadBrand } from './brands.ts'
+import type { Packs } from './brands.ts'
+import { asPage, brandIn, isMarkdown, renderMarkdown } from './markdown.ts'
 import type { Ref, Scope } from './refs.ts'
 
 export const TYPES: Record<string, string> = {
@@ -51,7 +53,9 @@ export type Meta = {
   conversation?: number
   machine?: string
   source?: string
+  cwd?: string
   stamp?: string
+  renewed?: number
   movedTo?: string
   repo?: string
   ref?: Ref
@@ -137,10 +141,16 @@ async function collect(source: string, into: string, files: Copy[], skipped: str
 
 const publishing = new Map<string, Promise<unknown>>()
 
-export function copyInto(root: string, source: string, slug: string, fields: Fields) {
+export function copyInto(
+  root: string,
+  source: string,
+  slug: string,
+  fields: Fields,
+  packs: Packs = { roots: [], fontStore: '' },
+) {
   const target = join(root, slug)
   const turn = settled(publishing.get(target) ?? Promise.resolve()).then(() =>
-    copyOnce(root, source, slug, fields),
+    copyOnce(root, source, slug, fields, packs),
   )
   publishing.set(target, turn)
   return turn.finally(() => {
@@ -192,7 +202,7 @@ export async function sourceState(source: string, stamp: string) {
   return (await stampOf(files)) === stamp ? 'same' : 'changed'
 }
 
-async function copyOnce(root: string, source: string, slug: string, fields: Fields) {
+async function copyOnce(root: string, source: string, slug: string, fields: Fields, packs: Packs) {
   const { files, skipped } = await sourceFiles(source)
   const pages = files.map(([, to]) => to).filter((to) => isPage(to) && !to.includes(sep))
   if (!pages.length)
@@ -200,31 +210,46 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
       `${source} has no HTML or Markdown page at its top level; publish the folder that holds the page.`,
     )
   const stamp = await stampOf(files)
+  const brands = new Set<string>()
   await mkdir(root, { recursive: true })
   const staging = join(root, `.staging-${slug}-${randomUUID()}`)
   const retired = join(root, `.retired-${slug}-${randomUUID()}`)
   try {
     for (const [from, to] of files) {
       await mkdir(join(staging, to, '..'), { recursive: true })
-      if (isMarkdown(from))
-        await writeFile(
-          join(staging, to),
-          renderMarkdown(
-            await readFile(from, 'utf8'),
-            pages.length === 1 ? fields.title : `${basename(from)} · ${fields.title}`,
-          ),
-        )
-      else await copyFile(from, join(staging, to))
+      if (isMarkdown(from)) {
+        const markdown = await readFile(from, 'utf8')
+        const wanted = brandIn(markdown)
+        const brand =
+          wanted === undefined
+            ? undefined
+            : await loadBrand(wanted, packs).catch((error: Error) => {
+                throw new Error(
+                  `Not published, because of the brand: line in ${from}. ${error.message}`,
+                  { cause: error },
+                )
+              })
+        if (brand) brands.add(`${brand.slug}, from ${brand.folder}`)
+        const name = pages.length === 1 ? fields.title : `${basename(from)} · ${fields.title}`
+        await writeFile(join(staging, to), renderMarkdown(markdown, name, brand))
+      } else await copyFile(from, join(staging, to))
     }
     const target = join(root, slug)
     const before = await readMeta(target)
     const now = Date.now()
+    const { conversation, machine, source: from, cwd, stamp: copied, ...shared } = fields
     const meta: Meta = {
-      ...fields,
+      ...shared,
+      ...(fields.scope !== 'project' && {
+        conversation,
+        machine,
+        source: from,
+        cwd,
+        stamp: from === source ? stamp : copied,
+      }),
       pages: pages.toSorted(),
       published: fields.published ?? (before?.movedTo ? now : (before?.published ?? now)),
       updated: now,
-      ...(fields.source === source ? { stamp } : fields.stamp && { stamp: fields.stamp }),
     }
     await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
     if (!before && (await lstat(target).catch(ignoring(isMissing))))
@@ -240,11 +265,14 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
       )
     })
     if (replaced) await rm(retired, { recursive: true, force: true })
-    return { pages: meta.pages, skipped }
+    return { pages: meta.pages, skipped, brands: [...brands] }
   } finally {
     await rm(staging, { recursive: true, force: true })
   }
 }
+
+export const newestFirst = (a: Meta, b: Meta) =>
+  (b.updated ?? 0) - (a.updated ?? 0) || a.title.localeCompare(b.title)
 
 export async function folders(root: string) {
   const entries = await readdir(root, { withFileTypes: true }).catch(ignoring(isMissing))
@@ -259,7 +287,7 @@ export async function folders(root: string) {
         ...(meta.ref !== undefined && !validRef(meta.ref) && { ref: undefined, broken: true }),
       })
   }
-  return list.toSorted((a, b) => a.title.localeCompare(b.title))
+  return list.toSorted(newestFirst)
 }
 
 const validRef = (ref: unknown): ref is Ref => {
@@ -273,11 +301,30 @@ const validRef = (ref: unknown): ref is Ref => {
     return false
   if (value.scope === 'global') return true
   if (value.scope === 'project') return typeof value.repo === 'string' && value.repo.length > 0
-  return value.scope === 'local' && typeof value.machine === 'string' && value.machine.length > 0
+  return (
+    value.scope === 'local' && typeof value.machineId === 'string' && value.machineId.length > 0
+  )
 }
 
 export const published = async (root: string) =>
   (await folders(root)).filter((meta) => !meta.ref && !meta.broken)
+
+export async function occupied(root: string, slug: string) {
+  const meta = await readMeta(join(root, slug))
+  if (meta) return meta.pages.length > 0
+  return (await lstat(join(root, slug)).catch(ignoring(isMissing))) !== undefined
+}
+
+export function writeRef(root: string, into: Scope, slug: string, title: string, ref: Ref) {
+  const committed: Ref =
+    ref.scope === 'local' ? { scope: 'local', machineId: ref.machineId, slug: ref.slug } : ref
+  return writeStub(root, slug, {
+    title,
+    pages: [],
+    updated: Date.now(),
+    ref: into === 'project' ? committed : ref,
+  })
+}
 
 export async function writeStub(root: string, slug: string, meta: Meta) {
   const target = join(root, slug)

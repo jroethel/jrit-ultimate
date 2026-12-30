@@ -554,6 +554,7 @@ it('composes read and bash with private nested results and final JSON details', 
     goalExtension(
       createTestExtensionHost({
         need: () => ({}),
+        react: () => {},
         harness: () => server.harness,
       }),
     ),
@@ -743,6 +744,26 @@ it("reads another running project's history through its API, and names a project
   expect(unknown.text).toContain('poe2-rust')
 })
 
+it('refuses a project option on reads that only see this project, instead of answering locally', async () => {
+  const { server } = await fixture()
+  const result = await run(
+    server,
+    `const refused = {};
+    for (const name of ['extensions', 'uiState', 'models']) {
+      try { await ultimate[name]({ project: 'not-a-real-remote' }); refused[name] = 'answered' }
+      catch (error) { refused[name] = error.message }
+    }
+    return { refused, local: (await ultimate.extensions()).length > 0 };`,
+  )
+  const { refused, local } = result.value as { refused: Record<string, string>; local: boolean }
+  expect(local).toBe(true)
+  expect(refused.extensions).toContain(
+    "for another project's extensions read (await ultimate.system({ project })).extensions",
+  )
+  for (const message of Object.values(refused))
+    expect(message).toMatch(/reads only this project and takes no project option.*system, /)
+})
+
 it('lists conversations with their title and cwd, and applies optional windows', async () => {
   const { server } = await fixture()
   const create = async (title: string) =>
@@ -867,6 +888,39 @@ return { failed, committed, trailing, pragma, columns, loose, rows: await tools.
     rows: [{ word: 'two' }],
     doc: { values: { set: 1 } },
   })
+})
+
+it('rejects search with conversation instead of silently searching every conversation', async () => {
+  const { server } = await fixture()
+  const result = await run(server, `return await ultimate.search('needle', { conversation: 1 })`)
+  expect(result.data.isError).toBe(true)
+  expect(result.output).toContain(
+    'search: unknown option "conversation"; valid options: conversationId, kinds, limit, full, project, machine',
+  )
+})
+
+it('reads only failed calls with trace errors, and rejects unknown trace options here and from another project', async () => {
+  const { server } = await fixture()
+  await run(server, `return 1`)
+  await run(server, `throw new Error('trace-failure')`)
+  const failed = await run(
+    server,
+    `return (await ultimate.trace({ errors: true })).map(({ name, ok }) => ({ name, ok }))`,
+  )
+  expect(failed.value).toEqual([{ name: 'codemode', ok: false }])
+  const unknown =
+    'trace: unknown option "ok"; valid options: trace, conversation, since, until, errors, limit'
+  const local = await run(server, `return await ultimate.trace({ ok: false })`)
+  expect(local.data.isError).toBe(true)
+  expect(local.output).toContain(unknown)
+  await expect(
+    server.extensions.invoke(
+      'codemode',
+      'read',
+      { op: 'trace', args: [{ ok: false }] },
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow(unknown)
 })
 
 it('searches compactly by default, filters kinds, and returns whole entries with full', async () => {

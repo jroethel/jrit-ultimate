@@ -1,4 +1,4 @@
-// Pi upstream: @earendil-works/pi-coding-agent@1.10.0 src/core/http-dispatcher.ts — copied, not exported; prevents early provider stream termination. Drop when Pi exports configureHttpDispatcher and applyHttpProxySettings.
+// Pi upstream: @earendil-works/pi-coding-agent@1.11.0 src/core/http-dispatcher.ts — copied, not exported; prevents early provider stream termination. Drop when Pi exports configureHttpDispatcher and applyHttpProxySettings and keeps one unfinished lookup per name (sharedLookup is ours).
 /*
 MIT License — Copyright (c) 2025 Mario Zechner
 
@@ -20,8 +20,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
+import dns from 'node:dns'
 import { EventEmitter } from 'node:events'
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
+import type { LookupFunction } from 'node:net'
 import * as undici from 'undici'
 
 export const DEFAULT_HTTP_IDLE_TIMEOUT_MS = 300_000
@@ -78,6 +80,23 @@ function createUndiciOriginDispatcher(origin: string | URL, options: object): un
   )
 }
 
+const unfinishedLookups = new Map<string, Parameters<LookupFunction>[2][]>()
+
+const sharedLookup: LookupFunction = (hostname, options, callback) => {
+  const key = JSON.stringify([hostname, options])
+  const waiting = unfinishedLookups.get(key)
+  if (waiting) {
+    waiting.push(callback)
+    return
+  }
+  const callbacks = [callback]
+  dns.lookup(hostname, options, (...answer) => {
+    unfinishedLookups.delete(key)
+    for (const answered of callbacks) answered(...answer)
+  })
+  unfinishedLookups.set(key, callbacks)
+}
+
 export function configureHttpDispatcher(timeoutMs: number = DEFAULT_HTTP_IDLE_TIMEOUT_MS): void {
   const normalizedTimeoutMs = parseHttpIdleTimeoutMs(timeoutMs)
   if (normalizedTimeoutMs === undefined) {
@@ -90,6 +109,7 @@ export function configureHttpDispatcher(timeoutMs: number = DEFAULT_HTTP_IDLE_TI
       bodyTimeout: normalizedTimeoutMs,
       connect: {
         autoSelectFamilyAttemptTimeout: DEFAULT_AUTO_SELECT_FAMILY_ATTEMPT_TIMEOUT_MS,
+        lookup: sharedLookup,
       },
       headersTimeout: normalizedTimeoutMs,
       clientFactory: createUndiciClient,

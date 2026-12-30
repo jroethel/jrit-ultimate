@@ -1,5 +1,6 @@
 import { int, obj, opt, str } from '@earendil-works/pi-schema'
-import { Thread } from '../conversations/api.ts'
+import { Concluded, ConversationsApi, Thread } from '../conversations/api.ts'
+import { queuedHeadWrites } from '../../lib/context-head.ts'
 import { strEnum } from '../../lib/schema.ts'
 import {
   defineDoc,
@@ -9,16 +10,10 @@ import {
   hook,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject, SubmissionId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
-import {
-  clearV2MigrationMarker,
-  formatV2MigrationTodo,
-  V2_MIGRATION_DOC_KIND,
-  type V2MigrationSummary,
-} from '../../lib/v2-migration.ts'
 import { NoticeEvent } from '../../shared/events.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing } from '../subagents/api.ts'
@@ -45,11 +40,8 @@ export const Inbox = defineDoc<{ next: number; items: Item[] }>({
     items: (value.items as JsonObject[]).map((item) => ({ kind: 'todo', ...item }) as Item),
   }),
 })
-export const V2MigrationRecorded = defineDoc<{
-  recorded?: true
-  summary?: V2MigrationSummary
-}>({
-  kind: V2_MIGRATION_DOC_KIND,
+const V2MigrationRecord = defineDoc<{ recorded?: true; summary?: JsonObject }>({
+  kind: 'v2.migration',
   checkpointWhen: checkpointEvery(100),
   version: 1,
   scope: 'conversation',
@@ -57,7 +49,13 @@ export const V2MigrationRecorded = defineDoc<{
   fork: 'initial',
   initial: () => ({}),
 })
-const LastOpenListCommittedWithInput = defineDoc<{ key?: string }>({
+type Told = Pick<Item, 'id' | 'text' | 'owner'>
+export const LastOpenListCommittedWithInput = defineDoc<{
+  key?: string
+  told?: Told[]
+  head?: number
+  queuedHeads?: SubmissionId[]
+}>({
   kind: 'todos.seen',
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -75,7 +73,7 @@ const OldestFirstIdempotencyReceipts = defineDoc<{ keys: { key: string; item: It
   fork: 'initial',
   initial: () => ({ keys: [] }),
 })
-export const docs = [Inbox, V2MigrationRecorded, OldestFirstIdempotencyReceipts]
+export const docs = [Inbox, V2MigrationRecord, OldestFirstIdempotencyReceipts]
 
 const OWNERS = ['user', 'ultimate'] as const
 
@@ -177,10 +175,22 @@ export async function update(tx: Tx, id: unknown, text: unknown, chars = TODO_CH
   return copyBeyondTransaction(item)
 }
 
-const line = (item: Item) => `- ${item.id}: ${item.text}`
-export function listText(items: readonly Item[]) {
-  const open = items.filter((item) => item.kind === 'todo' && item.done === undefined)
-  if (!open.length) return undefined
+async function closeFailuresOfConcluded(tx: Tx, concluded: Set<ConversationId>) {
+  const open = (await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items
+    .filter((item) => item.kind === 'failure' && item.done === undefined)
+    .map(copyBeyondTransaction)
+  for (const { id, conversation } of open) {
+    let at = conversation
+    while (at !== undefined && !concluded.has(at))
+      at = (await tx.conversation(at))?.owner?.conversationId
+    if (at !== undefined) await mark(tx, id)
+  }
+}
+
+const openTodos = (items: readonly Item[]) =>
+  items.filter((item) => item.kind === 'todo' && item.done === undefined)
+const line = (item: Told) => `- ${item.id}: ${item.text}`
+export function listText(open: readonly Told[]) {
   const mine = open.filter((item) => item.owner === 'ultimate')
   const theirs = open.filter((item) => item.owner === 'user')
   return [
@@ -189,29 +199,54 @@ export function listText(items: readonly Item[]) {
   ].join('\n')
 }
 
+function noteText(open: readonly Told[], told: readonly Told[], toldInThisContext: boolean) {
+  const closed = told.filter((before) => !open.some((item) => item.id === before.id))
+  const done = closed.length ? [`Done: ${closed.map((item) => item.id).join(', ')}`] : []
+  if (!open.length) return [...done, 'No to-dos are open.'].join('\n')
+  if (!toldInThisContext || !told.length)
+    return `Open to-dos (todo tool: done when finished):\n${listText(open)}`
+  const textTold = new Map(told.map((item) => [item.id, item.text]))
+  const changed = open.filter((item) => textTold.get(item.id) !== item.text)
+  return [
+    `To-dos changed (${open.length} open; those not listed here are as before):`,
+    ...(changed.length ? [listText(changed)] : []),
+    ...done,
+  ].join('\n')
+}
+
 export async function noteFor(tx: Tx, conversationId: ConversationId, now: number) {
-  const items = (await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items
-  const text = listText(items)
-  const key = text ?? ''
+  const open = openTodos((await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items)
+  const key = listText(open)
   const seen = await tx.doc(LastOpenListCommittedWithInput, conversationId)
-  if ((seen.key ?? '') === key) return undefined
-  seen.key = key
+  const seenKey = seen.key ?? ''
+  if (!key && !seenKey) return undefined
+  const marker = await tx.latestHeadMarker(conversationId)
+  const head = marker?.id ?? 0
+  const queuedHeads = (await queuedHeadWrites(tx, conversationId))
+    .filter(({ head: start }) => typeof start !== 'number' || start >= (marker?.head ?? 0))
+    .map((write) => write.id)
+  const placedWithLastNote = await Promise.all(
+    (seen.queuedHeads ?? []).map(async (id) => (await tx.submission(id))?.entry),
+  )
+  const told = seen.told ?? []
+  const toldInThisContext =
+    !queuedHeads.length &&
+    (seen.head === head || placedWithLastNote.some((entry) => entry === head)) &&
+    listText(told) === seenKey
+  if (toldInThisContext && seenKey === key) return undefined
+  const content = noteText(open, told, toldInThisContext)
+  Object.assign(seen, {
+    key,
+    told: open.map(({ id, text, owner }) => ({ id, text, owner })),
+    head,
+    queuedHeads,
+  })
   return {
     entries: [
       {
         kind: 'todos.note',
-        data: {
-          open: items.filter((item) => item.kind === 'todo' && item.done === undefined).length,
-        },
-        model: [
-          {
-            role: 'user' as const,
-            content: text
-              ? `Open to-dos (todo tool: done when finished):\n${text}`
-              : 'No to-dos are open.',
-            timestamp: now,
-          },
-        ],
+        data: { open: open.length },
+        model: [{ role: 'user' as const, content, timestamp: now }],
       },
     ],
   }
@@ -241,37 +276,30 @@ const callerIsUltimate = async (tx: Tx, id: ConversationId) =>
 
 export default async function inboxExtension(host: ExtensionHost) {
   const chars = await todoChars(host)
-  host.onOpen(async () => {
-    const summary = host.v2Migration()
-    if (!summary) return
-    await host.harness().commit(async (tx) => {
-      const state = await tx.doc(V2MigrationRecorded, ROOT_CONVERSATION_ID)
-      if (state.recorded) return
-      await add(tx, formatV2MigrationTodo(summary), 'ultimate', undefined, chars)
-      state.recorded = true
-      state.summary = summary
-    }, context)
-    await clearV2MigrationMarker(host.home)
-  })
+  const closeConcluded = async (tx: Tx) =>
+    closeFailuresOfConcluded(tx, await host.need(ConversationsApi).concludedIn(tx))
   host.react('notices', [NoticeEvent], (tx, { data }) => notice(tx, data.message), {
     from: 'now',
   })
-  host.react(
-    'failures',
-    [RunFailed],
-    async (tx, { data }) =>
-      void (await append(tx, {
-        kind: 'failure',
-        text: data.text,
-        owner: data.owner,
-        conversation: data.conversation,
-      })),
-  )
+  host.react('failures', [RunFailed], async (tx, { data }) => {
+    await append(tx, {
+      kind: 'failure',
+      text: data.text,
+      owner: data.owner,
+      conversation: data.conversation,
+    })
+    await closeConcluded(tx)
+  })
+  host.react('concluded', [Concluded], closeConcluded, { from: 'now' })
+  host.onOpen(async () => {
+    const inbox = await host.harness().snapshot(Inbox, ROOT_CONVERSATION_ID, context)
+    if (inbox) await host.harness().commit(closeConcluded, context)
+  })
   return defineExtension({
     name: 'inbox',
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.10.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.11.0 — patched transactional beforeInput hook.
         beforeInput: async function cachePreservingInputNote(_input, { tx, conversationId }) {
           return (await callerIsUltimate(tx, conversationId))
             ? noteFor(tx, conversationId, Date.now())
@@ -286,7 +314,7 @@ export default async function inboxExtension(host: ExtensionHost) {
         description: `The project's to-dos on the inbox, owned by you ('ultimate') or the user ('user'): add {text, owner}, done {id}, update {id, text} for an open one, list. text is one line of at most ${chars} characters; keep detail elsewhere. Keep open loops here, not in codemode store; the user sees and ticks them on the Inbox beside their open questions, so never add a to-do for a question. Other projects read the inbox with ultimate.doc('todos', 1, {project}) and ask you to add through message {to: 'project:<name>'}.`,
         parameters: obj({
           action: strEnum(['add', 'done', 'list', 'update']),
-          text: opt(str({ maxLength: chars })),
+          text: opt(str()),
           owner: opt(strEnum(['user', 'ultimate'])),
           id: opt(int({ minimum: 1 })),
         }),
@@ -308,7 +336,10 @@ export default async function inboxExtension(host: ExtensionHost) {
               const todo = await update(tx, args.id, args.text, chars)
               return `Updated ${todo.id}: ${todo.text}`
             }
-            return listText((await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items) ?? 'No open to-dos.'
+            return (
+              listText(openTodos((await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items)) ||
+              'No open to-dos.'
+            )
           }, ctx)
           return { output: [{ type: 'text', text }] }
         },

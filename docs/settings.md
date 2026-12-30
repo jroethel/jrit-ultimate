@@ -10,7 +10,7 @@ system prompt lists each skill's name, description and path after the project co
 when a task matches (`disable-model-invocation: true` leaves a skill out of that list; an agent definition's `skills:`
 list narrows it for that agent, and the Agent card shows the result as pills). The user runs one with
 `/skill:name request` in the composer or ⌘K → Run a skill: the server sends the skill's body in Pi's `<skill>` block
-ahead of the request. Codemode's `ultimate.system()` lists skills with their scope, overrides and Pi's load warnings; a read of a
+ahead of the request. Codemode's `ultimate.system()` lists skills with their scope, overrides and Pi's load warnings, and a skill that doesn't load is a setup issue; a read of a
 `SKILL.md` shows as `skill <name>` in the transcript. Personal instructions load from `~/.ultimate/AGENTS.md`
 (or `CLAUDE.md`) ahead of the project's. Pi's own `~/.pi/agent/skills/` and `~/.pi/agent/AGENTS.md` and the shared
 `~/.agents/skills/` are not read: they belong to other agents, so link a skill into `~/.ultimate/skills/` to use it here.
@@ -55,7 +55,10 @@ background compaction 32k below the blocking threshold), which suit a ~200k wind
 recent context and start compacting in the background earlier. `compaction.modelOverrides` in those settings files, keyed by exact `"provider/modelId"` (fields
 `reserveTokens`, `keepRecentTokens`, `backgroundTokens`, `enabled`), replaces them field by field. Pi's settings files
 are read when the server starts.
-The compaction nudge (an agent that can compact itself gets a prompt above its composer at N% context, 40 by default) is the built-in
+`hooks` (project over user, field by field) switches and words what the harness does to agents by itself: `checklist`
+(`on`, `text`), `memoryLookup` (`on`), `wakeNote` (`text`), `compactionNudge` (`on`, `percent`) and `keepWarm` (`on`); its
+section in Settings edits them (`extensions/hooks/README.md`). Changes apply live.
+The compaction nudge (only @ultimate's conversation gets a prompt above its composer at N% context, 40 by default) is the built-in
 automation `compaction-nudge`; change its percent or pause it in its dialog (`extensions/automations/README.md`).
 User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` commands and, optionally, where they live (`path`) and
 how they are made and removed (`add`, `remove`); see `extensions/workspaces/README.md`.
@@ -88,3 +91,18 @@ A project's `.ultimate/` applies only once it is chosen: its `extensions/`, the 
 (`project.decision`). Every `.ultimate/settings.json` key (`defaultSurface`, `isolates`, …) goes through the gated
 `host.projectSettings()`. The `manager` extension's section in Settings makes and changes the choice live, and the setup status item reports it while undecided. Resources you add to a
 project's `.ultimate/` stay unloaded until that project is local; tests seed the decision in their temporary home.
+
+### Scope check
+
+`pnpm scope-check` (`scripts/scope-check.ts`; `~/.ultimate/bin/ultimate-scope-check` runs it from `~/create/jrit-ultimate`) is
+read-only and prints problems as `<check> <project>: <what> -> <what to do>`, or `ok: no problems` with exit 0; any problem exits 1.
+With no arguments it checks every project with saved families plus the clone: unknown families, unparsable layers, models no
+provider lists, models a running Ultimate on this machine doesn't list or has no login for (switched-off ones excepted), duplicate aliases, frozen copies and shadowed overrides of agents, uncommitted project agents and routes that point
+nowhere. `--host <ssh> [--agents <dir>] [--exclude a.md,b.md] [--clone <path under home>]` reads a host over one ssh
+connection and lists every agent whose model or thinking would change if `<dir>` (default `~/.ultimate/agents`) were synced
+there, and an `old-clone` when the host's clone predates family orders or its `off` list.
+`--snapshot <file>` records, for every project on this machine with a running Ultimate, each agent's model and thinking as that
+host resolves them (`subagents.definitions`), the main agent and the features that run on a family, with the host's clone sha,
+generation and whether it runs core older than its clone. `--against <file>` reads them again and prints only what changed,
+grouped by project, plus every host that is down or stale; it exits 1 when anything did. Take a snapshot before a family or agent
+migration and compare after it, instead of trusting a dry run.

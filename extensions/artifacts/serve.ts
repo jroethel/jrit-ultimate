@@ -7,8 +7,9 @@ import { join } from 'node:path'
 import { acquireLock } from '../../lib/lock.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
-import { published, resolveFile } from './files.ts'
+import { resolveFile } from './files.ts'
 import type { Meta } from './files.ts'
+import type { Trashed } from './trash.ts'
 
 export type Stored = { port?: number; tailnet?: string; tailnetError?: string }
 export type Tailnet = {
@@ -28,11 +29,31 @@ const HEADERS = {
 }
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 
-function list(title: string, links: [string, string][]) {
+function list(title: string, links: [href: string, label: string, at?: number][]) {
   const items = links
-    .map(([href, label]) => `<li><a href="${escape(href)}">${escape(label)}</a></li>`)
+    .map(
+      ([href, label, at]) =>
+        `<li><a href="${escape(href)}">${escape(label)}</a>${at ? ` <small>${dateOf(at)}</small>` : ''}</li>`,
+    )
     .join('')
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>body{font:16px system-ui;margin:2rem;color-scheme:light dark}li{margin:.4rem 0}</style><h1>${escape(title)}</h1><ul>${items}</ul>`
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>:root{color-scheme:light dark}body{font:16px system-ui;margin:2rem}li{margin:.4rem 0}small{margin-left:.4rem;opacity:.7;white-space:nowrap}</style><h1>${escape(title)}</h1><ul>${items}</ul>`
+}
+
+const dateOf = (at: number) =>
+  new Date(at).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' })
+
+function farewell({ slug, title, source, machine, conversation, project, gone }: Trashed) {
+  const origin = [
+    source &&
+      `Its source was <code>${escape(source)}</code>${machine ? ` on ${escape(machine)}` : ''}.`,
+    conversation &&
+      `Conversation #${conversation}${project ? ` in ${escape(project)}` : ''} published it.`,
+  ].filter(Boolean)
+  const next =
+    gone.until > Date.now()
+      ? `Restore it until ${dateOf(gone.until)}: in Ultimate, open Artifacts, then Trash.`
+      : `It is no longer in the trash. Publish it again as <code>${escape(slug)}</code> to bring this address back.`
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui;margin:15vh auto;padding:0 1.5rem;max-width:36rem}code{overflow-wrap:anywhere}</style><h1>${escape(title)}</h1><p>This page ${gone.why === 'expired' ? 'expired' : 'was deleted'} on ${dateOf(gone.at)}.</p><p>${next}</p><p>${origin.join(' ')}</p>`
 }
 
 const FIRST_PORT = 4790
@@ -50,11 +71,15 @@ export type Located =
   | { folder: string; meta: Meta }
   | { unavailable: string; title: string }
   | { movedTo: string }
-export type Locate = (address: string) => Promise<Located | undefined>
+  | { gone: Trashed }
+export type Addresses = {
+  locate: (address: string) => Promise<Located | undefined>
+  index: () => Promise<{ address: string; title: string; updated?: number }[]>
+}
 
 const PREFIXED = /^\/(_global|_project\/[a-z0-9-]+)(\/.*)?$/
 
-export function artifactServer(root: string, locate: Locate) {
+export function artifactServer(root: string, { locate, index }: Addresses) {
   let lock: Awaited<ReturnType<typeof acquireLock>> | undefined
   let server: Server | undefined
   let port: number | undefined
@@ -91,7 +116,7 @@ export function artifactServer(root: string, locate: Locate) {
         200,
         list(
           'Published pages',
-          (await published(root)).map((page) => [`/${page.slug}/`, page.title]),
+          (await index()).map(({ address, title, updated }) => [address, title, updated]),
         ),
         html,
       )
@@ -101,6 +126,7 @@ export function artifactServer(root: string, locate: Locate) {
       /^\/([a-z0-9][a-z0-9-]*)(\/.*)?$/.exec(prefixed ? (prefixed[2] ?? '') : pathname) ?? []
     const located = slug ? await locate(`${base}/${slug}/`) : undefined
     if (!located) return send(404, 'Not published.')
+    if ('gone' in located) return send(410, farewell(located.gone), html)
     if ('movedTo' in located)
       return send(301, '', { Location: `${located.movedTo}${rest?.slice(1) ?? ''}` })
     if ('unavailable' in located) return send(404, `${located.title}: ${located.unavailable}`)

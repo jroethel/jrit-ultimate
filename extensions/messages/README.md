@@ -71,10 +71,8 @@ Beyond the tests, these paths were seen working in real use:
   way (run, queued input, busy subagent, pending test run, pending submission, open question to the user) it wakes
   the starter as a report; otherwise it goes as a note, since the branch will run again. Replies to direct typed user
   chat in a branch (`pi.user` with a writer `device`, including diff reviews) always go as notes so back-and-forth with
-  the user never wakes the starter (the branch can still `message` its starter with `wake: true` when it must act). In
-  a branch that was ever concluded (`concludedOnceIn`), card answers from the user stay notes too, so the starter
-  doesn't wake to conclude it again; an input from anyone else (starter messages, non-device retries) reports as
-  before. A branch that the user or
+  the user never wakes the starter (the branch can still `message` its starter with `wake: true` when it must act). Its
+  answer after the user answers its card reports like any other input, in a reopened branch too. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
 - **Subagent reports.** A subagent's every answer goes to its parent the same way, always as a report that steers, with
@@ -95,12 +93,24 @@ reported, or @ultimate after messaging another project, waits on nothing.
 
 ## Asking the user
 
-`ask { text, questions, images? }` asks the user with an answer card in the caller's own conversation and is the
+`ask { text, questions, images?, final? }` asks the user with an answer card in the caller's own conversation and is the
 run's final answer; any conversation except a subagent may call it. It stores a reply-expected message to `user` and
 ends the run after its tool round, even beside other calls (an `afterTools` hook returns `{ terminate: true }`). Routing
 reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the run's final answer goes. A codemode script
 cannot call it, since a script cannot end the run. While a user message it has read is open, @ultimate's ask answers it
 and stays open, so it can ask one card after another.
+
+**A card and a full answer.** With `final: false` the card goes out and the run goes on; the run's final message is the
+full answer. It has to come after the card: Anthropic returns text longer than a sentence or two written before a tool
+call as a short thinking summary, so an answer beside the call is lost. The card records the entry that asked it
+(`asked`), and when the run ends with an answer, that answer's entry (`full`). The transcript then shows the card under
+that answer, so the user reads first and picks after; a line where the card was leads to it, and so do the arrow and
+every link to the card. While the answer is written, that line stands in for the card, which the Inbox already offers,
+so nothing typed on it moves. The Inbox shows the answer open above the questions. A run that ends without an answer
+shows the card where it was asked. An answer the user gives before the full answer is finished waits
+its turn as the next input. Routing sends the starter the final message, not the card's `text`. It is an option, not
+the default: most cards have nothing more to say than their two lines, and a run that goes on costs one more model turn.
+Nothing refuses a card for missing text.
 
 The message stays open until the user answers it: the answer card, or a typed Reply, whose input reads
 `Answer to message N:` so the asker never guesses which card it answers. Dismissing it sends the sender a one-way
@@ -123,7 +133,9 @@ conversation, reset on fork).
 `questions` are declared by the `ask` and validated at the tool boundary (`questions.ts`): the tool refuses, naming the
 question, no questions, a choice or multi with fewer than two options or repeated labels or keys, an option that is
 "Something else"/"Other" (the card adds it), a scale without an ascending range of at most 10 steps, and repeated
-question texts or refs. The card renders exactly what was declared; nothing is extracted from text.
+question texts or refs. A question's `text` is its title, `description` the one or two sentences always shown under it (inline Markdown: code, links, emphasis),
+and `explanation` the Markdown behind them. The two-sentence limit is in the parameter's description only: counting
+sentences misreads "v2.0" or "e.g.", and a refused card costs the user more than a third sentence. The card renders exactly what was declared; nothing is extracted from text.
 
 ### Answer card
 
@@ -134,9 +146,9 @@ it. Recommended options say "my pick" and start chosen. A note field goes after 
 ("Send note"). Sending locks the card and turns Send into **Undo** for 3 s; holding Send for 1 s sends at once.
 Dismiss closes the message without an answer. A message without questions gets a one-line answer field.
 On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something else) chooses, ↑/↓ moves, Enter goes to
-the next question or sends, ⇧Enter sends at once, `/` focuses the note (where Enter breaks a line and ⌘Enter or
-Ctrl+Enter sends), Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
-`data-receded`. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
+the next question or sends, ⇧Enter sends at once, `/` focuses the note, Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
+`data-receded`. In a card's text field and note, the keys the user chose for sending (`sendsText`)
+go on or send, and the line under the card names them. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
 card is answered, closed on conclusion or leaves the log.
 
 The answer stays with the original questions in the transcript. Open a question to inspect its options. The card
@@ -179,7 +191,7 @@ the message is never the user's.
 ## Document, entries and events
 
 `Messages` (kind `board`) on the root: `{ messages: Message[]; next: number }`, the newest 300 (transcripts keep
-delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation id, `'user'` or `'remote'`; `state` is
+delivered inputs); a settled question counts as recent as the user's latest reply to it, so both stay together. `Message` is in `api.ts`: `from` and `to` are a conversation id, `'user'` or `'remote'`; `state` is
 `sent`, `delivered`, `answered`, `dismissed`, `failed` or `stopped`; `closed` says why a question closed without the user.
 
 - `board.message`: `{ id, from, text, reply, delivery: 'steer' | 'followUp' | 'note', images?, remote? }`.

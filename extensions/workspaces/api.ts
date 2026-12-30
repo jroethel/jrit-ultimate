@@ -6,6 +6,7 @@ import type { Context } from '@earendil-works/chord/context'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
 import type { git } from '../../lib/git.ts'
+import type { whileHoldingLandingLock } from './landing-lock.ts'
 import type { Workspaces, workspaces } from './workspaces.ts'
 
 type Implementation = ReturnType<typeof workspaces>
@@ -36,6 +37,11 @@ export type WorkspaceService = {
   settleLanded: Implementation['settleLanded']
   /** Run `git` with `args` in a directory; rejects with Git's message. Use it instead of spawning Git yourself. */
   git: typeof git
+  /**
+   * Run `move` while holding the landing lock of the repository at `source`, so no lander moves a branch meanwhile.
+   * Compare and move the branch inside it, nothing longer; rejects when another lander holds the lock for two minutes.
+   */
+  whileHoldingLandingLock: typeof whileHoldingLandingLock
   /** The worktree index document (`ultimate.workspaces` on the root), for reads inside a transaction. */
   doc: typeof Workspaces
   /** Inside `tx`, check for a queue entry for `id` or a nonterminal lander in its `report` phase for `id`. */

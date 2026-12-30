@@ -54,6 +54,7 @@ export async function send(
     images?: ImagesRef
     dismiss?: boolean
     questions?: Question[]
+    final?: false
   },
   ctx: Context,
   options: {
@@ -110,7 +111,9 @@ export async function send(
     input.steer ??
     (answerId !== undefined || (from !== 'user' && (from === primaryId || toOwnSubagent)))
   const fromLabel = via
-    ? `user (settled for them by @ultimate, from what they said in its chat)`
+    ? input.dismiss
+      ? '@ultimate (it closed your question itself; the user gave no answer)'
+      : `user (settled for them by @ultimate, from what they said in its chat)`
     : await senderName(host, from, ctx)
   const toLabel = await senderName(host, to, ctx)
   const branchStarter = from === 'user' ? await starterOf(host, to, ctx) : starter
@@ -184,6 +187,7 @@ export async function send(
       ...(callId === undefined ? {} : { call: callId }),
       ...(images ? { images } : {}),
       ...(questions ? { questions } : {}),
+      ...(input.final === false ? { final: false as const } : {}),
       ...(report ? { report: true as const } : {}),
       ...(options.routed === undefined ? {} : { routed: options.routed }),
       ...(via ? { via } : {}),

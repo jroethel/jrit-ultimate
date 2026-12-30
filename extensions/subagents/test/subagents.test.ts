@@ -47,7 +47,7 @@ import messages from '../../messages/server.ts'
 import watchdog from '../../watchdog/server.ts'
 import { ChildFailures, Runs, Standing, Started, Subagents } from '../api.ts'
 import { ConversationsApi } from '../../conversations/api.ts'
-import { concludedIn, concludedOnceIn, ownerIn } from '../../conversations/projection.ts'
+import { concludedIn, ownerIn } from '../../conversations/projection.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import codemode from '../../codemode/server.ts'
 import { Metadata } from '../../../server/metadata.ts'
@@ -120,11 +120,9 @@ async function fixture(
       get: (target, key) =>
         key === 'concludedIn'
           ? concludedIn
-          : key === 'concludedOnceIn'
-            ? concludedOnceIn
-            : key === 'ownerIn'
-              ? ownerIn
-              : Reflect.get(target, key),
+          : key === 'ownerIn'
+            ? ownerIn
+            : Reflect.get(target, key),
     }),
   )
   const events = eventHost(() => opened!.harness, 'messages')
@@ -631,14 +629,14 @@ it('refuses a family whose every model is off on this host, and says so when a n
     family: 'solo',
     task: 'Scan',
   })
-  expect(refused.text).toContain('every model of family solo is off on this host')
+  expect(refused.text).toContain('every model of family solo is switched off')
   expect(await children(f.opened)).toHaveLength(0)
   await writeFile(
     join(f.ultimateRoot, 'agents/planner.md'),
     '---\nname: planner\ndescription: Plans\nfamily: solo\n---\nPlan.',
   )
   const fallback = await call(f.opened, { action: 'start', agent: 'planner', task: 'Plan' })
-  expect(fallback.text).toContain('planner: every model of family solo is off on this host')
+  expect(fallback.text).toContain('planner: every model of family solo is switched off')
 })
 
 it('makes an agent on the fly from the call, read-only without a worktree, and refuses a model without a login', async () => {
@@ -1152,6 +1150,17 @@ async function gatedFixture(reportGate?: { promise: Promise<void>; entered: bool
       requests.push(request)
     },
     reportGate,
+    (request) => {
+      const { role, content } = request.messages.findLast((message) => message.role !== 'system')!
+      if (role !== 'user' || typeof content !== 'string' || !content.startsWith('HELD CALL '))
+        return undefined
+      holding.add(1)
+      return parentGate.promise.then(() =>
+        fauxAssistantMessage([fauxToolCall('subagent', JSON.parse(content.slice(10)))], {
+          stopReason: 'toolUse',
+        }),
+      )
+    },
   )
   return { ...f, childGate, parentGate, holding, requests }
 }
@@ -1902,16 +1911,11 @@ describe('subagents', () => {
     await f.opened.harness.waitForIdle(context)
 
     const g = await gatedFixture()
-    await g.opened.root.submit({ type: 'input', content: 'HOLD' }, context)
-    await until(async () => g.holding.has(1))
     const start = await g.opened.root.submit(
-      {
-        type: 'input',
-        content: 'CALL {"action":"start","agent":"scout","task":"HOLD"}',
-        whenBusy: 'steer',
-      },
+      { type: 'input', content: 'HELD CALL {"action":"start","agent":"scout","task":"HOLD"}' },
       context,
     )
+    await until(async () => g.holding.has(1))
     await g.opened.root.submit(
       { type: 'input', content: 'already queued', whenBusy: 'steer' },
       context,
@@ -2997,21 +3001,18 @@ describe('subagents', () => {
       await call(opened, { action: 'start', agent: 'scout', task: 'HOLD', background: true })
       const [child] = await children(opened)
       await until(async () => holding.has(child.conversationId))
-      await opened.root.submit({ type: 'input', content: 'HOLD' }, context)
-      await until(async () => holding.has(opened.root.id))
-      // One steer is placed per boundary, so the report stays queued while the parent waits.
       await opened.root.submit(
         {
           type: 'input',
-          content: `CALL ${JSON.stringify({ action: 'wait', id: child.conversationId })}`,
-          whenBusy: 'steer',
+          content: `HELD CALL ${JSON.stringify({ action: 'wait', id: child.conversationId })}`,
         },
         context,
       )
+      await until(async () => holding.has(opened.root.id))
       childGate.release()
       await until(
         async () =>
-          (await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items.length === 2,
+          (await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items.length === 1,
       )
       parentGate.release()
       await opened.root.waitForIdle(context)

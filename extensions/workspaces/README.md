@@ -44,6 +44,11 @@ The first model request waits for preparation, and every tool call needs a ready
 tool except `message` and `ask` is blocked with the reason, so the model can still explain and ask. Failed setup keeps its output tail; the next tool
 call retries checkout and setup, so fixing the cause takes effect in the same conversation.
 
+A crash can stop Git halfway through removing the checkout of a failed setup: Git still lists it, but its `.git` and
+tracked files are gone. The resumed preparation rebuilds it only when its branch is where the preparation put it and
+the folder holds nothing but ignored files (`node_modules`); otherwise it deletes nothing and its error names the
+command that clears the way. A crash while `git worktree add` still writes files is not repaired.
+
 ### Recreation and release
 
 A removed checkout is recreated at the same path on the next model request or tool call. A leftover folder there
@@ -61,7 +66,10 @@ never races its own removal; recovery finishes interrupted removals and returns 
 `ready`.
 
 On open, a background pass releases concluded conversations' checkouts, then `sweep` removes clean checkouts in
-`<home>/worktrees` that no record knows, naming the others in a notice.
+`<home>/worktrees` that no record knows, naming the others in a notice. Automatic releases (on open and after a landing)
+skip a record whose branch carries another home's hash, descendants included: a copied database never frees the
+checkouts of the home it came from. A home that moved therefore leaves its old checkouts to `discard` or an explicit
+`release`. This guards cleanup only; it does not isolate a server running on a copied database.
 
 ## Tool, actions and service
 
@@ -116,8 +124,8 @@ For each submission it:
    and writes the pass back to `workspaces.check-cache` once the checkout is verified clean and unchanged; a failed run
    keeps its output tail in the log.
    Then it looks for stale references (below) and keeps those the landing touched as warnings.
-4. Fast-forwards the target in the source checkout. If the target moved meanwhile it starts again, at most three
-   attempts.
+4. Fast-forwards the target in the source checkout under the landing lock (below). If the target moved meanwhile, also
+   when Git refused because of it, it starts again, at most three attempts; any other refusal fails the landing.
 5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported. Landing into the
    running clone with a lockfile that differs from the installed one, it runs `pnpm install --frozen-lockfile` there
    (`lib/packages.ts`, under the clone-wide update lock), so a restart boots the landed packages whether or not the
@@ -126,7 +134,7 @@ For each submission it:
    when the landing touches `server/`, `shared/`, `patches/` or `pnpm-lock.yaml` of the running clone
    (`needsRestart`, `lib/layers.ts`) and neither failed its package install nor runs in a preview instance. A
    `restart-landed` reactor on `workspaces.landed` triggers the core swap automatically whenever the host clone has no
-   install owed and its core changed or packages were installed since boot (whether or not `update` is enabled;
+   install owed and its core or installed packages differ from what it booted with (`packagesChanged`; whether or not `update` is enabled;
    previews skip it). Every write carries the request id `lander:<submission>`, so a replay writes once.
    - A failure wakes the submitter (`workspaces.lander-report`), which fixes the cause and submits again.
    - A landing ends the branch's work. The report is a note in the submitter. A later commit concludes the branch
@@ -143,6 +151,22 @@ ends before its report (say, faulted by a reload that changed the document) is r
 merge and checks, pushes `landed.sha` if the target still holds it, and reports the original landing. The extension
 restarts a missing or ended lander for every non-empty queue on open, on each reload and when a task of the previous
 code faults; a fault of the current code waits for the next submit, so a deterministic fault does not loop.
+
+### Landing lock
+
+Git writes a fast-forward's files and index before it moves the branch, so two landers fast-forwarding one checkout at
+once can leave the loser's files staged. The lander, `subagent land` and upstream-sync (through
+`WorkspacesApi.whileHoldingLandingLock`) therefore compare and move a branch only while holding a lock any program can
+take (`landing-lock.ts`); checks, installs and pushes run outside it.
+
+- **Path:** `ultimate-landing.lock.db` in `git rev-parse --path-format=absolute --git-common-dir`, the same file for every
+  worktree.
+- **Kind:** a SQLite `BEGIN EXCLUSIVE` transaction, ended with `ROLLBACK`; the file stays. `ultimate-landing.lock` beside
+  it names the holder's pid while Ultimate holds it.
+- **Wait:** two minutes, then the landing fails with an error naming the lock.
+
+Git commands run by hand, and self-update, don't take it and can still collide with a landing. A host killed during a
+fast-forward frees the lock while its Git child may still be finishing.
 
 ### Stale references
 

@@ -2,7 +2,7 @@ import { defineDoc, hook, ToolTask } from '@earendil-works/pi-durable'
 import type { Harness } from '@earendil-works/pi-durable'
 import { CODEMODE_TOOL_NAME } from '@earendil-works/pi-durable/codemode'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { IMAGE_FAMILY, refOf } from '../../lib/families.shared.ts'
+import { allOff, IMAGE_FAMILY, refOf } from '../../lib/families.shared.ts'
 import type { Families } from '../../lib/families.shared.ts'
 
 export const MAX_MODEL_CALLS = 1_000
@@ -73,6 +73,21 @@ export const modelCallLimits = (harness: () => Harness) =>
 
 const GENERATE_IMAGES = `${MODEL_TOOL_PREFIX}generateImages`
 
+const namedModel = ({
+  name,
+  arguments: { model },
+}: {
+  name: string
+  arguments: Record<string, unknown>
+}) =>
+  name.startsWith(MODEL_TOOL_PREFIX) &&
+  model &&
+  typeof model === 'object' &&
+  'provider' in model &&
+  'id' in model
+    ? `${String(model.provider)}/${String(model.id)}`
+    : undefined
+
 const familyCall = (call: { name: string; arguments: Record<string, unknown> }) => {
   const named = call.arguments.model
   return call.name !== GENERATE_IMAGES || (named !== null && typeof named !== 'string')
@@ -80,9 +95,17 @@ const familyCall = (call: { name: string; arguments: Record<string, unknown> }) 
     : (named ?? IMAGE_FAMILY)
 }
 
-export const imageFamilies = (families: () => Promise<Families>) =>
+export const imageFamilies = (
+  families: () => Promise<Families>,
+  off: () => Promise<readonly string[]>,
+) =>
   hook(ToolTask, {
     async beforeTool(call, api) {
+      const switched = namedModel(call)
+      if (switched && (await off()).includes(switched))
+        return {
+          block: `${switched} is switched off: turn it on in Settings › Agents & model families › Providers`,
+        }
       const name = familyCall(call)
       if (!name) return undefined
       const all = (await families()).families
@@ -92,6 +115,7 @@ export const imageFamilies = (families: () => Promise<Families>) =>
         return {
           block: `${name} is not an image family. Name one of ${named.join(', ')}, or pass a model from models.getAvailableOfType("image")`,
         }
+      if (spec.off) return { block: allOff(name) }
       const available = await api.models.getAvailableOfType('image')
       const entry = spec.order?.find(({ model }) =>
         available.some((each) => `${each.provider}/${each.id}` === model),

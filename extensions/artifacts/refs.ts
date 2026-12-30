@@ -1,4 +1,4 @@
-/** Published pages: the event a publish emits and the actions that list and move pages. Browser-safe. */
+/** Published pages: the event a publish emits and the actions that list, move, keep and delete pages. Browser-safe. */
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { defineEvent } from '../../shared/events.ts'
 import { actionRef } from '../../shared/extension-api.ts'
@@ -8,11 +8,12 @@ export type Scope = 'local' | 'global' | 'project'
 
 /**
  * Where a reference points: the page stored in `scope` as `slug`, in the project whose origin is `repo`
- * (`github.com/owner/name`, or `local/<key>` without a GitHub origin), or on `machine` for a local page.
+ * (`github.com/owner/name`, or `local/<key>` without a GitHub origin), or on one machine for a local page. `machineId`
+ * is random; `machine`, its hostname, is left out of a reference committed to a project.
  */
 export type Ref =
   | { scope: 'project'; repo: string; slug: string }
-  | { scope: 'local'; machine: string; slug: string }
+  | { scope: 'local'; machineId: string; machine?: string; slug: string }
   | { scope: 'global'; slug: string }
 
 /**
@@ -36,7 +37,8 @@ export const Published = defineEvent<{
  * and `updated` are epoch ms, absent on pages published before they were recorded; `folder` is where its files are;
  * `source` is the file or folder it was published from, and `onDisk`, set only on the machine that published it, says
  * whether that source still matches. `unavailable` says why a reference found here points at a copy this machine does
- * not have (its project is not checked out, it is local to another machine); such a page has no files.
+ * not have (its project is not checked out, it is local to another machine); such a page has no files. `kept` marks a
+ * page that exists in `local` and never expires; `expires` is when any other such page moves to the trash.
  */
 export type ArtifactPage = {
   slug: string
@@ -58,10 +60,46 @@ export type ArtifactPage = {
   machine?: string
   source?: string
   onDisk?: 'same' | 'changed' | 'missing'
+  kept?: boolean
+  expires?: number
 }
 
-/** Every page in every scope this machine serves, newest first. */
-export const ListAction = actionRef<null, { pages: ArtifactPage[] }>('artifacts', 'list')
+/** When and why a page went, and until when the trash holds its files; after that only its record is left. */
+export type Gone = { at: number; why: 'deleted' | 'expired'; until: number }
+
+/** A deleted or expired page: `id` names this copy, restorable until `gone.until`. */
+export type TrashedPage = Pick<ArtifactPage, 'slug' | 'title' | 'path'> & {
+  id: string
+  scope: 'local' | 'global'
+  gone: Gone
+}
+
+/**
+ * Every page in every scope this machine serves, newest first; every deleted or expired page; and after how many days
+ * without a publish a local page expires (`null`: never).
+ */
+export const ListAction = actionRef<
+  null,
+  { pages: ArtifactPage[]; trash: TrashedPage[]; expireDays: number | null }
+>('artifacts', 'list')
+
+/** Marks the local page `slug` as kept, so it never expires, or takes the mark off. */
+export const KeepAction = actionRef<{ slug: string; keep: boolean }, null>('artifacts', 'keep')
+
+/**
+ * Moves the copy of a local or global page to the trash and returns its `id` there; its source file is never touched.
+ * References to it stay: they are not listed and their addresses say the page is gone, until it is restored.
+ */
+export const DeleteAction = actionRef<{ slug: string; scope: 'local' | 'global' }, { id: string }>(
+  'artifacts',
+  'delete',
+)
+
+/** Puts the page `id` from the trash back at its address; its days start again. */
+export const RestoreAction = actionRef<{ id: string; scope: 'local' | 'global' }, null>(
+  'artifacts',
+  'restore',
+)
 
 /**
  * Moves the copy of the page at `path` to `to`; its old place keeps a reference, so every address it had keeps working.

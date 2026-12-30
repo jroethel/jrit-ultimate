@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>What changed in Ultimate</title>
+    <link rel="stylesheet" href="archivo.css" />
+    <link rel="stylesheet" href="changelog.css" />
+    <script src="changelog.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div class="views" role="group" aria-label="Whose changes"></div>
+        <h1>What changed in Ultimate</h1>
+        <p id="lead"></p>
+      </div>
+    </header>
+    <main>
+      <div class="start">
+        <section>
+          <h2>What kind of change?</h2>
+          <div class="kinds" role="group" aria-label="Kind of change"></div>
+          <p id="both"></p>
+        </section>
+        <section id="where">
+          <h2>Saw something new?</h2>
+          <p>
+            This is the app’s screen. Pick the spot where you saw it.<br />
+            <span class="key"><i class="n upstream"></i> From upstream</span>
+            <span class="key"><i class="n fork"></i> From this fork</span>
+          </p>
+          <div class="map" role="group" aria-label="Map of the app’s screen"></div>
+        </section>
+      </div>
+      <section class="try">
+        <h2>Try these first</h2>
+        <div></div>
+      </section>
+      <p class="now" role="status"></p>
+      <div class="updates">
+        <nav class="dates" aria-label="Days"></nav>
+        <div id="days"></div>
+      </div>
+      <p id="fall"></p>
+      <section class="together">
+        <h2>How the two come together</h2>
+        <div class="flow">
+          <p class="up"><b>Upstream</b> The original Ultimate, built by its own author.</p>
+          <p class="way">Merged most nights, once a change is about a day old</p>
+          <p class="our"><b>This fork</b> What was built here, for the way you work.</p>
+          <p class="way">Lands when it is built and its checks pass</p>
+          <p class="app">
+            <b>The app you use</b> Both, in one. Where the two disagree, the fork’s way stays, and
+            the list says so under “Where the two differ”.
+          </p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

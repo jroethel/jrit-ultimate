@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { fauxServer, removeTemp, temp, trimmedSourceCopy, until } from './helpers.ts'
@@ -175,6 +175,43 @@ it('keeps a saved enable of an extension waiting on a requirement, and installs 
     server.vite.watcher.emit('change', fixedApi)
     await until(() => !info('fixed')?.server?.error)
     expect(await server.extensions.action('fixed', 'which')?.({}, {} as never)).toBe('fixed')
+  } finally {
+    await server.close()
+  }
+})
+
+async function swappable(dir: string, answer: string) {
+  await mkdir(dir, { recursive: true })
+  await writeFile(
+    join(dir, 'server.ts'),
+    `export const actions = { which: () => ${JSON.stringify(answer)} }\nexport default { name: 'swapped' }\n`,
+  )
+}
+
+// A folder swapped in by rename reported only addDir and unlinkDir, and the reload kept Vite's cached server.ts.
+it('loads the new server facet when an extension folder is replaced by rename', async () => {
+  const home = await temp()
+  homes.push(home)
+  const projectRoot = join(home, 'project')
+  await mkdir(projectRoot)
+  const extensions = join(home, '.ultimate/extensions')
+  await swappable(join(extensions, 'swapped'), 'A')
+  const server = await fauxServer({
+    ultimateRoot: trimmedRoot,
+    projectRoot,
+    userHome: home,
+    home: join(home, 'state'),
+  })
+  try {
+    const which = () => server.extensions.action('swapped', 'which')?.({}, {} as never)
+    expect(await which()).toBe('A')
+    const record = () => server.extensions.info().find((entry) => entry.name === 'swapped')
+    const loadedAt = record()?.server?.loadedAt
+    await swappable(join(home, 'staging/swapped'), 'B')
+    await rename(join(extensions, 'swapped'), join(home, 'old-swapped'))
+    await rename(join(home, 'staging/swapped'), join(extensions, 'swapped'))
+    await until(() => record()?.server?.loadedAt !== loadedAt)
+    expect(await which()).toBe('B')
   } finally {
     await server.close()
   }

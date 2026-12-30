@@ -30,10 +30,50 @@ export function CompactAnswer(props: AnswerProps) {
       return block?.type === 'toolCall' ? [block] : []
     })
   })
+  const endsTheEntry = () => {
+    const item = props.entry.model?.[0]
+    return (
+      !props.blocks ||
+      (item?.role === 'assistant' && props.blocks.includes(item.content.length - 1))
+    )
+  }
   return (
-    <Show fallback={props.core} when={tools().some((tool) => tool.name === 'codemode')}>
+    <Show
+      fallback={
+        <>
+          {props.core}
+          <Show when={endsTheEntry()}>
+            <QuestionsUnder entry={props.entry} />
+          </Show>
+        </>
+      }
+      when={tools().some((tool) => tool.name === 'codemode')}
+    >
       <ScriptMessages core={props.core} entry={props.entry} shown={tools()} />
     </Show>
+  )
+}
+
+function QuestionsUnder(props: { entry: EntryRecord }) {
+  const log = useDocOf(() => ROOT, MessagesDoc)
+  const asked = createMemo(() => {
+    const { conversationId, id } = props.entry
+    return (log()?.messages ?? []).filter((m) => m.from === conversationId && m.full === id)
+  })
+  return (
+    <For each={asked()} keyed={(message) => message.id}>
+      {(message) => (
+        <div class="-mt-2" data-tool-call-id={message().call}>
+          <Bubble
+            entry={props.entry}
+            from={props.entry.conversationId}
+            message={message()}
+            running={false}
+            text={message().text}
+          />
+        </div>
+      )}
+    </For>
   )
 }
 

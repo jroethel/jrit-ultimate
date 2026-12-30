@@ -1,36 +1,60 @@
 import { existsSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { arr, str, obj, opt } from '@earendil-works/pi-schema'
-import { defineExtension, defineTool } from '@earendil-works/pi-durable'
+import { BACKGROUND_CONTEXT as background } from '@earendil-works/chord/context'
+import { arr, bool, str, obj, opt } from '@earendil-works/pi-schema'
+import { ROOT_CONVERSATION_ID, defineExtension, defineTool } from '@earendil-works/pi-durable'
+import type { JsonObject } from '@earendil-works/pi-durable'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import type { ActionContext } from '../../server/actions.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import { implementAction } from '../../lib/actions.ts'
+import { defineEffect } from '../../lib/effect.ts'
 import { machineHostname } from '../../lib/machine.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 import { strEnum } from '../../lib/schema.ts'
 import { every } from '../../lib/timers.shared.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
-import type { JsonObject } from '@earendil-works/pi-durable'
-import { copyInto, readMeta, slugOf, sourceState, writeStub } from './files.ts'
-import { commitIn, fieldsOf, isScope, movePage, onBranch, setAvailable } from './moves.ts'
+import { packsFor } from './brands.ts'
+import { copyInto, published, slugOf, sourceState, writeRef } from './files.ts'
+import {
+  commitIn,
+  fieldsOf,
+  isScope,
+  movePage,
+  onBranch,
+  refuseTaken,
+  setAvailable,
+} from './moves.ts'
 import type { Places } from './moves.ts'
 import {
   allPages,
-  locateIn,
+  addressesOf,
   pageAt,
   pagesIn,
   prefixOf,
+  refKey,
   refTo,
   register,
-  rootsOf,
   SCOPES,
 } from './scopes.ts'
 import { artifactServer, readStored } from './serve.ts'
-import { AvailableAction, ListAction, MoveAction, Published, RefreshAction } from './refs.ts'
-import type { ArtifactPage } from './refs.ts'
+import { cleanUp, discard, dueIn, expiresAt, keptIn, restore, setKept, trashIn } from './trash.ts'
+import {
+  AvailableAction,
+  DeleteAction,
+  KeepAction,
+  ListAction,
+  MoveAction,
+  Published,
+  RefreshAction,
+  RestoreAction,
+} from './refs.ts'
+import type { ArtifactPage, TrashedPage } from './refs.ts'
 
 export const STANDBY_MS = 10_000
+const CLEAN_UP_EVERY_MS = 3_600_000
+const EXPIRE_DAYS = 30
 
 export async function artifactsRoot(userHome: string) {
   const configured = (await readSettings(userSettingsPath(userHome))).artifacts
@@ -45,6 +69,20 @@ export async function artifactsRoot(userHome: string) {
     )
   return root
 }
+
+export async function expireDays(userHome: string) {
+  const settings = await readSettings(userSettingsPath(userHome))
+  const days =
+    (settings.artifacts as { expireDays?: unknown } | undefined)?.expireDays ?? EXPIRE_DAYS
+  if (days === 'never') return null
+  if (!isDays(days))
+    throw new Error(
+      `artifacts.expireDays in ~/.ultimate/settings.json must be a whole number of days from 1, or "never"; it is ${JSON.stringify(days)}.`,
+    )
+  return days
+}
+
+const isDays = (days: unknown): days is number => Number.isSafeInteger(days) && Number(days) >= 1
 
 export const globalRoot = (userHome: string) => join(userHome, '.ultimate/artifacts-global')
 
@@ -75,18 +113,28 @@ export const actions = {
     const { root, global, userHome } = openRoots()
     const stored = await readStored(root)
     const here = machineHostname()
+    const days = await expireDays(userHome)
+    const kept = await keptIn(root)
+    const listed = (await allPages(root, global, userHome)).filter((page) => !page.gone)
     const pages = await Promise.all(
-      (await allPages(root, global, userHome, here)).map(
+      listed.map(
         async ({
           movedTo: _moved,
           projectKey: _key,
           places: _places,
           served: _served,
           ref: _ref,
+          renewed,
+          cwd: _cwd,
           stamp,
           ...page
         }): Promise<ArtifactPage> => ({
           ...page,
+          ...(page.scope === 'local' &&
+            !page.unavailable && {
+              kept: kept.has(page.slug),
+              expires: expiresAt({ ...page, renewed }, kept.has(page.slug), days),
+            }),
           ...(stored.port && { desktop: `http://127.0.0.1:${stored.port}${page.path}` }),
           ...(stored.tailnet && { tailnet: `${stored.tailnet}${page.path}` }),
           ...(page.source &&
@@ -99,12 +147,52 @@ export const actions = {
         }),
       ),
     )
-    return { pages }
+    const trashed = async (scope: TrashedPage['scope'], dir: string) =>
+      (await trashIn(dir)).map(({ id, slug, title, gone }): TrashedPage => ({
+        id,
+        slug,
+        title,
+        scope,
+        path: `${prefixOf(scope)}/${slug}/`,
+        gone,
+      }))
+    return {
+      pages,
+      trash: [...(await trashed('local', root)), ...(await trashed('global', global))],
+      expireDays: days,
+    }
+  }),
+  keep: implementAction(KeepAction, async (args, ctx) => {
+    const { root } = openRoots()
+    const { slug, keep } = (args ?? {}) as { slug?: unknown; keep?: unknown }
+    if (typeof slug !== 'string' || typeof keep !== 'boolean')
+      throw new Error('keep takes {slug, keep}: a local page and true or false.')
+    if (!(await published(root)).some((page) => page.slug === slug))
+      throw new Error(`No local page ${slug}; only local pages expire, so only they can be kept.`)
+    await setKept(root, slug, keep)
+    return recorded(ctx, `artifacts.kept.${slug}`, keep)
+  }),
+  delete: implementAction(DeleteAction, async (args, ctx) => {
+    const { slug, scope } = (args ?? {}) as { slug?: unknown; scope?: unknown }
+    if (typeof slug !== 'string' || !isMovable(scope))
+      throw new Error(
+        'delete takes {slug, scope} with scope "local" or "global"; a project page is deleted in its repository.',
+      )
+    const id = await discard(dirOf(scope), slug, 'deleted')
+    await recorded(ctx, `artifacts.deleted.${scope}.${slug}`, true)
+    return { id }
+  }),
+  restore: implementAction(RestoreAction, async (args, ctx) => {
+    const { id, scope } = (args ?? {}) as { id?: unknown; scope?: unknown }
+    if (typeof id !== 'string' || !isMovable(scope))
+      throw new Error('restore takes {id, scope} of a page in the trash; list shows them.')
+    const slug = await restore(dirOf(scope), id)
+    return recorded(ctx, `artifacts.deleted.${scope}.${slug}`, false)
   }),
   refresh: implementAction(RefreshAction, async (args) => {
     const { root, global, userHome } = openRoots()
     const path = (args as { path?: unknown } | null)?.path
-    const page = pageAt(await allPages(root, global, userHome, machineHostname()), path)
+    const page = pageAt(await allPages(root, global, userHome), path)
     if (page?.scope === 'project')
       throw new Error(
         `${page.title} is a project page; it is refreshed by publishing it again from a branch.`,
@@ -117,7 +205,8 @@ export const actions = {
       throw new Error(
         `${page.title} was published on ${page.machine}; refresh it there, where its source file is.`,
       )
-    await copyInto(dirname(page.folder), page.source, page.slug, { ...fieldsOf(page) })
+    const packs = await packsFor(page.cwd ?? dirname(page.source), userHome)
+    await copyInto(dirname(page.folder), page.source, page.slug, fieldsOf(page), packs)
     return { path: page.path }
   }),
   move: implementAction(MoveAction, async (args) => {
@@ -132,7 +221,7 @@ export const actions = {
 
 const places = (): Places => {
   const { root, global, userHome, projectRoot } = openRoots()
-  return { root, global, userHome, projectRoot, machine: machineHostname() }
+  return { root, global, userHome, projectRoot }
 }
 
 const SETTINGS_HINT =
@@ -154,6 +243,17 @@ async function defaultsOf(host: ExtensionHost) {
   return { scope, available }
 }
 
+async function recorded(ctx: ActionContext, key: string, value: boolean) {
+  await ctx.host.harness().commit((tx) => ctx.uiChanged(tx, { key, value }), background)
+  return null
+}
+
+const dirOf = (scope: 'local' | 'global') =>
+  scope === 'local' ? openRoots().root : openRoots().global
+
+const isMovable = (scope: unknown): scope is 'local' | 'global' =>
+  scope === 'local' || scope === 'global'
+
 export default function artifacts(host: ExtensionHost) {
   host.want(TailscaleApi)
   let current: Current | undefined
@@ -174,19 +274,49 @@ export default function artifacts(host: ExtensionHost) {
       )
     }
   }
+  const CleanUp = defineEffect<null, number>('artifacts.clean-up', async () => {
+    try {
+      const root = await artifactsRoot(host.userHome)
+      const moved = await cleanUp(root, await expireDays(host.userHome))
+      return moved + (await cleanUp(globalRoot(host.userHome), null))
+    } catch (error) {
+      host.notice(
+        `Artifacts: moving expired pages to the trash failed (tried again within the hour): ${String(error)}`,
+      )
+      throw error
+    }
+  })
+  let cleanedAt = 0
+  async function scheduleCleanUp() {
+    if (!current?.server.holding() || Date.now() - cleanedAt < CLEAN_UP_EVERY_MS) return
+    cleanedAt = Date.now()
+    const due = [
+      await dueIn(current.root, await expireDays(host.userHome)),
+      await dueIn(current.global, null),
+    ]
+    if (!due.some(({ expired, purged }) => expired.length + purged.length)) return
+    await host.harness().commit(
+      (tx) =>
+        tx.createTask(CleanUp, null, {
+          conversationId: ROOT_CONVERSATION_ID,
+          ownership: { kind: 'conversation' },
+          background: true,
+        }),
+      background,
+    )
+    host.harness().resume()
+  }
   async function tick() {
     if (!current || !existsSync(current.root)) return
     if (!current.server.holding() && (await current.server.hold())) tailnetTried = false
     await mapTailnet()
+    await scheduleCleanUp()
   }
 
   host.onOpen(async (opened) => {
     const root = await artifactsRoot(host.userHome)
     const global = globalRoot(host.userHome)
-    const roots = rootsOf(root, global, host.userHome)
-    const server = artifactServer(root, async (address) =>
-      locateIn(await allPages(root, global, host.userHome, machineHostname()), address, roots),
-    )
+    const server = artifactServer(root, addressesOf(root, global, host.userHome))
     current = { root, global, server }
     open = { ...current, userHome: host.userHome, projectRoot: host.projectRoot }
     if (existsSync(pagesIn(host.projectRoot))) await register(root, host.projectRoot)
@@ -204,11 +334,12 @@ export default function artifacts(host: ExtensionHost) {
 
   return defineExtension({
     name: 'artifacts',
+    tasks: [CleanUp],
     tools: [
       defineTool({
         name: 'publish',
         description:
-          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?, available?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is where its one copy exists: project (the default: your checkout's .ultimate/artifacts/, committed on your branch, so it lands with the repo; never for private content in a public repo), local (this machine only) or global (synced to the user's other machines); available lists every scope that lists and serves it through a reference to that copy, by default all three. A project's settings may change both defaults (artifacts.defaultScope, artifacts.defaultAvailable). Publishing the same slug again replaces the content and keeps the address. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the desktop link and, when mapped, the tailnet link: hand the user those, never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it, and moves it between scopes.",
+          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?, available?, keep?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped; a `brand: elucid-flow` line at its top gives it that brand pack's look); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is where its one copy exists: project (the default: your checkout's .ultimate/artifacts/, committed on your branch, so it lands with the repo; never for private content in a public repo), local (this machine only) or global (synced to the user's other machines); available lists every scope that lists and serves it through a reference to that copy, by default all three. A project's settings may change both defaults (artifacts.defaultScope, artifacts.defaultAvailable). Publishing the same slug again replaces the content and keeps the address. A page that exists in local expires 30 days (the user's setting) after it was last published and goes to the trash, everywhere it is available; publishing it again restarts the days. keep: true exempts it: pass it only when the user asked to keep the page or a lasting record links to it. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the desktop link and, when mapped, the tailnet link: hand the user those, never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it, and moves it between scopes.",
         ...safeToRerun(
           'a rerun copies the same files again into the same slug and returns the same links',
         ),
@@ -218,6 +349,7 @@ export default function artifacts(host: ExtensionHost) {
           slug: opt(str()),
           scope: opt(strEnum(SCOPES)),
           available: opt(arr(strEnum(SCOPES))),
+          keep: opt(bool()),
         }),
         async execute(args, api, context) {
           if (!current)
@@ -239,23 +371,32 @@ export default function artifacts(host: ExtensionHost) {
           if (project) await onBranch(cwd)
           const roots = { local: root, global, project: pagesIn(cwd) }
           const into = roots[scope]
-          for (const also of available)
-            if (also !== scope && (await readMeta(join(roots[also], slug)))?.pages.length)
-              throw new Error(
-                `${also} already has its own page ${slug}; pass another slug, or leave ${also} out of available.`,
-              )
-          const { pages, skipped } = await copyInto(into, source, slug, {
-            title: args.title,
-            scope,
-            project: basename(host.projectRoot),
-            conversation: api.conversationId,
-            machine: machineHostname(),
-            ...(project && { repo: project.repo }),
-            ...(scope !== 'project' && { source }),
-          })
-          const ref = refTo(scope, slug, project?.repo ?? '', machineHostname())
+          const ref = await refTo(scope, slug, { local: root, repo: project?.repo ?? '' })
+          await refuseTaken(
+            { root, global, userHome: host.userHome },
+            slug,
+            { id: refKey(ref), folder: join(into, slug) },
+            available.map((each) => ({ scope: each, root: roots[each], key: project?.key })),
+          )
+          const { pages, skipped, brands } = await copyInto(
+            into,
+            source,
+            slug,
+            {
+              title: args.title,
+              scope,
+              project: basename(host.projectRoot),
+              conversation: api.conversationId,
+              machine: machineHostname(),
+              source,
+              cwd,
+              ...(project && { repo: project.repo }),
+            },
+            await packsFor(cwd, host.userHome),
+          )
+          if (args.keep && scope === 'local') await setKept(root, slug, true)
           for (const also of available.filter((listed) => listed !== scope))
-            await writeStub(roots[also], slug, { title: args.title, pages: [], ref })
+            await writeRef(roots[also], also, slug, args.title, ref)
           if (project) await commitIn(cwd, slug, `artifacts: publish ${slug}`)
           const key = project?.key
           await tick()
@@ -284,6 +425,7 @@ export default function artifacts(host: ExtensionHost) {
                   `Committed ${join(pagesIn(cwd), slug)} on this checkout's branch; it lands with the branch, and is lost if the branch is discarded.`,
                 ]
               : []),
+            ...brands.map((brand) => `Brand: ${brand}`),
             `Desktop: ${desktop}`,
             tailnet
               ? `Tailnet: ${tailnet}`

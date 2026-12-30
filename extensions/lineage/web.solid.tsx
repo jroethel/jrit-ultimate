@@ -46,7 +46,7 @@ function MemorySource(props: { source: string; slug: string }) {
       <span class="shrink-0">learned in</span>
       <Button
         aria-label={`Open source ${props.source} for memory ${props.slug}`}
-        class="flex min-w-0 shrink items-center rounded-sm px-0.5 text-[0.6875rem] font-normal text-foreground hover:bg-accent"
+        class="flex min-w-0 shrink items-center rounded-sm px-0.5 text-[0.6875rem] font-normal text-link hover:bg-accent"
         data-memory-source={props.source}
         onClick={() => {
           const { conversation, entry } = parsed()
@@ -60,7 +60,7 @@ function MemorySource(props: { source: string; slug: string }) {
       >
         <ConversationRef class="gap-1" id={parsed().conversation} />
         <Show when={parsed().entry !== undefined}>
-          <span class="shrink-0 text-muted-foreground/70">/{parsed().entry}</span>
+          <span class="shrink-0">/{parsed().entry}</span>
         </Show>
       </Button>
     </p>

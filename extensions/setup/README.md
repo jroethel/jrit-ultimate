@@ -6,7 +6,9 @@ button (a ⌘K command, or the Secrets panel at the missing secret).
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | Login             | no model provider has a login here; until one does, Summary model and Agent models stay quiet                                 | Log in            |
 | Summary model     | the configured model has no login here (the default falls back, see below)                                                    | Summary model…    |
-| Agent models      | a definition pins a model whose provider has no login here                                                                    | Log in            |
+| Agent models      | the model a definition or its family names first has no login or isn't listed here; the row says what it starts on instead    | Log in            |
+| Model families    | a `modelFamilies` setting is invalid, or an open conversation is set to a family that doesn't exist                           |                   |
+| Skills            | a skill file doesn't load (invalid frontmatter, no description); clears once the file is fixed                                |                   |
 | Agent definitions | a definition file fails to parse, or a user or project file replaces a built-in whole instead of extending it with `addTools` |                   |
 | Secrets           | an extension the user turned on lacks a secret it declares; `info` (optional) for a built-in that is on by default            | the Secrets panel |
 | Extensions        | an enabled extension's server facet failed to load                                                                            | Extensions panel  |

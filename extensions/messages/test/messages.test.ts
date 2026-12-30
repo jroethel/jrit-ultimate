@@ -45,6 +45,7 @@ import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
 import { Messages, MessageSent } from '../api.ts'
 import { send as sendMessage } from '../send.ts'
 import { UserInputEvent } from '../../../shared/events.ts'
+import { answers } from '../../conversations/submit.ts'
 import type { MessagesService } from '../api.ts'
 import { BranchReceipts, historyBeforeCall, startBranch } from '../../lineage/server.ts'
 import type { BranchInput } from '../../lineage/server.ts'
@@ -52,7 +53,7 @@ import { Branch } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
-import { concludedIn, concludedOnceIn, ownerIn } from '../../conversations/projection.ts'
+import { concludedIn, ownerIn } from '../../conversations/projection.ts'
 import { Concluded, Thread } from '../../conversations/api.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
@@ -185,7 +186,7 @@ async function fixture(sendGate?: {
               git: async () => '',
             }
           : name === 'conversations'
-            ? { concludedIn, concludedOnceIn, ownerIn }
+            ? { concludedIn, ownerIn }
             : name === 'lineage'
               ? {
                   historyBeforeCall: (api: Parameters<typeof historyBeforeCall>[1], ctx: Context) =>
@@ -252,6 +253,10 @@ async function fixture(sendGate?: {
       })),
     }
   prepared.registry.install(backend)
+  const { Announce, announce } = answers(host)
+  prepared.registry.install(
+    defineExtension({ name: 'conversations', tasks: [Announce], hooks: [announce] }),
+  )
   prepared.registry.install(
     defineExtension({
       name: 'test-hold',
@@ -286,6 +291,7 @@ async function fixture(sendGate?: {
   )
   const observed: string[] = []
   const transcripts: string[] = []
+  let fullAnswer = (): ReturnType<FauxResponseFactory> => fauxAssistantMessage('The full answer')
   const route: FauxResponseFactory = (transcript) => {
     prepared.faux!.appendResponses([route])
     transcripts.push(JSON.stringify(transcript.messages))
@@ -343,6 +349,25 @@ async function fixture(sendGate?: {
         ],
         { stopReason: 'toolUse' },
       )
+    if (last.role === 'user' && text === 'ASKTHENANSWER')
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('ask', {
+            text: 'Where this fits',
+            questions: [
+              {
+                text: 'Ship it?',
+                kind: 'confirm',
+                description: 'It is tested. ',
+                explanation: '**Numbers**',
+              },
+            ],
+            final: false,
+          }),
+        ],
+        { stopReason: 'toolUse' },
+      )
+    if (last.role === 'toolResult' && text.includes('Your run goes on')) return fullAnswer()
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKHOLD'))
       return fauxAssistantMessage(
         [
@@ -398,6 +423,8 @@ async function fixture(sendGate?: {
       text.includes('HOLDONREPORT')
     )
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
+    if (last.role === 'user' && text === 'NOCONTENT')
+      return fauxAssistantMessage([fauxText('(no content)')])
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('\nASK'))
       return fauxAssistantMessage([fauxText('Scope changed. Proceed?\n1. Yes\n2. No')])
     return fauxAssistantMessage([fauxText(last.role === 'toolResult' ? 'Done' : `Answer: ${text}`)])
@@ -445,6 +472,7 @@ async function fixture(sendGate?: {
   }
   return {
     host,
+    faux: prepared.faux!,
     provided,
     get opened() {
       return opened
@@ -466,6 +494,9 @@ async function fixture(sendGate?: {
     reactorsSettled: events.settled,
     observed,
     transcripts,
+    answerFully: (next: typeof fullAnswer) => {
+      fullAnswer = next
+    },
   }
 }
 it('records a one-way input answer without returning it to the sender', async () => {
@@ -900,6 +931,59 @@ it('sends the starter the ask when input queued during its round lands after it'
   await until(async () => (await b.sent()).some((m) => m.to === 1))
   expect((await b.sent()).find((m) => m.to === 1)?.text).toBe('Held card')
 })
+// #126933: text written beside the call came back from the provider as a thinking summary, so the answer never arrived.
+it('posts a card with final: false, runs on to the full answer and links it to the card', async () => {
+  const f = await fixture()
+  await (
+    await f.opened.root.submit({ type: 'input', content: 'ASKTHENANSWER' }, context)
+  ).wait(context)
+  await f.opened.root.waitForIdle(context)
+  await until(f.reactorsSettled)
+  const view = await f.opened.root.context(context)
+  const answer = view.entries.at(-1)!
+  expect(answer.model?.[0]).toMatchObject({
+    role: 'assistant',
+    content: [{ type: 'text', text: 'The full answer' }],
+  })
+  expect((await f.log())!.messages).toMatchObject([
+    {
+      to: 'user',
+      text: 'Where this fits',
+      state: 'delivered',
+      full: answer.id,
+      questions: [{ text: 'Ship it?', description: 'It is tested.', explanation: '**Numbers**' }],
+    },
+  ])
+})
+it('finishes the full answer when the user answers its card first, and reads their answer after it', async () => {
+  const f = await fixture()
+  const writing = gate()
+  f.answerFully(async () => {
+    await writing.promise
+    return fauxAssistantMessage('The full answer')
+  })
+  await f.opened.root.submit({ type: 'input', content: 'ASKTHENANSWER' }, context)
+  await until(() => f.observed.some((text) => text.includes('Your run goes on')))
+  const card = (await f.log())!.messages.at(-1)!
+  await f.service().answer(card.id, 'Yes', context)
+  writing.release()
+  await until(() => f.observed.some((text) => text.includes(`Answer to message ${card.id}:`)))
+  await f.opened.root.waitForIdle(context)
+  await until(f.reactorsSettled)
+  const said = (await f.opened.root.context(context)).entries.flatMap((entry) => {
+    const message = entry.model?.[0]
+    return entry.kind === 'pi.assistant' || entry.kind === 'board.message'
+      ? [{ id: entry.id, text: JSON.stringify(message?.content) }]
+      : []
+  })
+  expect(said.map(({ text }) => text)).toEqual([
+    expect.stringContaining('Where this fits'),
+    expect.stringContaining('The full answer'),
+    expect.stringContaining(`Answer to message ${card.id}:`),
+    expect.any(String),
+  ])
+  expect((await f.log())!.messages[0]).toMatchObject({ state: 'answered', full: said[1].id })
+})
 it('atomically admits only one answer-card reply through the Messages service', async () => {
   const f = await fixture()
   await f.send('user', 'Keep it running?')
@@ -1111,7 +1195,7 @@ import { landingPending, Workspaces } from ${JSON.stringify(resolve('extensions/
 export default (host) => {
   host.implement(SubagentsApi, { residents: async () => [] })
   host.implement(WorkspacesApi, { doc: Workspaces, landingPending, settleLanded: async () => {}, get: async () => undefined })
-  host.implement(ConversationsApi, { concludedIn: async () => new Set(), concludedOnceIn: async () => new Set(), ownerIn: async (_tx, id) => id })
+  host.implement(ConversationsApi, { concludedIn: async () => new Set(), ownerIn: async (_tx, id) => id })
   return { name: 'core-stand-ins' }
 }
 `,
@@ -1827,6 +1911,16 @@ it("reports a branch's final answer while its background command runs", async ()
   await until(async () => (await b.from()).length === 2)
   expect((await b.from())[1]).toMatchObject({ report: true })
 })
+it('routes nothing when a branch ends its turn with only Claude Code\'s "(no content)" placeholder', async () => {
+  // #236141 started a background job and ended its turn with only "(no content)"; that placeholder woke its starter.
+  const f = await fixture()
+  const b = await branched(f)
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[b.id] = ['benchmark']
+  }, context)
+  await b.later('NOCONTENT')
+  expect(await b.from()).toHaveLength(1)
+})
 it("leaves a branch's final answer as a note while its pending test runs, then reports once it ends", async () => {
   const f = await fixture()
   const b = await branched(f)
@@ -2086,7 +2180,7 @@ it("leaves an open branch's answer to direct typed user chat as a note, while ca
     (await placed(f, 1, cardReply.id))?.input,
   ]).toEqual([expect.objectContaining({ delivery: 'followUp' }), true])
 })
-it("leaves a concluded branch's answers to the user talking in it as notes, and still reports the starter's work", async () => {
+it("leaves a concluded branch's answers to the user talking in it as notes, and reports the starter's work and card answers", async () => {
   // A user kept talking to three branches @ultimate had concluded: typing reopened each one, every answer woke
   // @ultimate, and @ultimate concluded the branch again, once aborting the answer the user was waiting for.
   const f = await fixture()
@@ -2094,7 +2188,6 @@ it("leaves a concluded branch's answers to the user talking in it as notes, and 
   await f.opened.harness.commit(async (tx) => {
     const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
     ui['ext.conversations.concluded'] = [b.id]
-    ui['ext.conversations.concludedAt'] = { [b.id]: Date.now() }
   }, context)
   // The user's input reopens it, as the conversations extension's beforeInput hook does.
   await f.opened.harness.commit(async (tx) => {
@@ -2127,7 +2220,7 @@ it("leaves a concluded branch's answers to the user talking in it as notes, and 
   await (await b.branch.submit({ type: 'input', content: 'Retry' }, context)).wait(context)
   await b.settled()
   expect((await b.from()).at(-1)).toMatchObject({ to: 1, text: 'Answer: Retry', report: true })
-  // Unlike an open branch, a card answer in a once-concluded branch stays a quiet note.
+  // A card answer in a reopened branch reports and wakes the starter, as in a branch never concluded (#1534028).
   await b.later(
     'SEND ' +
       JSON.stringify({
@@ -2139,12 +2232,20 @@ it("leaves a concluded branch's answers to the user talking in it as notes, and 
   const question = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
   await f.service().answer(question.id, 'Q: More?\nA: No', context)
   await b.settled()
-  const cardReply = (await b.from()).findLast((m) => m.to === 1)!
-  expect(cardReply.report).toBeUndefined()
+  const answered = (await f.log())!.messages.find((m) => m.from === 'user' && m.re === question.id)!
+  const cardReplies = (await b.from()).filter((m) => m.to === 1 && m.id > answered.id)
+  expect(cardReplies).toEqual([expect.objectContaining({ report: true })])
   expect([
-    (await placed(f, 1, cardReply.id))?.data,
-    (await placed(f, 1, cardReply.id))?.input,
-  ]).toEqual([expect.objectContaining({ delivery: 'note' }), undefined])
+    (await placed(f, 1, cardReplies[0].id))?.data,
+    (await placed(f, 1, cardReplies[0].id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'followUp' }), true])
+  const pointer = (
+    await (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!.context(context)
+  ).entries.find(
+    (e) => e.kind === 'board.answered' && (e.data as { message?: number }).message === question.id,
+  )
+  expect(pointer).toBeDefined()
+  expect(pointer!.input).toBeUndefined()
 })
 it("places a branch's one-way message to its starter as a note", async () => {
   const f = await fixture()
@@ -2459,4 +2560,29 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
   const stopped = await remoteFixture()
   await stopped.send('project:poe2-rust', 'Hi')
   expect(await lastResult(stopped)).toContain('poe2-rust is not running on this machine')
+})
+// A refusal of cards without text beside them kept every card of @ultimate from the user.
+it.each([
+  ['the user typed the input', { kind: 'pi.user', data: { device: 'desktop chrome on macos' } }],
+  ["a branch's report", { kind: 'board.message', data: { id: 9, from: 7, text: 'Built' } }],
+])('makes a card from an ask of @ultimate without any text after %s', async (_name, entry) => {
+  const f = await fixture()
+  f.faux.setResponses([
+    fauxAssistantMessage(
+      [
+        fauxToolCall('ask', {
+          text: 'The table is in my message above.',
+          questions: [{ text: 'Go?', kind: 'confirm' }],
+        }),
+      ],
+      { stopReason: 'toolUse' },
+    ),
+    fauxAssistantMessage('Ended without a card'),
+  ])
+  await (
+    await f.opened.root.submit({ type: 'input', content: 'What is left?', entry }, context)
+  ).wait(context)
+  expect((await f.log())!.messages).toMatchObject([
+    { to: 'user', text: 'The table is in my message above.', state: 'delivered' },
+  ])
 })

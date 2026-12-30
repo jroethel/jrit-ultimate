@@ -23,6 +23,7 @@ import {
   useConversation,
   useExtensions,
   useModels,
+  useSendHint,
   useStore,
   useViewport,
   writerNow,
@@ -41,6 +42,7 @@ import {
 import { useExternal } from '../sdk/page.ts'
 import { splitAttachments } from './attachments.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
+import { takeQuotes } from './quotes.ts'
 import { getDraft, restoreDraft, storedText } from './drafts.ts'
 import { PromptBox } from './prompt-box.solid.tsx'
 import {
@@ -85,8 +87,13 @@ function inboxText(item: InboxItem): string {
   return blocks
     .flatMap((block) => {
       if (block.type !== 'text') return ['[image]']
-      const { text, files } = splitAttachments(block.text)
-      return [text, ...files.map((file) => `[${file.name}]`)].filter(Boolean)
+      const { text: words, files } = splitAttachments(block.text)
+      const { text, quotes } = takeQuotes(words)
+      return [
+        ...quotes.map((quote) => `[quote from ${quote.source.project}]`),
+        text,
+        ...files.map((file) => `[${file.name}]`),
+      ].filter(Boolean)
     })
     .join(' ')
 }
@@ -275,6 +282,7 @@ function ComposerEditor(props: { dock?: boolean }) {
   const talk = useProvided(DictationShortcut, () => null)
   const models = useModels()
   const viewport = useViewport()
+  const keys = useSendHint()
   const idlePlaceholder = () => {
     const shortcut = talk()
     if (viewport() === 'phone')
@@ -395,11 +403,15 @@ function ComposerEditor(props: { dock?: boolean }) {
         conversation={id()}
         draft={id()}
         hint={
-          <Show when={busy() && !target()}>
-            <span class="group-has-[:placeholder-shown]/keel:hidden pointer-coarse:hidden @max-md:hidden">
-              <Kbd>↵</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up
+          busy() && !target() ? (
+            <span class="group-has-[:placeholder-shown]/keel:hidden pointer-coarse:hidden">
+              <Kbd>{keys.send()}</Kbd> steer
+              <span class="@max-md:hidden">
+                {' · '}
+                <Kbd>{alt} ↵</Kbd> follow-up
+              </span>
             </span>
-          </Show>
+          ) : undefined
         }
         id={scoped === null ? 'composer-input' : `composer-input-${scoped}`}
         loading={loading()}
@@ -415,7 +427,9 @@ function ComposerEditor(props: { dock?: boolean }) {
         ready={target()?.ready}
         running={busy()}
         followUp={!target()}
-        sendTitle={busy() && !target() ? 'Steer (Enter) · hold to queue a follow-up' : undefined}
+        sendTitle={
+          busy() && !target() ? `Steer (${keys.send()}) · hold to queue a follow-up` : undefined
+        }
         toolbar={<Slot fallback={failed} name="composer.toolbar" />}
       />
       <Show

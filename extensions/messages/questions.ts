@@ -1,8 +1,9 @@
 import { arr, bool, int, obj, opt, str } from '@earendil-works/pi-schema'
 import { Thread } from '../conversations/api.ts'
 import { strEnum } from '../../lib/schema.ts'
-import { defineDoc, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { queuedHeadWrites } from '../../lib/context-head.ts'
 import { formatAgo } from '../../lib/format.shared.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -17,14 +18,26 @@ const optionSchema = obj({
     description: 'A few words; the reasoning goes in detail.',
   }),
   key: opt(str({ pattern: '^[a-z]$', description: 'Its letter, "a".' })),
-  detail: opt(str()),
+  detail: opt(str({ description: 'What picking it leads to, in one sentence.' })),
   recommended: opt(bool({ description: 'Your pick.' })),
   preview: opt(str({ description: 'Markdown shown beside the option.' })),
 })
 
 export const questionsParameter = arr(
   obj({
-    text: str({ minLength: 1 }),
+    text: str({ minLength: 1, description: 'The title: the decision as one short question.' }),
+    description: opt(
+      str({
+        description:
+          'At most two sentences, always shown under the title: what is at stake, and why you recommend your pick.',
+      }),
+    ),
+    explanation: opt(
+      str({
+        description:
+          'Markdown the user opens when they want more: background, evidence, numbers, risks. Closed at first, so nothing they need for the decision is only here.',
+      }),
+    ),
     kind: strEnum(['choice', 'multi', 'confirm', 'text', 'scale']),
     ref: opt(str({ pattern: '^\\d+$', description: 'Its number, "2".' })),
     options: opt(arr(optionSchema)),
@@ -62,6 +75,8 @@ export function checkQuestions(questions: Question[]): Question[] {
       text,
       kind: question.kind,
       ...(question.ref ? { ref: question.ref } : {}),
+      ...(question.description?.trim() ? { description: question.description.trim() } : {}),
+      ...(question.explanation?.trim() ? { explanation: question.explanation.trim() } : {}),
     }
     if (question.kind === 'choice' || question.kind === 'multi') {
       const options = (question.options ?? []).map(
@@ -138,9 +153,7 @@ export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, 
   const noted = await tx.doc(OpenQuestionsNoted, conversationId)
   const head = (await tx.latestHeadMarker(conversationId))?.id
   const sameIds = ids.length === noted.ids.length && ids.every((id, i) => id === noted.ids[i])
-  const headMovesBeforeInput = (await tx.doc(InboxDoc, conversationId)).items.some(
-    (item) => item.mode === 'write' && item.entry.head !== undefined,
-  )
+  const headMovesBeforeInput = (await queuedHeadWrites(tx, conversationId)).length > 0
   if (sameIds && head === noted.head && !headMovesBeforeInput && now - noted.at < DAY)
     return undefined
   Object.assign(noted, { ids, at: now }, head === undefined ? {} : { head })

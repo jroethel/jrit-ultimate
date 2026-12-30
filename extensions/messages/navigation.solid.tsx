@@ -21,13 +21,14 @@ type Target = { conversation: ConversationId; entry?: number; call?: string; mes
 
 function fromAddress(): Target | undefined {
   const url = new URL(location.href)
-  if (!url.searchParams.has('message')) return undefined
-  const message = Number(url.searchParams.get('message'))
+  const kind = ['message', 'entry'].find((name) => url.searchParams.has(name))
+  if (!kind) return undefined
+  const id = Number(url.searchParams.get(kind))
   const conversation = parseConversationId(Number(url.searchParams.get('conversation')))
-  url.searchParams.delete('message')
+  url.searchParams.delete(kind)
   history.replaceState(history.state, '', url)
-  if (Number.isSafeInteger(message) && Number.isSafeInteger(conversation) && conversation > 0)
-    return { conversation, message }
+  if (Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(conversation) && conversation > 0)
+    return { conversation, [kind]: id }
   return undefined
 }
 
@@ -71,7 +72,11 @@ export function MessageNavigation() {
       const { id, entries, loading } = current()
       if (id !== wanted.conversation || loading) return undefined
       const toolCallId = wanted.call?.split('/')[0]
-      const entry = wanted.entry ?? (toolCallId ? callerOf(entries, toolCallId)?.id : undefined)
+      const answerAboveTheCard = () =>
+        log()?.messages.find((m) => m.from === id && m.call === wanted.call)?.full
+      const entry =
+        wanted.entry ??
+        (toolCallId ? (answerAboveTheCard() ?? callerOf(entries, toolCallId)?.id) : undefined)
       return { ...wanted, toolCallId, entry }
     },
     (wanted) => {

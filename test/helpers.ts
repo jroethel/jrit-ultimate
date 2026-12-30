@@ -52,7 +52,6 @@ const hostMembers = {
   restart: true,
   hold: true,
   release: true,
-  v2Migration: true,
   telemetry: true,
   access: true,
   notice: true,
@@ -270,12 +269,12 @@ export async function sourceCopy(parent: string) {
   return root
 }
 /**
- * Give the source copy `ultimateRoot` a built-in `branch-probe` extension whose `branch` action starts a branch through
+ * Give the project `projectRoot` a `branch-probe` extension whose `branch` action starts a branch through
  * the lineage service, as the `branch` tool does without its message, at `args.at` or else the source's latest entry
  * (a new empty one when it has none); post `{ args }` to `/api/extensions/branch-probe/actions/branch`.
  */
-export async function branchProbe(ultimateRoot: string) {
-  const dir = join(ultimateRoot, 'extensions/branch-probe')
+export async function branchProbe(projectRoot: string) {
+  const dir = join(projectRoot, '.ultimate/extensions/branch-probe')
   await mkdir(dir, { recursive: true })
   await writeFile(
     join(dir, 'server.ts'),
@@ -303,10 +302,13 @@ type FixtureOptions = ServerOptions & {
   /** Keep the first-run welcome; by default it is marked done so it does not cover the UI under test. */
   firstRun?: boolean
 }
+/** `ultimateRoot: resolve('.')` serves the run's shared source copy: a test that changes its files passes a `sourceCopy`. */
 async function isolated(options: FixtureOptions) {
   const { home, userHome } = options
   const ultimateRoot =
-    options.ultimateRoot === resolve('.') ? await sourceCopy(home) : options.ultimateRoot
+    options.ultimateRoot === resolve('.')
+      ? (inject('sharedSource') ?? (await sourceCopy(home)))
+      : options.ultimateRoot
   const projectRoot =
     !options.projectRoot || options.projectRoot === resolve('.')
       ? ultimateRoot

@@ -32,11 +32,12 @@ import {
 } from '@/sdk/solid'
 import type { ComposerTarget, SolidComposerProps } from '@/sdk/solid'
 import { AnchorScope, RepliesDivider, ThreadAnchor } from './anchor.solid.tsx'
+import { EndDialog, endThread } from './end.solid.tsx'
 import { StartEntry } from './entries.shared.ts'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { featureAccent } from '../../lib/conversation-ref.web.ts'
-import { ConcludeAction, FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
+import { FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
 import { ThreadDoc } from '../conversations/refs.ts'
 import type { Item } from '../inbox/refs.ts'
 import { TodoActions } from '../inbox/ui.solid.tsx'
@@ -121,7 +122,7 @@ function ModeToggle() {
       <Toggle
         aria-label="Start conversations in a thread"
         bind={[thread, set]}
-        class="ml-auto h-5 min-w-0 max-w-full shrink-[0.01] gap-1.5 rounded-full px-2 font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
+        class="ml-auto h-5 min-w-0 max-w-full shrink-[0.01] max-md:shrink gap-1.5 rounded-full px-2 font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
         size={null}
         title="While on, messages sent here start new threads beside this conversation, which carries on. Tab in the prompt box switches it (plain Tab only, not inside a menu)."
         variant="ghost"
@@ -207,11 +208,6 @@ function TodoThreadAction(props: {
 
 function ThreadPanel() {
   const { shown, current, open, close } = useOpenThread()
-  const conclude = async (id: ConversationId) => {
-    await api.action(ConcludeAction, { ids: [id] })
-    close(shown()!)
-    closePanel()
-  }
   return (
     <section aria-label="Thread" class="flex h-full min-h-0 flex-col bg-background">
       <Show
@@ -240,7 +236,7 @@ function ThreadPanel() {
             {(id) => (
               <ScopedConversation id={id}>
                 <PanelHeader
-                  onClose={() => conclude(id)}
+                  onClose={closePanel}
                   source={shown()!}
                   thread={id}
                   title={<ThreadTitle id={id} />}
@@ -265,7 +261,7 @@ function PanelHeader(props: {
   source: ConversationId
   thread?: ConversationId
   title: string | ReturnType<typeof ThreadTitle>
-  onClose: () => Promise<unknown> | void
+  onClose: () => void
 }) {
   const featureOf = useThreadFeature()
   const concluded = useConcluded()
@@ -295,7 +291,7 @@ function PanelHeader(props: {
       </span>
       <Button
         aria-label={`Open source conversation #${props.source}`}
-        class="h-auto shrink-0 p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground hover:text-foreground"
+        class="h-auto shrink-0 p-0 font-mono text-[0.6875rem] font-normal text-link"
         onClick={() => {
           showSurface('agent')
           switchConversation(props.source)
@@ -306,14 +302,31 @@ function PanelHeader(props: {
       >
         of #{props.source}
       </Button>
+      <Show when={!closed() && props.thread}>
+        {(thread) => (
+          <Button
+            aria-label={`End thread #${thread()}`}
+            class="ml-auto pointer-coarse:h-8 pointer-coarse:px-3"
+            onClick={() => endThread({ source: props.source, thread: thread(), from: 'panel' })}
+            size="xs"
+            title="End this thread: it leaves the sidebar, its line in the chat still opens it"
+            variant="outline"
+          >
+            End
+          </Button>
+        )}
+      </Show>
       <Button
-        aria-label={props.thread ? `Close thread #${props.thread}` : 'Discard new thread'}
-        class="ml-auto size-7 shrink-0 text-muted-foreground"
+        aria-label={props.thread ? `Hide thread #${props.thread}` : 'Discard new thread'}
+        class={cn(
+          'size-7 shrink-0 text-muted-foreground',
+          (closed() || !props.thread) && 'ml-auto',
+        )}
         onClick={() => props.onClose()}
         size="icon"
         title={
           props.thread
-            ? `Close: concludes the thread; its branches report to #${props.source} from then on`
+            ? 'Hide this panel; the thread stays open and a running answer carries on'
             : 'Discard: nothing was sent'
         }
         variant="ghost"
@@ -442,7 +455,7 @@ const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
 })
 
 export default defineWebExtension({
-  slots: { 'composer.top': [ModeToggle] },
+  slots: { 'composer.top': [ModeToggle], overlay: [EndDialog] },
   commands: [
     {
       id: 'threads.mode',

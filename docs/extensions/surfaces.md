@@ -47,7 +47,7 @@ function MyApp() {
   return (
     <>
       <Header />
-      <div className="flex min-h-0 flex-1">
+      <div class="flex min-h-0 flex-1">
         {/* your columns; a scrolling one gets min-h-0 (or min-w-0) and overflow-y-auto */}
         <Dock>
           <Conversation variant="dock" />
@@ -76,5 +76,5 @@ and the Agent surface is nothing but these.
 
 Everything else on a surface is your own components, styled like the rest of Ultimate (see [styling](styling.md)).
 A transcript card (a subagent report, a message, a note) is a `<Card>`: a bordered section with the brand accent on
-its left edge; `className` adds layout, such as padding or `overflow-hidden`.
-Pass the header your own title or controls as children: `<Header><span className="text-[0.8125rem]">12 open</span></Header>`.
+its left edge; `class` adds layout, such as padding or `overflow-hidden`.
+Pass the header your own title or controls as children: `<Header><span class="text-[0.8125rem]">12 open</span></Header>`.

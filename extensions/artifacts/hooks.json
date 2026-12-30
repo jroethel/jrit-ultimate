@@ -1,0 +1,13 @@
+[
+  {
+    "name": "Service timers",
+    "does": "Heartbeats, time limits and trace pruning",
+    "when": "On timers",
+    "who": "No agent",
+    "group": "safety",
+    "reason": "Plumbing",
+    "code": {
+      "server.ts": 1
+    }
+  }
+]

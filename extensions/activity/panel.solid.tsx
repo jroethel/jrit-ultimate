@@ -64,7 +64,7 @@ export function ActivityPanel() {
           <Show when={systemInstalled()}>
             <Button
               aria-label="Open System surface"
-              class="text-[0.6875rem] font-normal text-muted-foreground/70 hover:text-foreground"
+              class="text-[0.6875rem] font-normal text-link"
               onClick={() => showSurface('system')}
               size={null}
               variant={null}

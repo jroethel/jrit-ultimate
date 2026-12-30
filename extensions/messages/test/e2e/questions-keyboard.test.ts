@@ -28,7 +28,8 @@ const questions: JsonValue[] = [
         label: 'one-line intent plus breadcrumb',
         key: 'a',
         recommended: true,
-        preview: '[Docs](https://example.com) and [Section](#section)',
+        preview:
+          '[Docs](https://example.com), [Section](#section) and [Keys](#open-shortcuts.open)\n\n```sh\nls\n```',
       },
       { label: 'drop them, rely on abstracts', key: 'b' },
       { label: 'leave as is', key: 'c' },
@@ -123,12 +124,12 @@ it('answers a decisions card with letters, arrows and Enter', async () => {
     expect.stringContaining('assess a way to add tools'),
     expect.stringContaining('no, change something first'),
   ])
-  // `/` opens the note field without choosing anything; Enter there breaks the line, ⌘/Ctrl+Enter sends.
+  // `/` opens the note field without choosing anything; Shift+Enter there breaks the line, Enter sends.
   await page.keyboard.press('/')
   await page.keyboard.type('Also rename the tab.')
-  await page.keyboard.press('Enter')
+  await page.keyboard.press('Shift+Enter')
   await page.keyboard.type('And soon.')
-  await page.keyboard.press('ControlOrMeta+Enter')
+  await page.keyboard.press('Enter')
   // Send becomes Undo and fills over the undo window by itself, without a @starting-style transition; the picks stay.
   const undo = card.getByRole('button', { name: 'Undo' })
   const fill = undo.locator('[data-fill]')
@@ -193,7 +194,7 @@ it('answers a decisions card with letters, arrows and Enter', async () => {
   await until(async () => (await picked())!.state === 'answered')
 })
 
-it('keeps Enter and letters on a focused link in an option preview', async () => {
+it('keeps Enter and letters on a focused control in an option preview', async () => {
   const { page, card } = await openCard()
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('ArrowUp')
@@ -212,11 +213,29 @@ it('keeps Enter and letters on a focused link in an option preview', async () =>
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   expect(await first()).toBe(true)
+  // The link opens a tab with the whole app, behind which this page can stall for a minute under load.
+  await section.evaluate((node) =>
+    node.addEventListener('click', (event) => {
+      event.preventDefault()
+      node.setAttribute('data-followed', '')
+    }),
+  )
   await section.focus()
   await page.keyboard.press('b')
   expect(await selected.allTextContents()).toEqual(before)
   await page.keyboard.press('Enter')
+  expect(await section.getAttribute('data-followed')).toBe('')
   expect(await first()).toBe(true)
+  await card.getByTitle('Copy code').focus()
+  await page.keyboard.press('b')
+  await page.keyboard.press('Enter')
+  expect(await selected.allTextContents()).toEqual(before)
+  expect(await first()).toBe(true)
+  await card.locator('button[data-open-place]').focus()
+  await page.keyboard.press('b')
+  expect(await selected.allTextContents()).toEqual(before)
+  await page.keyboard.press('Enter')
+  await card.waitFor({ state: 'hidden' })
 })
 
 it('sends a held answer when the page is left inside the undo window', async () => {

@@ -52,6 +52,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import * as client from '../../../../web/src/sdk/client.ts'
 import { shellKeys } from '../../../../web/src/sdk/actions.ts'
+import { SEND_TEXT, setShortcuts } from '../../../../web/src/sdk/solid.ts'
 
 const { store, uiState, server } = client as typeof client & {
   server: ReturnType<typeof fakeSubscriptions>
@@ -82,6 +83,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   approved = true
+  setShortcuts({})
   store.stop()
   vi.unstubAllGlobals()
 })
@@ -237,15 +239,25 @@ it('refuses an agent pressing Start on a proposed goal without the person', asyn
   expect(harness.action).not.toHaveBeenCalled()
 })
 
-it('submits through the button when the person presses Ctrl+Enter in the goal field', async () => {
+it.each([
+  { keys: 'enter', breaks: { shiftKey: true }, sends: {} },
+  { keys: 'mod+enter', breaks: {}, sends: { ctrlKey: true } },
+])('starts the goal from its field when $keys sends', async ({ keys, breaks, sends }) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  setShortcuts({ [SEND_TEXT]: keys })
   const view = await openDialog()
   const text = view.querySelector<HTMLTextAreaElement>('textarea')!
   text.setRangeText(goal.text)
   text.dispatchEvent(new Event('input', { bubbles: true }))
   flush()
-  text.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
-  )
+  const enter = (init: KeyboardEventInit) =>
+    text.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }),
+    )
+  enter(breaks)
+  await settle()
+  expect(harness.action).not.toHaveBeenCalled()
+  enter(sends)
   await settle()
   expect(harness.action).toHaveBeenCalledWith(
     '/api/extensions/goal/actions/start',

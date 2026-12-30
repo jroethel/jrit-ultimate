@@ -1,5 +1,7 @@
 export type CardQuestion = {
   text: string
+  description?: string
+  explanation?: string
   kind: 'choice' | 'multi' | 'confirm' | 'text' | 'scale'
   ref?: string
   options?: {

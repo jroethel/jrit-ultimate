@@ -41,7 +41,10 @@ export default defineWebExtension({
       id: 'automations.open',
       title: 'Show automations',
       opens: true,
-      run: (context) => context.openPanel('automations'),
+      run: (context) => {
+        context.showSurface('agent')
+        context.openPanel('automations')
+      },
     },
   ],
 })

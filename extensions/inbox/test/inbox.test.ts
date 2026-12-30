@@ -1,5 +1,6 @@
+import { validateToolArguments } from '@earendil-works/pi-ai/utils/validation'
 import type { ConversationId, GenerationHooks, Tx } from '@earendil-works/pi-durable'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { expect, it } from 'vitest'
 import inboxExtension, {
   add,
@@ -13,6 +14,7 @@ import inboxExtension, {
   update,
 } from '../server.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
+import { Concluded } from '../../conversations/api.ts'
 import { RunFailed } from '../api.ts'
 
 const ULTIMATE = 5 as ConversationId
@@ -20,8 +22,9 @@ const ULTIMATE = 5 as ConversationId
 /** A transaction over plain documents, keyed by kind and conversation; @ultimate is conversation 5. */
 function fakeTx() {
   const docs = new Map<string, object>()
+  const owners = new Map<number, number>()
   return {
-    docs,
+    owners,
     tx: {
       doc: async (
         { definition: def }: { definition: { kind: string; initial: () => object } },
@@ -35,6 +38,9 @@ function fakeTx() {
           )
         return docs.get(key)
       },
+      latestHeadMarker: async () => undefined,
+      conversation: async (id: number) =>
+        owners.has(id) ? { owner: { conversationId: owners.get(id) } } : {},
     } as unknown as Tx,
   }
 }
@@ -129,7 +135,7 @@ it('updates an open to-do in place, refusing unknown ids, bad text and done ones
   await expect(update(tx, added.id, 'Too late')).rejects.toThrow('already done')
 })
 
-it('tells @ultimate the open list only when it changed', async () => {
+it('tells @ultimate the open list once, then only what changed', async () => {
   const { tx } = fakeTx()
   const content = async () => (await noteFor(tx, ULTIMATE, 0))?.entries[0].model[0].content
   expect(await content()).toBeUndefined()
@@ -141,12 +147,17 @@ it('tells @ultimate the open list only when it changed', async () => {
   expect(await content()).toBeUndefined()
   await update(tx, 1, 'Mine, now cheaper')
   expect(await content()).toBe(
-    "Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine, now cheaper\nThe user's:\n- 2: Theirs",
+    'To-dos changed (2 open; those not listed here are as before):\nYours:\n- 1: Mine, now cheaper',
   )
   expect(await content()).toBeUndefined()
+  await add(tx, 'Another', 'user')
   await mark(tx, 1)
+  expect(await content()).toBe(
+    "To-dos changed (2 open; those not listed here are as before):\nThe user's:\n- 3: Another\nDone: 1",
+  )
   await mark(tx, 2)
-  expect(await content()).toBe('No to-dos are open.')
+  await mark(tx, 3)
+  expect(await content()).toBe('Done: 2, 3\nNo to-dos are open.')
   expect(await content()).toBeUndefined()
 })
 
@@ -162,8 +173,7 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
     }),
   )
   const tool = extension.tools!.find((candidate) => candidate.name === 'todo')!
-  // Models only learned the 300-character limit from a rejected call.
-  expect(tool.parameters).toMatchObject({ properties: { text: { maxLength: 300 } } })
+  expect(tool.description).toContain('at most 300 characters')
   const run = (conversationId: number, args: object) =>
     tool.execute(
       args as never,
@@ -185,30 +195,56 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
     hooks.beforeInput(
       {} as never,
       { tx, conversationId, agent: () => Promise.reject(new Error('Unused')) },
-      BACKGROUND_CONTEXT,
+      context,
     )
   expect(await before(9 as ConversationId)).toBeUndefined()
   expect(await before(ULTIMATE)).toBeDefined()
 })
 
-it('keeps each reported failed run as a failure item', async () => {
-  const reactors: { handler: (tx: Tx, event: { data: unknown }) => Promise<void> }[] = []
+it('keeps a reported failed run until its conversation is concluded, also through its owner', async () => {
+  const handlers = new Map<unknown, (tx: Tx, event: { data: unknown }) => Promise<void>>()
+  let opener!: () => Promise<void>
+  const { tx, owners } = fakeTx()
+  const concluded = new Set<number>()
   await inboxExtension(
     createTestExtensionHost({
       ...settings({}),
-      onOpen: () => {},
+      need: () => ({ concludedIn: async () => concluded }),
+      harness: () => ({
+        snapshot: () => tx.doc(Inbox, 1 as ConversationId),
+        commit: (change: (tx: Tx) => unknown) => change(tx),
+      }),
+      onOpen: (callback: () => Promise<void>) => (opener = callback),
       react: (_name: string, events: readonly unknown[], handler: never) => {
-        if (events.includes(RunFailed)) reactors.push({ handler })
+        for (const event of events) handlers.set(event, handler)
       },
     }),
   )
-  const { tx } = fakeTx()
-  await reactors[0].handler(tx, {
-    data: { conversation: 4, text: '#4 "Fix" failed: no model', owner: 'user' },
+  const fail = (conversation: number) =>
+    handlers.get(RunFailed)!(tx, {
+      data: { conversation, text: `#${conversation} failed: no model`, owner: 'user' },
+    })
+  const open = async () =>
+    (await list(tx)).filter((item) => item.done === undefined).map((item) => item.conversation)
+  owners.set(41, 4)
+  await fail(4)
+  await fail(41)
+  await fail(6)
+  expect((await list(tx))[0]).toMatchObject({
+    id: 1,
+    kind: 'failure',
+    owner: 'user',
+    conversation: 4,
+    text: '#4 failed: no model',
   })
-  expect(await list(tx)).toMatchObject([
-    { id: 1, kind: 'failure', owner: 'user', conversation: 4, text: '#4 "Fix" failed: no model' },
-  ])
+  expect(await open()).toEqual([4, 41, 6])
+  concluded.add(4)
+  await handlers.get(Concluded)!(tx, { data: { conversations: [4, 41], by: 'user' } })
+  expect(await open()).toEqual([6])
+  // One left from before this rule closes when the host opens.
+  concluded.add(6)
+  await opener()
+  expect(await open()).toEqual([])
 })
 
 it('takes the to-do limit from inbox.todoChars and keeps notices whole', async () => {
@@ -221,7 +257,6 @@ it('takes the to-do limit from inbox.todoChars and keeps notices whole', async (
     }),
   )
   const tool = extension.tools!.find((candidate) => candidate.name === 'todo')!
-  expect(tool.parameters).toMatchObject({ properties: { text: { maxLength: 500 } } })
   const run = (text: string) =>
     tool.execute(
       { action: 'add', text, owner: 'user' } as never,
@@ -229,9 +264,12 @@ it('takes the to-do limit from inbox.todoChars and keeps notices whole', async (
       undefined as never,
     )
   await run('x'.repeat(400))
-  await expect(run('x'.repeat(501))).rejects.toThrow('at most 500 characters; inbox.todoChars')
+  // A schema maxLength refused a long to-do before this message could name the setting.
+  const long = { action: 'add', text: 'x'.repeat(501), owner: 'user' }
+  validateToolArguments(tool, { type: 'toolCall', id: 'call', name: 'todo', arguments: long })
+  await expect(run(long.text)).rejects.toThrow('at most 500 characters; inbox.todoChars')
   // A 330-character Tailscale notice was stored cut at 300, mid-sentence.
-  const long = `${'n'.repeat(320)} shows only once`
-  await notice(tx, long)
-  expect((await list(tx)).map((item) => item.text.length)).toEqual([400, long.length])
+  const shown = `${'n'.repeat(320)} shows only once`
+  await notice(tx, shown)
+  expect((await list(tx)).map((item) => item.text.length)).toEqual([400, shown.length])
 })

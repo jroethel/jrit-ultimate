@@ -9,14 +9,16 @@ export function InputImages(props: { entry: EntryRecord }) {
   return <Thumbnails images={imagesOf(props.entry)} />
 }
 
-export function MessageImages(props: { conversation: ConversationId; entry: EntryId }) {
+type Source = { conversation: ConversationId; entry: EntryId }
+
+export function useEntryOf(props: Source) {
   const transcript = useTranscript()
   const loaded = createMemo(() =>
     transcript().find(
       (item) => item.conversationId === props.conversation && item.id === props.entry,
     ),
   )
-  const entry = createMemo(() => {
+  return createMemo(() => {
     const { conversation, entry: id } = props
     if (loaded()) return loaded()
     const controller = new AbortController()
@@ -25,6 +27,10 @@ export function MessageImages(props: { conversation: ConversationId; entry: Entr
       .history(conversation, offsetEntryId(id, 1), controller.signal, id)
       .then((page) => page.entries.find((item) => item.id === id))
   })
+}
+
+export function MessageImages(props: Source) {
+  const entry = useEntryOf(props)
   return (
     <Errored fallback={null}>
       <Loading fallback={null} on={[props.conversation, props.entry]}>

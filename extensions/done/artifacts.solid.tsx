@@ -43,6 +43,15 @@ import {
 } from '@/sdk/solid'
 import type { Scope } from '../artifacts/refs.ts'
 import { AvailableAction, ListAction, MoveAction, RefreshAction } from '../artifacts/refs.ts'
+import {
+  CardActions,
+  DeleteButton,
+  ExpiryLine,
+  KeepToggle,
+  TrashBar,
+  createRemoval,
+} from './artifacts-keep.solid.tsx'
+import type { Removal } from './artifacts-keep.solid.tsx'
 import { openOnCanvas } from '../canvas/ui.solid.tsx'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import {
@@ -59,6 +68,7 @@ import {
   asScope,
   availableWords,
   existsHint,
+  expiryOf,
   groupArtifacts,
   inScope,
   keyOf,
@@ -69,7 +79,8 @@ import {
   searchedArtifacts,
 } from './artifacts.web.ts'
 import type { ArtGrouping, Artifact, ScopeFilter } from './artifacts.web.ts'
-import { SearchBox, chip, useDone } from './chrome.solid.tsx'
+import { SearchBox, useDone } from './chrome.solid.tsx'
+import { ChoiceMenu, FilterChips, Fit, chip } from './fit.solid.tsx'
 import { asLayout, asView, dayWord, overTailnet } from './items.web.ts'
 import type { Layout, View } from './items.web.ts'
 import { ReadAction } from './refs.ts'
@@ -132,18 +143,19 @@ function useArtifactView() {
   }
 }
 
-function ViewControls(props: { phone: boolean }) {
+function ViewControls(props: { phone: boolean; compact?: boolean }) {
+  const compact = () => props.phone || props.compact
   const { view, setView, grouping, setGrouping, layout, setLayout } = useArtifactView()
   return (
-    <div class="flex min-w-0 items-center gap-2">
+    <div class="flex shrink-0 items-center gap-2">
       <SegmentedControl aria-label="Artifacts view" bind={[view, setView]}>
         <SegmentedControlItem aria-label="List" class={segment} value="list">
           <ListIcon class="size-3" />
-          {props.phone ? '' : 'List'}
+          {compact() ? '' : 'List'}
         </SegmentedControlItem>
         <SegmentedControlItem aria-label="Board" class={segment} value="board">
           <Kanban class="size-3" />
-          {props.phone ? '' : 'Board'}
+          {compact() ? '' : 'Board'}
         </SegmentedControlItem>
       </SegmentedControl>
       <Show when={view() === 'board'}>
@@ -167,15 +179,27 @@ function ViewControls(props: { phone: boolean }) {
         </SegmentedControl>
       </Show>
       <Show when={!props.phone}>
-        <SegmentedControl aria-label="Group artifacts by" bind={[grouping, setGrouping]}>
-          <For each={artGroupings}>
-            {(value) => (
-              <SegmentedControlItem class={segment} value={value}>
-                {artGroupingWord[value]}
-              </SegmentedControlItem>
-            )}
-          </For>
-        </SegmentedControl>
+        <Show
+          when={!props.compact}
+          fallback={
+            <ChoiceMenu
+              label="Group artifacts by"
+              onChange={setGrouping}
+              options={artGroupings.map((value) => ({ value, word: artGroupingWord[value] }))}
+              value={grouping()}
+            />
+          }
+        >
+          <SegmentedControl aria-label="Group artifacts by" bind={[grouping, setGrouping]}>
+            <For each={artGroupings}>
+              {(value) => (
+                <SegmentedControlItem class={segment} value={value}>
+                  {artGroupingWord[value]}
+                </SegmentedControlItem>
+              )}
+            </For>
+          </SegmentedControl>
+        </Show>
       </Show>
     </div>
   )
@@ -188,6 +212,8 @@ function ScopeFilters(props: { pages: readonly Artifact[] }) {
   const counts = createMemo(() =>
     scopeFilters.map((value) => ({
       value,
+      word: scopeWord[value],
+      title: value === 'all' ? 'Every scope' : scopeHint[value],
       count: inScope(unreadOn() ? props.pages.filter((page) => !page.read) : props.pages, value)
         .length,
     })),
@@ -196,11 +222,11 @@ function ScopeFilters(props: { pages: readonly Artifact[] }) {
     () => inScope(props.pages, active()).filter((page) => !page.read).length,
   )
   return (
-    <div class="flex flex-wrap items-center gap-1">
+    <div class="flex items-center gap-1">
       <Toggle
         aria-label="Unread only"
         bind={[unreadOn, setUnreadOn]}
-        class={cn(chip, 'h-6 text-xs font-normal data-pressed:border-transparent')}
+        class={cn(chip, 'h-6 shrink-0 text-xs font-normal data-pressed:border-transparent')}
         size={null}
         title="Show only pages published since you last opened them"
       >
@@ -208,24 +234,12 @@ function ScopeFilters(props: { pages: readonly Artifact[] }) {
         Unread
         <span class="text-[0.6563rem] text-muted-foreground/80">{unread() || ''}</span>
       </Toggle>
-      <SegmentedControl
-        aria-label="Show artifacts in scope"
-        bind={[active, (value) => value && setScope(asScope(value))]}
-        class="flex-wrap gap-1 border-0 p-0"
-      >
-        <For each={counts()} keyed={(entry) => entry.value}>
-          {(entry) => (
-            <SegmentedControlItem
-              class={cn(chip, 'data-checked:border-transparent')}
-              title={entry().value === 'all' ? 'Every scope' : scopeHint[entry().value as Scope]}
-              value={entry().value}
-            >
-              {scopeWord[entry().value]}
-              <span class="text-[0.6563rem] text-muted-foreground/80">{entry().count || ''}</span>
-            </SegmentedControlItem>
-          )}
-        </For>
-      </SegmentedControl>
+      <FilterChips
+        label="Show artifacts in scope"
+        onChange={(value) => setScope(asScope(value))}
+        options={counts()}
+        value={active()}
+      />
     </div>
   )
 }
@@ -235,10 +249,16 @@ function Card(props: {
   current: boolean
   board: boolean
   now: number
+  removal: Removal
   select: (page: Artifact) => void
 }) {
+  const expiry = () => expiryOf(props.page, props.now)
   return (
-    <li data-artifact={keyOf(props.page)} data-unread={props.page.read ? undefined : ''}>
+    <li
+      class="group/artifact relative"
+      data-artifact={keyOf(props.page)}
+      data-unread={props.page.read ? undefined : ''}
+    >
       <Button
         aria-current={props.current ? 'true' : undefined}
         aria-label={`Open ${props.page.title} (in ${scopeWord[props.page.scope]}, available in ${availableWords(props.page).join(', ')}${props.page.unavailable ? ', not on this machine' : ''}${props.page.read ? '' : ', unread'})`}
@@ -289,11 +309,21 @@ function Card(props: {
         >
           {props.page.title}
         </span>
-        <span class={meta}>
+        <span class={cn(meta, 'pr-14')}>
           {props.page.unavailable ? 'not on this machine' : plural(props.page.pages.length, 'page')}
           <Show when={props.page.conversation}>{(id) => <> · #{id()}</>}</Show>
+          <Show when={props.page.kept}> · kept</Show>
+          <Show when={expiry()}>
+            {(due) => (
+              <>
+                {' · '}
+                <span class={cn(due().soon && 'text-warning')}>expires {due().when}</span>
+              </>
+            )}
+          </Show>
         </span>
       </Button>
+      <CardActions page={props.page} removal={props.removal} />
     </li>
   )
 }
@@ -435,6 +465,7 @@ function Reading(props: {
   page: Artifact
   now: number
   phone: boolean
+  removal: Removal
   onMoved: (path: string) => void
   onRefreshed: () => void
   onBack: () => void
@@ -497,7 +528,10 @@ function Reading(props: {
               First published {dayWord(props.page.published!, props.now)}.
             </Show>
           </p>
-          <Show when={props.page.unavailable}>
+          <Show
+            when={props.page.unavailable}
+            fallback={<ExpiryLine now={props.now} page={props.page} />}
+          >
             {(why) => (
               <div
                 class="mt-4 flex items-start gap-2 rounded-md border border-border/70 px-3 py-2 text-[0.8125rem] text-muted-foreground"
@@ -547,18 +581,19 @@ function Reading(props: {
               {(id) => (
                 <Button
                   aria-label={`Open conversation #${id()}`}
-                  class="text-muted-foreground"
                   onClick={() => {
                     showSurface('agent')
                     switchConversation(id() as ConversationId)
                   }}
                   size="sm"
-                  variant="ghost"
+                  variant="link"
                 >
                   <ConversationRef id={id() as ConversationId} />
                 </Button>
               )}
             </Show>
+            <KeepToggle page={props.page} removal={props.removal} />
+            <DeleteButton page={props.page} removal={props.removal} />
           </div>
           <Show when={!props.page.unavailable}>
             <Location onChanged={props.onMoved} page={props.page} />
@@ -615,7 +650,7 @@ function Reading(props: {
                       <Show when={linkOf(props.page)} fallback={name()}>
                         {(href) => (
                           <a
-                            class="font-mono text-[0.75rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            class="font-mono text-[0.75rem] text-link"
                             href={
                               new URL(
                                 encodeURIComponent(name()),
@@ -679,6 +714,7 @@ export function ArtifactsSurface() {
   const [query, setQuery] = createSignal('')
   const [stored] = useUiState<ScopeFilter>(ART_SCOPE, 'all')
   const [unreadOn, setUnreadOn] = useUiState<boolean>(ART_UNREAD, false)
+  const removal = createRemoval(() => list.refetch())
   const matching = createMemo(() => searchedArtifacts(pages(), query()))
   const rows = createMemo(() =>
     inScope(unreadOn() ? matching().filter((page) => !page.read) : matching(), asScope(stored())),
@@ -715,13 +751,18 @@ export function ArtifactsSurface() {
   const close = () => setSelected((value) => value && { ...value, open: false })
   const head = () => (
     <div class="flex flex-col gap-2 px-3 pt-3 pb-1">
-      <SearchBox
-        label="Artifacts"
-        phone={phone()}
-        placeholder="search titles, projects, file names"
-        query={query()}
-        setQuery={setQuery}
-      />
+      <div class="flex items-center gap-2">
+        <SearchBox
+          label="Artifacts"
+          phone={phone()}
+          placeholder="search titles, projects, file names"
+          query={query()}
+          setQuery={setQuery}
+        />
+        <Show when={phone()}>
+          <ViewControls phone />
+        </Show>
+      </div>
       <ScopeFilters pages={matching()} />
     </div>
   )
@@ -804,6 +845,7 @@ export function ArtifactsSurface() {
                       current={!phone() && !!selected()?.open && keyOf(page()) === selected()?.key}
                       now={now()}
                       page={page()}
+                      removal={removal}
                       select={select}
                     />
                   )}
@@ -814,6 +856,14 @@ export function ArtifactsSurface() {
         </For>
       </div>
     </Show>
+  )
+  const trash = () => (
+    <TrashBar
+      days={list.data()?.expireDays}
+      now={now()}
+      removal={removal}
+      trash={list.data()?.trash ?? []}
+    />
   )
   const pane = () => (
     <Show
@@ -831,6 +881,7 @@ export function ArtifactsSurface() {
           now={now()}
           onMoved={(path) => void list.refetch().then(() => setSelected({ key: path, open: true }))}
           onRefreshed={() => void list.refetch()}
+          removal={removal}
           onBack={close}
           onClose={!phone() && board() ? close : undefined}
           page={page()}
@@ -856,10 +907,13 @@ export function ArtifactsSurface() {
       <Show
         when={pages().length > 0}
         fallback={
-          <Empty
-            text="Pages agents publish land here: local to this machine, global for all your machines, or in a project."
-            title="Nothing published yet"
-          />
+          <>
+            <Empty
+              text="Pages agents publish land here: local to this machine, global for all your machines, or in a project."
+              title="Nothing published yet"
+            />
+            {trash()}
+          </>
         }
       >
         <Show
@@ -871,6 +925,7 @@ export function ArtifactsSurface() {
                 <div class="flex min-h-0 flex-1 flex-col">
                   {head()}
                   {groupsView()}
+                  {trash()}
                 </div>
               }
             >
@@ -885,6 +940,7 @@ export function ArtifactsSurface() {
                 <div class="flex min-h-0 min-w-0 flex-1 flex-col">
                   {head()}
                   {groupsView()}
+                  {trash()}
                 </div>
                 <Show when={reading()}>
                   <div
@@ -907,6 +963,7 @@ export function ArtifactsSurface() {
                 <div class="flex min-h-0 flex-1 flex-col">
                   {head()}
                   {groupsView()}
+                  {trash()}
                 </div>
               </div>
               {pane()}
@@ -926,7 +983,11 @@ export function ArtifactsSurface() {
               <Library class="size-4 text-muted-foreground" />
               Artifacts
             </span>
-            <ViewControls phone={phone()} />
+            <Show when={!phone()}>
+              <Fit narrow={<ViewControls compact phone={false} />}>
+                <ViewControls phone={false} />
+              </Fit>
+            </Show>
           </Header>
         </Show>
         {body()}

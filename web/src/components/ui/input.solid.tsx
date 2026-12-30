@@ -9,7 +9,7 @@ import {
 import { cn } from 'cn'
 import { omit } from 'solid-js'
 import type { ComponentProps } from 'solid-js'
-import { writingAs } from '../../sdk/hooks.ts'
+import { sendsText, writingAs } from '../../sdk/hooks.ts'
 
 const field =
   'h-7 w-full min-w-0 rounded-md border border-input bg-background px-2 font-mono text-[0.75rem] outline-none placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 aria-invalid:border-error data-disabled:opacity-60'
@@ -32,19 +32,26 @@ function Input(props: InputProps) {
   )
 }
 
-type TextareaProps = Omit<ComponentProps<typeof TextareaRoot>, 'onSubmit'> & { class?: string }
+type FieldKey = KeyboardEvent & { currentTarget: HTMLTextAreaElement }
+type TextareaProps = Omit<
+  ComponentProps<typeof TextareaRoot>,
+  'onSubmit' | 'submitShortcut' | 'onKeyDown'
+> & { class?: string; submits?: boolean; onKeyDown?: (event: FieldKey) => void }
 
-const pressSubmit = (event?: Event) => {
-  const form = (event?.target as HTMLTextAreaElement | null)?.form
+const pressSubmit = (form: HTMLFormElement | null) =>
   form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click()
-}
 
 function Textarea(props: TextareaProps) {
-  const rest = omit(props, 'class', 'onValueChange')
+  const rest = omit(props, 'class', 'onValueChange', 'submits', 'onKeyDown')
   return (
     <TextareaRoot
       {...rest}
-      onSubmit={(_, details) => pressSubmit(details.event)}
+      onKeyDown={(event) => {
+        props.onKeyDown?.(event)
+        if (!props.submits || event.defaultPrevented || !sendsText(event)) return
+        event.preventDefault()
+        pressSubmit(event.currentTarget.form)
+      }}
       class={cn(
         field,
         'h-auto resize-y py-2 font-sans text-[0.8125rem] leading-relaxed',

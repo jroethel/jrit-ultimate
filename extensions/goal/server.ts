@@ -8,18 +8,18 @@ import {
   defineTool,
   GenerationTask,
   hook,
-  InboxDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
+import { queuedHeadWrites } from '../../lib/context-head.ts'
 import { imagesOf, latestImagesEntry } from '../../lib/entries.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { AutomationsApi } from '../automations/api.ts'
-import { ConversationsApi, Thread } from '../conversations/api.ts'
+import { Concluded, ConversationsApi, Thread } from '../conversations/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { syncReminder } from './reminder.ts'
-import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
+import { EndAction, GoalDoc, ImagesAction, OpenGoalAction, StartAction } from './refs.ts'
 import type { Criterion, Decision, Ending, Goal, Task } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -393,6 +393,12 @@ export const actions = {
       return goal
     }, context),
   ),
+  open: implementAction(OpenGoalAction, (args, { host }) =>
+    host.harness().commit(async (tx) => {
+      const goal = await openGoal(tx, parseConversationId(Number(field(args, 'id'))))
+      return goal ? detachGoal(goal) : null
+    }, context),
+  ),
   images: implementAction(ImagesAction, async (args, { host, conversationId }) =>
     host.harness().commit(async (tx) => {
       const goal =
@@ -414,12 +420,23 @@ export const actions = {
 
 export default function goalExtension(host: ExtensionHost) {
   host.need(AutomationsApi)
+  host.react('end-concluded', [Concluded], async (tx, event) => {
+    if (!Concluded.is(event)) return
+    const concluded = await host.need(ConversationsApi).concludedIn(tx)
+    for (const id of event.data.conversations)
+      if (concluded.has(id) && (await openGoal(tx, id)))
+        await end(tx, id, {
+          at: Date.parse(event.at),
+          by: event.data.by === 'user' ? 'user' : 'agent',
+          outcome: 'concluded',
+        })
+  })
   const withGoal = new Set<ConversationId>()
   return defineExtension({
     name: 'goal',
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.10.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.11.0 — patched transactional beforeInput hook.
         prepareInput: async ({ conversationId }, ctx) => {
           if (await host.harness().snapshot(Goals, conversationId, ctx))
             withGoal.add(conversationId)
@@ -433,9 +450,7 @@ export default function goalExtension(host: ExtensionHost) {
             (input.data as { id?: string } | undefined)?.id === goal.reminder
           const note = noteText(goal)
           const head = (await tx.latestHeadMarker(conversationId))?.id ?? 0
-          const restartBeforeInput = (await tx.doc(InboxDoc, conversationId)).items.some(
-            (item) => item.mode === 'write' && item.entry.head !== undefined,
-          )
+          const restartBeforeInput = (await queuedHeadWrites(tx, conversationId)).length > 0
           const noted = await tx.doc(Noted, conversationId)
           const inContext = noted.note === note && noted.head === head && !restartBeforeInput
           if (inContext && !reminded) return undefined

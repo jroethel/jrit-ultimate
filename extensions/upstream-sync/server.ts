@@ -6,11 +6,14 @@ import { defineExtension } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { ignoring, isMissing } from '../../lib/errors.shared.ts'
+import { contains } from '../../lib/git.ts'
 import { readJson } from '../../lib/json-file.ts'
+import { installOwedPackages, packagesChanged } from '../../lib/packages.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { deadline, every } from '../../lib/timers.shared.ts'
 import { PauseApi } from '../pause/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
+import { WorkspacesApi } from '../workspaces/api.ts'
 import {
   ApproveAction,
   CheckAction,
@@ -39,7 +42,7 @@ const GUIDANCE: Partial<Record<State | 'pushed', string>> = {
     'Tell the user briefly what landed and whether a restart is owed (Restart now on the update item or the Inbox item; with autoRestart on, the host restarts by itself).',
   pushed: 'Tell the user that the merge reached origin; nothing to click.',
   conflict:
-    'Start a coordinator branch that resolves the merge inside the named scratch worktree, never in the clone: it resolves what it safely can, asks the user about the rest, commits the merge there and calls upstream-sync approve, which runs the checks and lands it. Skip drops it.',
+    'Start a coordinator branch that makes the same merge in its own worktree first, never in the clone: it resolves what it safely can, asks the user about the rest, and finishes the project checks, the covering tests and, when the resolution is more than trivial, a review there. It does not submit that branch. Only then does it commit the checked result as the merge in the named scratch worktree, because the button to land it appears with that commit, and calls upstream-sync approve, which runs the checks again and lands it. Skip drops it.',
   failed:
     'Show the user the failing check and its output as plain text, and whether it looks flaky or needs a fix. No card: Merge again and Skip are in the Inbox item and the panel.',
   refused:
@@ -57,7 +60,7 @@ export const inputOf = (message: Message) => {
 
 const sharesHostCloneAsPreview = () => Boolean(process.env.ULTIMATE_INSTANCE_OWNER)
 
-type Host = Pick<ExtensionHost, 'userHome' | 'ultimateRoot' | 'projectRoot'>
+type Host = Pick<ExtensionHost, 'userHome' | 'ultimateRoot' | 'projectRoot' | 'need'>
 const stateDir = (host: Host) => stateDirOf(host.userHome)
 const syncOf = (host: Host, log?: (line: string) => void) =>
   new Sync({
@@ -65,6 +68,7 @@ const syncOf = (host: Host, log?: (line: string) => void) =>
     settingsPath: userSettingsPath(host.userHome),
     clone: host.ultimateRoot,
     projectRoot: host.projectRoot,
+    whileHoldingLandingLock: host.need(WorkspacesApi).whileHoldingLandingLock,
     log,
   })
 
@@ -168,17 +172,28 @@ async function deliver(host: ExtensionHost, messages: Message[]) {
     )
 }
 
-async function restartAfterMerge(host: ExtensionHost) {
+export async function restartAfterMerge(host: ExtensionHost) {
   const dir = stateDir(host)
   const status = await readJson<Status | undefined>(join(dir, 'status.json'), undefined)
   if (status?.state !== 'merged' || !status.restart || !status.merge) return
   if (status.migrations?.length) return
   const settings = await readSettings(userSettingsPath(host.userHome))
   const autoRestart = (settings.upstreamSync as { autoRestart?: unknown } | undefined)?.autoRestart
-  if (autoRestart !== true || !host.coreChanged()) return
+  if (autoRestart !== true) return
   const marker = join(dir, 'restarted')
   if ((await readFile(marker, 'utf8').catch(ignoring(isMissing))) === status.merge) return
+  if (await syncOf(host).inactive()) return
+  const root = host.ultimateRoot
+  if (!(await contains(root, status.merge, 'HEAD'))) return
+  const installError = await installOwedPackages(root).then(() => undefined, String)
   await writeFile(marker, status.merge)
+  if (installError) {
+    host.notice(
+      `No restart after the upstream merge, its packages did not install. Run pnpm install in ${root}, then Restart now on the update item: ${installError}`,
+    )
+    return
+  }
+  if (!host.coreChanged() && !(await packagesChanged(host))) return
   const error = await host.restart(async () => {})
   if (error && !error.startsWith('A core swap is already in progress'))
     host.notice(`Restart after the upstream merge failed: ${error}`)
@@ -192,6 +207,7 @@ type Shared = {
 
 export default function upstreamSync(host: ExtensionHost) {
   host.need(SubagentsApi)
+  host.need(WorkspacesApi)
   host.want(PauseApi)
   if (sharesHostCloneAsPreview()) return defineExtension({ name: 'upstream-sync' })
   const shared = host.resource<Shared>('upstream-sync.state', () => ({

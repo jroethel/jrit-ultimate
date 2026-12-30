@@ -3,13 +3,13 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
-import { ExtensionName } from '@/sdk/solid'
+import { ExtensionName, useUiState } from '@/sdk/solid'
 import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import type { UiUpdateRequest } from '../../../../shared/protocol.ts'
 import type { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import { toRow } from '../../items.web.ts'
-import type { Entry, Row } from '../../items.web.ts'
+import { SELECTED, toRow } from '../../items.web.ts'
+import type { Entry, Row, Selection } from '../../items.web.ts'
 import { List } from '../../list.solid.tsx'
 
 const harness = vi.hoisted(() => ({
@@ -46,6 +46,19 @@ import { store, uiState } from '../../../../web/src/sdk/client.ts'
 
 const agent = createAgent()
 
+function Listed(props: { rows: Row[] }) {
+  const [selected] = useUiState<Selection>(SELECTED, null)
+  return (
+    <List
+      current={selected()?.key ?? props.rows[0].key}
+      grouped
+      head={null}
+      phone={false}
+      rows={props.rows}
+    />
+  )
+}
+
 it('records the agent selecting the right one of two same-title questions', async ({
   onTestFinished,
 }) => {
@@ -57,11 +70,12 @@ it('records the agent selecting the right one of two same-title questions', asyn
     at: 100 * id,
     message: id,
     tag: 'question',
+    group: 'answer',
     title: 'Renew the cert',
   }))
   const container = renderSolid(() => (
     <ExtensionName value="sidebar">
-      <List head={null} phone={false} rows={rows} />
+      <Listed rows={rows} />
     </ExtensionName>
   ))
   await settle()
@@ -88,7 +102,7 @@ it('records the agent selecting the right one of two same-title questions', asyn
   ])
 })
 
-it('shows a to-do’s number in its header line, where a question shows its branch', async ({
+it('lists the question under what needs an answer, and the to-do with its number below', async ({
   onTestFinished,
 }) => {
   store.start()
@@ -116,12 +130,15 @@ it('shows a to-do’s number in its header line, where a question shows its bran
   ]
   const container = renderSolid(() => (
     <ExtensionName value="sidebar">
-      <List head={null} phone={false} rows={entries.map(toRow)} />
+      <Listed rows={entries.map(toRow)} />
     </ExtensionName>
   ))
   await settle()
-  const header = (row: string) =>
-    container.querySelector(`[data-inbox-row="${row}"]`)!.firstElementChild!.textContent
-  expect(header('todo:61')).toMatch(/^#61·to-do/)
-  expect(header('12')).toMatch(/^#41·question/)
+  const parts = [...container.querySelectorAll('[data-inbox-group], [data-inbox-row]')]
+  expect(parts.map((part) => part.textContent)).toEqual([
+    'Needs your answer1',
+    expect.stringMatching(/^Renew the cert#41·question/),
+    'Whenever you like1',
+    expect.stringMatching(/^Water plants#61 · /),
+  ])
 })

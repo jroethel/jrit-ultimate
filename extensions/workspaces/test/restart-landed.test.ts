@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, expect, it, vi } from 'vitest'
+import { rememberBootPackages } from '../../../lib/packages.ts'
 import { eventLog, eventStatusReader } from '../../../server/events.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import { context } from '../../../server/harness.ts'
@@ -29,7 +30,6 @@ function fakeHost(
   overrides: {
     projectRoot?: string
     coreChanged?: boolean
-    startedAt?: number
     restartResult?: string
   } = {},
 ) {
@@ -37,13 +37,15 @@ function fakeHost(
     async () => overrides.restartResult ?? 'Restart refused in test',
   )
   const notice = vi.fn<ExtensionHost['notice']>()
+  const resources = new Map<string, unknown>()
   const host = createTestExtensionHost({
+    resource<T>(key: string, create: () => T): T {
+      if (!resources.has(key)) resources.set(key, create())
+      return resources.get(key) as T
+    },
     projectRoot: overrides.projectRoot ?? root,
     ultimateRoot: root,
     coreChanged: () => overrides.coreChanged ?? false,
-    system: () => ({
-      process: { startedAt: new Date(overrides.startedAt ?? Date.now()).toISOString() },
-    }),
     restart,
     notice,
   })
@@ -72,22 +74,43 @@ it('ignores an already-running core swap without leaving a notice', async () => 
   expect(notice).not.toHaveBeenCalled()
 })
 
-it('restarts when packages were installed after boot and lockfile matches', async () => {
+async function bootedClone() {
   const root = await cloneDir()
-  const bootedAt = Date.now() - 60_000
-  await writeFile(join(root, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n')
-  await mkdir(join(root, 'node_modules/.pnpm'), { recursive: true })
+  const lockfile = 'lockfileVersion: 9\n'
   const installed = join(root, 'node_modules/.pnpm/lock.yaml')
-  await writeFile(installed, 'lockfileVersion: 9\n')
-  const { host, restart } = fakeHost(root, { startedAt: bootedAt })
+  await mkdir(join(root, 'node_modules/.pnpm'), { recursive: true })
+  const install = async (content: string, at: number) => {
+    await writeFile(join(root, 'pnpm-lock.yaml'), content)
+    await writeFile(installed, content)
+    await utimes(installed, new Date(at), new Date(at))
+  }
+  await install(lockfile, performance.timeOrigin - 60_000)
+  const { host, restart } = fakeHost(root)
+  await rememberBootPackages(host)
+  return { host, restart, install, lockfile }
+}
+
+// 2026-12-22: `pnpm check` rewrote the installed lockfile unchanged, and the next landing restarted the host.
+it('does not restart when an install rewrote the same packages', async () => {
+  const { host, restart, install, lockfile } = await bootedClone()
+  await install(lockfile, Date.now())
+  await restartAfterLanding(host)
+  expect(restart).not.toHaveBeenCalled()
+})
+
+it('restarts when the installed packages changed since boot', async () => {
+  const { host, restart, install, lockfile } = await bootedClone()
+  await install(`${lockfile}patchedDependencies:\n  dep: newhash\n`, Date.now())
   await restartAfterLanding(host)
   expect(restart).toHaveBeenCalledOnce()
+})
 
-  const older = new Date(bootedAt - 60_000)
-  await utimes(installed, older, older)
-  const staleCheck = fakeHost(root, { startedAt: bootedAt })
-  await restartAfterLanding(staleCheck.host)
-  expect(staleCheck.restart).not.toHaveBeenCalled()
+it('restarts when packages were written after boot but before anything remembered them', async () => {
+  const { host, install, lockfile } = await bootedClone()
+  await install(lockfile, Date.now())
+  const late = fakeHost(host.ultimateRoot)
+  await restartAfterLanding(late.host)
+  expect(late.restart).toHaveBeenCalledOnce()
 })
 
 it('skips auto-restart when installOwed is true, ULTIMATE_INSTANCE_OWNER is set, or roots differ', async () => {
@@ -112,94 +135,110 @@ it('skips auto-restart when installOwed is true, ULTIMATE_INSTANCE_OWNER is set,
   expect(preview.restart).not.toHaveBeenCalled()
 })
 
+async function bootWith(root: string, preview: boolean, coreChanged = true) {
+  if (preview) process.env.ULTIMATE_INSTANCE_OWNER = 'preview-owner'
+  else delete process.env.ULTIMATE_INSTANCE_OWNER
+  const storage = new MemoryStorage()
+  const registry = createRegistry()
+  const harness = await Harness.open(storage, { models: createModels(), registry }, context)
+  await harness.root(context, { agent: { model: { provider: 'faux', modelId: 'faux-1' } } })
+  const events = eventLog(
+    () => harness,
+    () => eventStatusReader(storage),
+    (_call, work) => work(),
+  )
+  const resources = new Map<string, unknown>()
+  const closers: (() => Promise<void>)[] = []
+  const reactors: ReturnType<typeof events.reactor>[] = []
+  const registered: string[] = []
+  const restart = vi.fn<ExtensionHost['restart']>(async () => 'A core swap is already in progress')
+  const notice = vi.fn<ExtensionHost['notice']>()
+  const services = apis()
+  services.implement(AutomationsApi, {
+    trigger: () => () => {},
+    matched: async () => {},
+  } as never)
+  const bootedAt = new Date().toISOString()
+  const host = createTestExtensionHost({
+    home: root,
+    projectRoot: root,
+    ultimateRoot: root,
+    harness: () => harness,
+    emit: events.emit,
+    eventLog: events.eventLog,
+    react: (...args: Parameters<typeof events.reactor>) => {
+      registered.push(args[0])
+      reactors.push(events.reactor(...args))
+    },
+    ...services,
+    resource<T>(key: string, create: () => T): T {
+      if (!resources.has(key)) resources.set(key, create())
+      return resources.get(key) as T
+    },
+    coreChanged: () => coreChanged,
+    system: () => ({ process: { startedAt: bootedAt } }),
+    restart,
+    notice,
+    onOpen: () => {},
+    onClose: (close: () => Promise<void>) => closers.push(close),
+    onLoadError: () => {},
+    onBeforeLoad: () => {},
+  })
+  workspaceExtension(host)
+  update(host)
+  for (const reactor of reactors) await reactor.start()
+  return {
+    host,
+    registered,
+    restart,
+    notice,
+    emitLanded: () =>
+      harness.commit(
+        (tx) =>
+          events.emit(tx, SubmissionLanded, {
+            submission: 's1',
+            conversationId: 2 as never,
+            at: 1 as never,
+            sha: 'aaaaaaa',
+            base: 'bbbbbbb',
+            target: 'main',
+            lander: 3 as never,
+            divergence: 'None',
+            title: 'core change',
+            commits: [{ sha: 'aaaaaaa', subject: 'core change' }],
+            commitCount: 1,
+            paths: ['server/main.ts'],
+          }),
+        context,
+      ),
+    close: async () => {
+      for (const reactor of reactors) await reactor.stop()
+      for (const close of closers) await close()
+      await harness.close(context)
+    },
+  }
+}
+
+it('still restarts when an extension reload follows a real install', async () => {
+  const root = await cloneDir()
+  const booted = await bootWith(root, false, false)
+  try {
+    await rememberBootPackages(booted.host)
+    await mkdir(join(root, 'node_modules/.pnpm'), { recursive: true })
+    const installed = join(root, 'node_modules/.pnpm/lock.yaml')
+    await writeFile(installed, 'lockfileVersion: 9\n')
+    await utimes(installed, new Date(0), new Date(0))
+    workspaceExtension(booted.host)
+    await restartAfterLanding(booted.host)
+    expect(booted.restart).toHaveBeenCalledOnce()
+  } finally {
+    await booted.close()
+  }
+})
+
 it('restarts once on SubmissionLanded when both workspaces and update are enabled, and skips registration on previews', async () => {
   const root = await cloneDir()
-  const bootWith = async (preview: boolean) => {
-    if (preview) process.env.ULTIMATE_INSTANCE_OWNER = 'preview-owner'
-    else delete process.env.ULTIMATE_INSTANCE_OWNER
-    const storage = new MemoryStorage()
-    const registry = createRegistry()
-    const harness = await Harness.open(storage, { models: createModels(), registry }, context)
-    await harness.root(context, { agent: { model: { provider: 'faux', modelId: 'faux-1' } } })
-    const events = eventLog(
-      () => harness,
-      () => eventStatusReader(storage),
-      (_call, work) => work(),
-    )
-    const resources = new Map<string, unknown>()
-    const closers: (() => Promise<void>)[] = []
-    const reactors: ReturnType<typeof events.reactor>[] = []
-    const registered: string[] = []
-    const restart = vi.fn<ExtensionHost['restart']>(
-      async () => 'A core swap is already in progress',
-    )
-    const notice = vi.fn<ExtensionHost['notice']>()
-    const services = apis()
-    services.implement(AutomationsApi, {
-      trigger: () => () => {},
-      matched: async () => {},
-    } as never)
-    const bootedAt = new Date().toISOString()
-    const host = createTestExtensionHost({
-      home: root,
-      projectRoot: root,
-      ultimateRoot: root,
-      harness: () => harness,
-      emit: events.emit,
-      eventLog: events.eventLog,
-      react: (...args: Parameters<typeof events.reactor>) => {
-        registered.push(args[0])
-        reactors.push(events.reactor(...args))
-      },
-      ...services,
-      resource<T>(key: string, create: () => T): T {
-        if (!resources.has(key)) resources.set(key, create())
-        return resources.get(key) as T
-      },
-      coreChanged: () => true,
-      system: () => ({ process: { startedAt: bootedAt } }),
-      restart,
-      notice,
-      onOpen: () => {},
-      onClose: (close: () => Promise<void>) => closers.push(close),
-      onLoadError: () => {},
-      onBeforeLoad: () => {},
-    })
-    workspaceExtension(host)
-    update(host)
-    for (const reactor of reactors) await reactor.start()
-    return {
-      registered,
-      restart,
-      notice,
-      emitLanded: () =>
-        harness.commit(
-          (tx) =>
-            events.emit(tx, SubmissionLanded, {
-              submission: 's1',
-              conversationId: 2 as never,
-              at: 1 as never,
-              sha: 'aaaaaaa',
-              base: 'bbbbbbb',
-              target: 'main',
-              lander: 3 as never,
-              divergence: 'None',
-              title: 'core change',
-              commits: [{ sha: 'aaaaaaa', subject: 'core change' }],
-              commitCount: 1,
-              paths: ['server/main.ts'],
-            }),
-          context,
-        ),
-      close: async () => {
-        for (const reactor of reactors) await reactor.stop()
-        for (const close of closers) await close()
-        await harness.close(context)
-      },
-    }
-  }
-
-  const normal = await bootWith(false)
+  const normal = await bootWith(root, false)
   try {
     expect(normal.registered).toContain('restart-landed')
     expect(normal.registered).not.toContain('install-landed')
@@ -211,7 +250,7 @@ it('restarts once on SubmissionLanded when both workspaces and update are enable
     await normal.close()
   }
 
-  const preview = await bootWith(true)
+  const preview = await bootWith(root, true)
   try {
     expect(preview.registered).not.toContain('restart-landed')
     await preview.emitLanded()

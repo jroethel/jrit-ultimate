@@ -1,4 +1,4 @@
-The Inbox: everything that waits on the user, oldest first, answered in place. It is the first tab after Agent (surface id `board`, kept so a stored surface choice still opens it). Core tier.
+The Inbox: everything that waits on the user, questions first, answered in place. It is the first tab after Agent (surface id `board`, kept so a stored surface choice still opens it). Core tier.
 
 ## Items
 
@@ -17,13 +17,14 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
     fade, and nothing of them stays.
   - A **failure** is a run watchdog reported. Watchdog emits `inbox.failed` (`RunFailed`) in the commit that
     records the report, and the inbox adds the item from that event, so an inbox problem never holds a report back. It is owned by the user when no agent was told of it (@ultimate's own failed run), else
-    by 'ultimate'.
+    by 'ultimate'. It closes by itself once its conversation, or one that owns it, is concluded; the ones left open from
+    before close when the host opens.
 - **Provided items**: another extension puts its own things to do on the inbox (a command to run in a terminal,
   say) by providing the `InboxItems` point (`inbox.items`) from its `web.solid.tsx`:
-  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, pane }[]`.
+  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, needsAnswer?, pane }[]`.
   `key` is unique across providers (`shell:12`), `at` is when it started waiting, `tag` is the row's kind tag,
   `title` is one line of inline Markdown, and `pane` is the reading pane's content below the title, its buttons
-  included. A provider that throws is left out behind its inline error card.
+  included. `needsAnswer` lists it with the questions while it waits on the user's decision. A provider that throws is left out behind its inline error card.
 
 What waits on the user is every open question, provided item, notice and failure owned by the user, and the user's own
 to-dos. That is the count on the sidebar row, the surface's tab badge and the app icon. @ultimate's to-dos and
@@ -35,9 +36,12 @@ failures it was told of show only under their filter.
 to @ultimate. It is deferred and named in `agents/ultimate.md`, and any other caller is refused. A coordinator that
 wants something on the list asks @ultimate. `update` rewrites an open to-do's text in place.
 
-Whenever the open to-do list has changed since @ultimate last heard it, the input that starts its next run goes in
-after a `todos.note` entry listing its open to-dos and the user's, by id (`No to-dos are open.` once the last one is
-ticked). The note is never part of the system prompt, so the prompt cache holds.
+The input that starts @ultimate's next run goes in after a `todos.note` entry when the open to-dos are news to it. Each
+context (a new conversation or thread, or what follows a compaction or reset) gets the whole list once: its open to-dos
+and the user's, by id. After that a note holds only what changed: added and reworded to-dos, `Done:` with the ids of
+closed ones, and how many are open (`No to-dos are open.` once the last one is ticked). `todos.seen` keeps, per
+conversation, the list last told and the context it was told in. The note is never part of the system prompt, so the
+prompt cache holds.
 
 Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos', 1, { project })` (see
 [codemode](../codemode/README.md#other-projects)) and asks this project's @ultimate to add a to-do with
@@ -47,10 +51,14 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
 
 - **Filter** (a segmented control, `ext.board.filter`, named before the rename and kept so the stored filter holds): For you (what waits on the user,
   notices and failed runs included), Questions, To-dos, each with its count; a filter stored under an older name shows For you. Under it, **Add a to-do…** with an owner switch (you or @ultimate).
+- **Groups** (For you only): **Needs your answer** (questions, and provided items with `needsAnswer`; the heading stays,
+  at 0, while anything else is listed), **Worth a look** (notices, failed runs and other provided items: something
+  happened, and nothing waits on a reply), **Whenever you like** (the user's to-dos, one quiet line each). Oldest first
+  within a group.
 - **List**: one row per item, with the asking branch's `#id` as the sidebar draws it (a to-do's own `#id`) and a kind tag (`question`,
   `preview` when a question links a local preview, `to-do`, `notice`, `failure`, or a provider's tag). The title is
-  the message's bold lead or first line, or the item's text, as plain text. Each row also shows the first question
-  as the gist and how long it has waited, amber past an hour.
+  the first question itself, or without questions the message's bold lead or first line, or the item's text, as plain
+  text; a card with several says how many. Each row also shows how long it has waited, amber past an hour.
 - **Reading pane** for the selected item: the title with inline Markdown and working links, then the rest of the text
   (messages' `Body`) and its forwarded images. A question also gets **Open preview** when it links one, **Open in
   branch #id**, and the answer card itself (messages' `Answers`). An inbox item
@@ -60,11 +68,19 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
 - **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch, and the answer card's own keys answer the
   shown question.
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow.
-- **Zero**: "Nothing waits on you" (or the filter's own words), the questions answered or dismissed today, and
-  **Back to @ultimate**.
+- **History**: below the open work, also when there is none, three folded sections, newest closed first: **Answered
+  questions** (each row shows the answer), **Completed to-dos** and **Dismissed items**. They follow the filter;
+  @ultimate's completed to-dos show only under To-dos, its failures nowhere. An item opens read-only in the reading
+  pane, the answer above the original message. Replaced questions and those closed with their branch are left out, and
+  provided items leave no history. The history is recent only: what the Messages log (300 messages) and the 50 done
+  items still hold. The history selection and open sections belong to the page, so reading never moves
+  `ext.board.selected`; `j`/`k` return to the open item, and `inbox:open` leaves the history.
+- **Zero**: "Nothing waits on you" (or the filter's own words) and **Back to @ultimate**. With only to-dos left For you
+  shows "Nothing needs your answer" and how many are left, and opens none of them by itself.
 
 The durable UI key `ext.board.selected` holds `{ key, at, open }`. When its entry leaves, the selection moves to the
-next one by age, so a newer arrival never takes its place. `?inbox=<key>` on load, and the `inbox:open {key}` event
+next one of its kind by age, so a newer arrival never takes its place: after a question the next question, then what is
+worth a look, never a to-do. With nothing to move to, `open` turns false. `?inbox=<key>` on load, and the `inbox:open {key}` event
 at runtime (a push notification's tap), open the surface at that entry. A plain number is a question's message id.
 A question's key is `message:<id>`, an inbox item's `<kind>:<id>`. A link to a question switches the filter to Questions, and
 `inbox:open {filter}` (⌘K Show open questions) sets the filter alone.

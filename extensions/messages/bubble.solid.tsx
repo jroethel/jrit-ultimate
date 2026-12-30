@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { MessageEntry } from '../entries/refs.ts'
+import { inlineOnly } from '../../lib/markdown.shared.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
 import { choices, position } from './card-state.web.ts'
 import {
@@ -94,7 +95,7 @@ export function Bubble(props: {
           {(item) => <Answers message={item()} />}
         </Show>
         <Show when={answer()?.via || (!editable() && (answer() || folded()))}>
-          <History
+          <SettledAnswer
             questions={editable() ? [] : (card()?.questions ?? [])}
             id={card()!.id}
             answer={answer()}
@@ -224,7 +225,12 @@ function Time(props: { at: number; class: string }) {
 
 type Receipt = Pick<Message, 'id' | 'at' | 'via' | 'response' | 'text'>
 
-function History(props: { id: number; answer?: Receipt; questions: Question[]; closed: boolean }) {
+export function SettledAnswer(props: {
+  id: number
+  answer?: Receipt
+  questions: Question[]
+  closed: boolean
+}) {
   const via = () => props.answer?.via
   const response = () => props.answer?.response
   const accent = accentOf('user')
@@ -239,7 +245,7 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; c
                 ? `@ultimate ${props.closed ? 'dismissed it' : 'answered'} for you`
                 : 'You answered'}
             </span>
-            <Show when={via()?.entry}>
+            <Show when={!props.closed && via()?.entry}>
               {(entry) => (
                 <Navigate
                   aria-label={`Read your message #${entry()} behind answer ${reply().id}`}
@@ -267,7 +273,12 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; c
                 {number()}
               </span>
               <div class="min-w-0 flex-1 break-words">
-                <Show when={question().kind !== 'text'} fallback={question().text}>
+                <Show
+                  when={
+                    question().kind !== 'text' || question().description || question().explanation
+                  }
+                  fallback={question().text}
+                >
                   <Collapsible>
                     <CollapsibleTrigger
                       aria-label={`Options for question ${number()} · message ${props.id}`}
@@ -277,6 +288,22 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; c
                       <ChevronRight class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     </CollapsibleTrigger>
                     <CollapsibleContent class="my-2 space-y-1.5 border-l border-border pl-3 text-xs text-muted-foreground">
+                      <Show when={question().description}>
+                        {(description) => (
+                          <Markdown
+                            class="!text-[0.8125rem] !leading-relaxed text-foreground/75"
+                            text={inlineOnly(description())}
+                            without={['img']}
+                          />
+                        )}
+                      </Show>
+                      <Show when={question().explanation}>
+                        {(explanation) => (
+                          <div class="pb-1 text-foreground/85 [&_.markdown]:!text-[0.8125rem]">
+                            <Markdown text={explanation()} />
+                          </div>
+                        )}
+                      </Show>
                       <For each={choices(question())}>
                         {(option) => (
                           <div>

@@ -1,6 +1,7 @@
+import { writeSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { context } from '../../server/harness.ts'
 import { extensionGraph } from '../../scripts/deps.ts'
 import { defaultOff } from '../../shared/extension-api.ts'
@@ -20,6 +21,12 @@ beforeAll(async () => {
   source = await sourceCopy(sources)
 })
 afterAll(() => removeTemp(sources))
+
+// Vitest prints nothing until the whole file ends, and the lander stops a check that stays silent.
+// It labels console.log with whichever concurrent case started last, so this writes to stdout itself.
+afterEach(({ task }) => {
+  writeSync(1, `finished: ${task.name}\n`)
+})
 
 /** A faux server on the built-ins with `disable` in the user's settings, and what it reports. */
 async function boot(disable: string[]) {
@@ -55,13 +62,18 @@ async function boot(disable: string[]) {
   }
 }
 
-const stays: Record<string, string> = { system: 'ui', artifacts: 'canvas' }
-
+const offWith: Record<string, string[]> = {
+  system: ['ui'],
+  artifacts: ['canvas'],
+  speech: ['gemini-voice', 'openai-voice', 'read-aloud'],
+}
 const cases = optional
   .filter((name) => !defaultOff.includes(name))
   .map((name) => ({
     disable: [name],
-    diagnostics: stays[name] ? [`${stays[name]} stays off: it requires ${name}, which is off`] : [],
+    diagnostics: (offWith[name] ?? []).map(
+      (dependent) => `${dependent} stays off: it requires ${name}, which is off`,
+    ),
   }))
 if (defaultOff.length) cases.push({ disable: [...defaultOff], diagnostics: [] })
 

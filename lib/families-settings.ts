@@ -4,7 +4,7 @@ import { mergeFamilies, parseFamilies } from './families.shared.ts'
 import type { Families } from './families.shared.ts'
 import { readJson, updateJson } from './json-file.ts'
 import { decisionRoot, projectSettings } from './project-setup.ts'
-import { readSettings, userSettingsPath } from './settings.ts'
+import { readSettings, updateSettings, userSettingsPath } from './settings.ts'
 
 export const familiesPath = (userHome: string) => join(userHome, '.ultimate/model-families.json')
 
@@ -27,6 +27,23 @@ async function readStored(path: string): Promise<Stored> {
   const value = await readJson<unknown>(path, {})
   if (!isObject(value)) throw new Error(`${path} must be a JSON object`)
   return value
+}
+
+function offList(value: unknown = [], where: string, errors: string[]): string[] {
+  if (Array.isArray(value) && value.every((each) => typeof each === 'string')) return value
+  errors.push(`${where} must list "provider/model" entries. No model is off until it is fixed.`)
+  return []
+}
+
+export async function setModelOff(userHome: string, model: string, off: boolean) {
+  await updateSettings(userSettingsPath(userHome), (settings) => {
+    const errors: string[] = []
+    const current = offList(settings.modelsOff, userSettingsPath(userHome) + ': modelsOff', errors)
+    if (errors.length) throw new Error(`${errors[0]} Fix the file, then switch again.`)
+    const next = off ? [...new Set([...current, model])] : current.filter((each) => each !== model)
+    if (next.length) settings.modelsOff = next
+    else delete settings.modelsOff
+  })
 }
 
 export type FamilyLayers = {
@@ -66,12 +83,8 @@ export async function readFamilyLayers(
   )
   const own = isObject(stored.projects) ? stored.projects[projectKey(projectRoot)] : undefined
   const from = own !== undefined ? 'project' : stored.recent !== undefined ? 'recent' : 'builtin'
-  const off = stored.off ?? []
-  const offIsNames = Array.isArray(off) && off.every((each) => typeof each === 'string')
-  if (!offIsNames)
-    errors.push(
-      `${familiesPath(userHome)}: off must list "provider/model" entries this host can't use. No model is off until it is fixed.`,
-    )
+  const off = offList(stored.off, `${familiesPath(userHome)}: off`, errors)
+  const modelsOff = offList(user.modelsOff, `${userSettingsPath(userHome)}: modelsOff`, errors)
   return {
     user: parseLayerOrReportEmpty(user.modelFamilies, 'user settings: modelFamilies'),
     base: parseLayerOrReportEmpty(own ?? stored.recent, `${familiesPath(userHome)} (${from})`),
@@ -80,7 +93,7 @@ export async function readFamilyLayers(
       (settings ?? (await projectSettings(projectRoot, userHome))).modelFamilies,
       'project settings: modelFamilies',
     ),
-    off: offIsNames ? off : [],
+    off: [...new Set([...modelsOff, ...off])],
     errors,
   }
 }

@@ -2,33 +2,44 @@ import { ArrowLeft, ExternalLink, GitBranch } from '@lucide/solid'
 import { createMemo, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { cn, column, events, formatAgo, showSurface, switchConversation } from '@/sdk/solid'
+import { cn, column, formatAgo } from '@/sdk/solid'
+import { asOneParagraph } from '../../lib/markdown.shared.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { Answers, Body, MessageImages } from '../messages/ui.solid.tsx'
+import { Answers, Body, FullAnswer, MessageImages } from '../messages/ui.solid.tsx'
 import type { JSX } from '@solidjs/web'
 import {
   amber,
-  asOneParagraph,
+  closedWords,
   late,
   lead,
   lookOf,
   previewUrl,
+  sectionOf,
   senderOf,
   since,
   tagOf,
   titleOf,
+  toRow,
 } from './items.web.ts'
-import { ItemActions, LookIcon, looks } from './item.solid.tsx'
+import { PastQuestion } from './history.solid.tsx'
+import { ItemActions, LookIcon, looks, openBranch } from './item.solid.tsx'
 import type { Entry, Look } from './items.web.ts'
 import type { Item } from './refs.ts'
 
-function OwnCard(props: { item: Item; look: Look; now: number; branch: () => JSX.Element }) {
-  const time = () => new Date(props.item.at)
+function OwnCard(props: {
+  item: Item
+  look: Look
+  closed?: string
+  now: number
+  branch: () => JSX.Element
+}) {
+  const at = () => props.item.done ?? props.item.at
+  const time = () => new Date(at())
   return (
     <section
       class={cn(
         'min-w-0 rounded-md border border-border border-l-2 bg-muted/20',
-        looks[props.look].rule,
+        props.closed ? 'border-l-border' : looks[props.look].rule,
       )}
       data-inbox-look={props.look}
     >
@@ -38,9 +49,14 @@ function OwnCard(props: { item: Item; look: Look; now: number; branch: () => JSX
         <time
           class="ml-auto shrink-0 tabular-nums"
           datetime={time().toISOString()}
-          title={since(props.look, props.item.at)}
+          title={
+            props.closed
+              ? `${props.closed} ${time().toLocaleString()}`
+              : since(props.look, props.item.at)
+          }
         >
-          {formatAgo(props.item.at, props.now, { ago: true })}
+          {props.closed && `${props.closed} `}
+          {formatAgo(at(), props.now, { ago: true })}
         </time>
       </header>
       <Markdown
@@ -48,14 +64,19 @@ function OwnCard(props: { item: Item; look: Look; now: number; branch: () => JSX
         text={asOneParagraph(props.item.text)}
         without={['img']}
       />
-      <footer class="border-t border-border/60 px-3 py-2">
-        <ItemActions item={props.item}>{props.branch()}</ItemActions>
-      </footer>
+      <Show when={!props.closed || props.item.conversation !== undefined}>
+        <footer class="border-t border-border/60 px-3 py-2">
+          <Show when={!props.closed} fallback={props.branch()}>
+            <ItemActions item={props.item}>{props.branch()}</ItemActions>
+          </Show>
+        </footer>
+      </Show>
     </section>
   )
 }
 
 export function Reading(props: { entry: Entry; now: number; phone: boolean; onBack: () => void }) {
+  let questions!: HTMLDivElement
   const message = () => props.entry.message
   const text = createMemo(() => {
     const item = props.entry
@@ -70,18 +91,10 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
   })
   const sender = createMemo(() => senderOf(props.entry))
   const time = createMemo(() => new Date(props.entry.at))
-  const openBranch = () => {
-    const { conversation } = sender()
-    if (conversation === undefined) return
-    const item = message()
-    if (item) events.emit('messages:open', { conversation, message: item.id })
-    showSurface('agent')
-    switchConversation(conversation)
-  }
   const branchButton = () => (
     <Show when={sender().conversation}>
       {(conversation) => (
-        <Button class="text-muted-foreground" onClick={openBranch} size="sm" variant="ghost">
+        <Button onClick={() => openBranch(toRow(props.entry))} size="sm" variant="link">
           <GitBranch class="size-3.5" /> Open in branch #{conversation()}
         </Button>
       )}
@@ -128,6 +141,15 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
           </div>
         )}
       </Show>
+      <Show when={message()}>
+        {(question) => (
+          <FullAnswer
+            class="relative mt-4 rounded-lg border border-border/70 bg-card/60"
+            message={question()}
+            questions={() => questions}
+          />
+        )}
+      </Show>
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <Show when={preview()}>
           {(url) => (
@@ -150,7 +172,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
         </Show>
         {branchButton()}
       </div>
-      <div class={props.phone ? 'mt-5' : 'mt-6'}>
+      <div class={cn('scroll-mt-4', props.phone ? 'mt-5' : 'mt-6')} ref={questions}>
         <Show when={message()} fallback={props.entry.item?.pane}>
           {(question) => (
             <div class="overflow-hidden rounded-lg border border-border/70 bg-card/60">
@@ -164,6 +186,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
   return (
     <div
       class="flex min-h-0 min-w-0 flex-1 flex-col"
+      data-image-group=""
       data-inbox-item={message()?.id ?? props.entry.key}
     >
       <Show when={props.phone}>
@@ -187,10 +210,18 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
               : cn(column(), 'pt-8 pb-12')
           }
         >
-          <Show when={props.entry.own} fallback={questionView()}>
+          <Show
+            when={props.entry.own}
+            fallback={
+              <Show when={props.entry.closed} fallback={questionView()}>
+                <PastQuestion branch={branchButton} entry={props.entry} now={props.now} />
+              </Show>
+            }
+          >
             {(item) => (
               <OwnCard
                 branch={branchButton}
+                closed={props.entry.closed && closedWords[sectionOf(props.entry)]}
                 item={item()}
                 look={lookOf(props.entry)!}
                 now={props.now}

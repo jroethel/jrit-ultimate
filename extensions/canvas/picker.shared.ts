@@ -12,12 +12,15 @@ export function picker(scheme: 'dark' | 'light') {
       if (rule instanceof CSSMediaRule && rule.media.mediaText.includes('prefers-color-scheme'))
         rule.media.mediaText = themed(rule.media.mediaText)
       if (rule instanceof CSSGroupingRule) theme(rule.cssRules)
+      if (rule instanceof CSSImportRule) themeSheet(rule.styleSheet)
     }
+  }
+  const themeSheet = (sheet: CSSStyleSheet | null) => {
+    if (sheet && (!sheet.href || sheet.href.startsWith('data:'))) theme(sheet.cssRules)
   }
   const themeAll = () => {
     document.documentElement.style.colorScheme = scheme
-    for (const sheet of document.styleSheets)
-      if (!sheet.href || sheet.href.startsWith(location.origin)) theme(sheet.cssRules)
+    for (const sheet of document.styleSheets) themeSheet(sheet)
   }
   const send = (message: FromFrame) => parent.postMessage(message, '*')
   const YOU = '#8b5cf6'

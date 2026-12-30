@@ -7,11 +7,12 @@ import {
   events,
   ROOT,
   useConversationId,
+  useConversationSummary,
   useDocOf,
   useTranscript,
   useTranscriptElements,
 } from '@/sdk/solid'
-import { offscreen } from './data.web.ts'
+import { answerBeingWritten, offscreen } from './data.web.ts'
 import type { Place } from './data.web.ts'
 import { questionsOf } from './waiting.web.ts'
 import type { Question } from './waiting.web.ts'
@@ -21,12 +22,17 @@ export function OffscreenQuestions() {
   const id = useConversationId()
   const log = useDocOf(() => ROOT, MessagesDoc)
   const entries = useTranscript()
+  const asker = useConversationSummary(id)
   const questions = createMemo(() => {
     const conversation = id()
     const messages = log()?.messages
     return conversation === undefined || !messages
       ? []
-      : questionsOf(conversation, messages, entries())
+      : questionsOf(
+          conversation,
+          messages.filter((m) => m.from !== conversation || !answerBeingWritten(m, asker())),
+          entries(),
+        )
   })
   return (
     <Show when={questions().length ? id() : undefined} keyed>

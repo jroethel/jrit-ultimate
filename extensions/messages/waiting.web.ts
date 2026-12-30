@@ -23,7 +23,7 @@ export function questionsOf(
       key: `m${m.id}`,
       message: m.id,
       card: `[data-message-outgoing="${m.id}"]`,
-      entry: m.call ? callerOf(entries, m.call.split('/')[0])?.id : undefined,
+      entry: m.full ?? (m.call ? callerOf(entries, m.call.split('/')[0])?.id : undefined),
     }))
   const pointed = entries
     .filter((candidate) => AskedEntry.is(candidate))

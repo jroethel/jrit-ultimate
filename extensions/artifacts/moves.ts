@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { ignoring, isExitCode, meansNone } from '../../lib/errors.shared.ts'
 import { git } from '../../lib/git.ts'
-import { copyInto, readMeta, writeStub } from './files.ts'
+import { copyInto, occupied, writeRef, writeStub } from './files.ts'
 import {
   allPages,
   checkoutOf,
@@ -22,7 +22,6 @@ export type Places = {
   global: string
   userHome: string
   projectRoot: string
-  machine: string
 }
 
 export const isScope = (scope: unknown): scope is Scope => SCOPES.includes(scope as Scope)
@@ -33,7 +32,11 @@ export function fieldsOf(page: Page) {
     movedTo: _moved,
     updated: _updated,
     stamp: _stamp,
+    renewed: _renewed,
+    broken: _broken,
+    gone: _gone,
     ref: _ref,
+    id: _id,
     slug: _slug,
     path: _path,
     folder: _folder,
@@ -49,10 +52,29 @@ export function fieldsOf(page: Page) {
 }
 
 async function reachable(at: Places, path: unknown) {
-  const page = pageAt(await allPages(at.root, at.global, at.userHome, at.machine), path)
+  const page = pageAt(await allPages(at.root, at.global, at.userHome), path)
   if (!page) throw new Error(`No page at ${String(path)}; list the pages to see where it is.`)
+  if (page.gone)
+    throw new Error(`${page.title} is in the trash; restore it from the Artifacts tab first.`)
   if (page.unavailable) throw new Error(`${page.title} is not on this machine: ${page.unavailable}`)
   return page
+}
+
+export async function refuseTaken(
+  at: Pick<Places, 'root' | 'global' | 'userHome'>,
+  slug: string,
+  own: { id: string; folder: string },
+  targets: { scope: Scope; root: string; key?: string }[],
+) {
+  const pages = await allPages(at.root, at.global, at.userHome)
+  for (const { scope, root, key } of targets) {
+    const holder = pageAt(pages, `${prefixOf(scope, key)}/${slug}/`)
+    const heldByAnother = holder && holder.id !== own.id && !holder.gone
+    if (heldByAnother || (join(root, slug) !== own.folder && (await occupied(root, slug))))
+      throw new Error(
+        `${slug} in ${scope} is already another page${holder ? ` ("${holder.title}", which exists in ${holder.scope})` : ''}; publish that one again with its own scope, use another slug for this one, or leave ${scope} out.`,
+      )
+  }
 }
 
 async function placesOf(at: Places, page: Page, scopes: Scope[]) {
@@ -112,14 +134,12 @@ export async function movePage(at: Places, path: unknown, to: unknown) {
   if (page.scope === to) return { path: page.path }
   const places = await placesOf(at, page, [...page.available, to])
   const touched = [...new Set([...page.available, to])]
-  for (const scope of touched)
-    if (
-      join(places[scope], page.slug) !== page.folder &&
-      (await readMeta(join(places[scope], page.slug)))?.pages.length
-    )
-      throw new Error(
-        `${scope} already has its own page ${page.slug}; move or rename that one first, or publish this one under another slug.`,
-      )
+  await refuseTaken(
+    at,
+    page.slug,
+    page,
+    touched.map((scope) => ({ scope, root: places[scope], key: places.key })),
+  )
   const commit = await committing(
     at,
     touched.map((scope) => places[scope]),
@@ -132,9 +152,9 @@ export async function movePage(at: Places, path: unknown, to: unknown) {
     ...(places.repo && { repo: places.repo }),
     ...(page.stamp && { stamp: page.stamp }),
   })
-  const ref = refTo(to, page.slug, places.repo, at.machine)
+  const ref = await refTo(to, page.slug, { local: at.root, repo: places.repo })
   for (const scope of touched.filter((listed) => listed !== to))
-    await writeStub(places[scope], page.slug, { title: page.title, pages: [], ref })
+    await writeRef(places[scope], scope, page.slug, page.title, ref)
   await commit()
   return { path: `${prefixOf(to, places.key)}/${page.slug}/` }
 }
@@ -151,26 +171,29 @@ export async function setAvailable(at: Places, path: unknown, wanted: unknown) {
     (scope) => scope !== page.scope && wanted.includes(scope) !== page.available.includes(scope),
   )
   const places = await placesOf(at, page, [page.scope, ...changed])
-  for (const scope of changed)
-    if (wanted.includes(scope) && (await readMeta(join(places[scope], page.slug)))?.pages.length)
-      throw new Error(
-        `${scope} already has its own page ${page.slug}; publish this one under another slug.`,
-      )
+  await refuseTaken(
+    at,
+    page.slug,
+    page,
+    changed
+      .filter((scope) => wanted.includes(scope))
+      .map((scope) => ({ scope, root: places[scope], key: places.key })),
+  )
   const commit = await committing(
     at,
     changed.map((scope) => places[scope]),
     page.slug,
     `artifacts: ${page.slug} available in ${wanted.join(', ')}`,
   )
-  const ref = refTo(page.scope, page.slug, places.repo, at.machine)
+  const ref = await refTo(page.scope, page.slug, { local: at.root, repo: places.repo })
   for (const scope of changed)
-    await writeStub(
-      places[scope],
-      page.slug,
-      wanted.includes(scope)
-        ? { title: page.title, pages: [], ref }
-        : { title: page.title, pages: [], movedTo: page.path },
-    )
+    if (wanted.includes(scope)) await writeRef(places[scope], scope, page.slug, page.title, ref)
+    else
+      await writeStub(places[scope], page.slug, {
+        title: page.title,
+        pages: [],
+        movedTo: page.path,
+      })
   await commit()
   return { path: page.path }
 }
