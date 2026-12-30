@@ -1,7 +1,7 @@
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { removeTemp, temp } from '../../../test/helpers.ts'
@@ -240,6 +240,7 @@ it('serves global and trusted project pages under their prefixes, and a moved pa
   )
 
   await copyInto(global, join(root, 'plan'), 'plan', { title: 'Plan', scope: 'global' })
+  await rm(join(root, 'plan'), { recursive: true })
   await writeStub(root, 'plan', { title: 'Plan', pages: [], movedTo: '/_global/plan/' })
   const moved = await get(port, '/plan/index.html')
   expect([moved.status, moved.headers.location]).toEqual([301, '/_global/plan/index.html'])

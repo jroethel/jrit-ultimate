@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { temp } from '../../../test/helpers.ts'
-import { copyInto, published, readMeta, writeRef } from '../files.ts'
-import { movePage } from '../moves.ts'
+import { copyInto, holdsNoCopy, published, readMeta, writeRef } from '../files.ts'
+import { movePage, refuseTaken, setAvailable } from '../moves.ts'
 import { allPages, addressesOf, refTo } from '../scopes.ts'
 import { artifactServer } from '../serve.ts'
 import { cleanUp, discard, keptIn, restore, setKept, trashIn } from '../trash.ts'
@@ -132,4 +132,35 @@ it('trashes a page for every scope that references it, never through a reference
   expect(await locate('/plan/')).toMatchObject({ folder: join(global, 'plan') })
   expect(await index()).toMatchObject([{ address: '/plan/', title: 'New plan' }])
   expect(existsSync(join(root, '.trash', id, 'page.html'))).toBe(true)
+})
+
+it('holds the addresses of a trashed page until its files are erased', async () => {
+  const { dir, root, source } = await pages()
+  const global = join(dir, 'global')
+  const { locate } = addressesOf(root, global, dir)
+  await copyInto(global, source, 'plan', { title: 'First plan', scope: 'global' })
+  const at = { root, global, userHome: dir, projectRoot: join(dir, 'none') }
+  await setAvailable(at, '/_global/plan/', ['global', 'local'])
+  const id = await discard(global, 'plan', 'deleted')
+  const taking = () =>
+    refuseTaken(at, 'plan', { id: 'local:new:plan', folder: join(root, 'plan') }, [
+      { scope: 'local', root },
+    ])
+  await expect(taking()).rejects.toThrow('can still be restored')
+  await restore(global, id)
+  expect(await locate('/plan/')).toMatchObject({ folder: join(global, 'plan') })
+
+  await discard(global, 'plan', 'deleted', Date.now() - 31 * DAY)
+  await taking()
+})
+
+it('never replaces a copy that appeared after the check, by a reference or by a move', async () => {
+  const { dir, root, source } = await pages('plan')
+  const ref = { scope: 'global', slug: 'plan' } as const
+  await expect(writeRef(root, 'local', 'plan', 'Plan', ref)).rejects.toThrow('left as it is')
+  const moved = copyInto(root, source, 'plan', { title: 'Moved' }, undefined, holdsNoCopy)
+  await expect(moved).rejects.toThrow('left as it is')
+  expect(await readMeta(join(root, 'plan'))).toMatchObject({ title: 'plan', pages: ['page.html'] })
+  expect((await readdir(root)).toSorted()).toEqual(['plan'])
+  expect(existsSync(join(dir, 'page.html'))).toBe(true)
 })

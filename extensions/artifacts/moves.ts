@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { ignoring, isExitCode, meansNone } from '../../lib/errors.shared.ts'
 import { git } from '../../lib/git.ts'
-import { copyInto, occupied, writeRef, writeStub } from './files.ts'
+import { copyInto, holdsNoCopy, occupied, writeRef, writeStub } from './files.ts'
 import {
   allPages,
   checkoutOf,
@@ -69,7 +69,12 @@ export async function refuseTaken(
   const pages = await allPages(at.root, at.global, at.userHome)
   for (const { scope, root, key } of targets) {
     const holder = pageAt(pages, `${prefixOf(scope, key)}/${slug}/`)
-    const heldByAnother = holder && holder.id !== own.id && !holder.gone
+    const another = holder && holder.id !== own.id ? holder : undefined
+    if (another?.gone && another.gone.gone.until > Date.now())
+      throw new Error(
+        `${slug} in ${scope} belongs to "${another.title}", which is in the trash and can still be restored; restore it from the Artifacts tab, use another slug for this one, or leave ${scope} out.`,
+      )
+    const heldByAnother = another && !another.gone
     if (heldByAnother || (join(root, slug) !== own.folder && (await occupied(root, slug))))
       throw new Error(
         `${slug} in ${scope} is already another page${holder ? ` ("${holder.title}", which exists in ${holder.scope})` : ''}; publish that one again with its own scope, use another slug for this one, or leave ${scope} out.`,
@@ -146,15 +151,29 @@ export async function movePage(at: Places, path: unknown, to: unknown) {
     page.slug,
     `artifacts: ${page.slug} now exists in ${to}`,
   )
-  await copyInto(places[to], page.folder, page.slug, {
-    ...fieldsOf(page),
-    scope: to,
-    ...(places.repo && { repo: places.repo }),
-    ...(page.stamp && { stamp: page.stamp }),
-  })
+  await copyInto(
+    places[to],
+    page.folder,
+    page.slug,
+    {
+      ...fieldsOf(page),
+      scope: to,
+      ...(places.repo && { repo: places.repo }),
+      ...(page.stamp && { stamp: page.stamp }),
+    },
+    undefined,
+    holdsNoCopy,
+  )
   const ref = await refTo(to, page.slug, { local: at.root, repo: places.repo })
   for (const scope of touched.filter((listed) => listed !== to))
-    await writeRef(places[scope], scope, page.slug, page.title, ref)
+    await writeRef(
+      places[scope],
+      scope,
+      page.slug,
+      page.title,
+      ref,
+      (old) => holdsNoCopy(old) || (scope === page.scope && old.updated === page.updated),
+    )
   await commit()
   return { path: `${prefixOf(to, places.key)}/${page.slug}/` }
 }

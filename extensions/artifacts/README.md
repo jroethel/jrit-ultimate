@@ -93,7 +93,7 @@ A local target is matched by `machineId`, a random id in `<root>/.machine-id`; `
 be read, and a reference committed to a project leaves it out.
 
 **One page per address.** Publishing, moving or sharing a page to an address another page holds, itself or through a
-reference, is refused before anything is written.
+reference, is refused before anything is written. A page in the trash holds its addresses until its files are erased.
 
 **Expiry and the trash** follow the one copy: only a page that exists in local expires, however many scopes reference
 it, and a reference never expires or goes to the trash by itself. While the copy is in the trash its references are not
