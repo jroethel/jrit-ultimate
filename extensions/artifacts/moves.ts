@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { ignoring, isExitCode, meansNone } from '../../lib/errors.shared.ts'
 import { git } from '../../lib/git.ts'
-import { copyInto, holdsNoCopy, occupied, writeRef, writeStub } from './files.ts'
+import { copyInto, occupied, readMeta, writeRef, writeStub } from './files.ts'
+import type { MayReplace } from './files.ts'
 import {
   allPages,
   checkoutOf,
@@ -9,6 +10,7 @@ import {
   pagesIn,
   prefixOf,
   readProjects,
+  refKey,
   refTo,
   register,
   repoOf,
@@ -60,12 +62,15 @@ async function reachable(at: Places, path: unknown) {
   return page
 }
 
-export async function refuseTaken(
+export async function claimAddresses(
   at: Pick<Places, 'root' | 'global' | 'userHome'>,
   slug: string,
   own: { id: string; folder: string },
   targets: { scope: Scope; root: string; key?: string }[],
 ) {
+  const seen = new Map<Scope, string | undefined>()
+  for (const { scope, root } of targets)
+    seen.set(scope, JSON.stringify(await readMeta(join(root, slug))))
   const pages = await allPages(at.root, at.global, at.userHome)
   for (const { scope, root, key } of targets) {
     const holder = pageAt(pages, `${prefixOf(scope, key)}/${slug}/`)
@@ -80,6 +85,9 @@ export async function refuseTaken(
         `${slug} in ${scope} is already another page${holder ? ` ("${holder.title}", which exists in ${holder.scope})` : ''}; publish that one again with its own scope, use another slug for this one, or leave ${scope} out.`,
       )
   }
+  return (scope: Scope): MayReplace =>
+    (old) =>
+      JSON.stringify(old) === seen.get(scope) || (!!old.ref && refKey(old.ref) === own.id)
 }
 
 async function placesOf(at: Places, page: Page, scopes: Scope[]) {
@@ -139,7 +147,7 @@ export async function movePage(at: Places, path: unknown, to: unknown) {
   if (page.scope === to) return { path: page.path }
   const places = await placesOf(at, page, [...page.available, to])
   const touched = [...new Set([...page.available, to])]
-  await refuseTaken(
+  const unchanged = await claimAddresses(
     at,
     page.slug,
     page,
@@ -162,18 +170,11 @@ export async function movePage(at: Places, path: unknown, to: unknown) {
       ...(page.stamp && { stamp: page.stamp }),
     },
     undefined,
-    holdsNoCopy,
+    unchanged(to),
   )
   const ref = await refTo(to, page.slug, { local: at.root, repo: places.repo })
   for (const scope of touched.filter((listed) => listed !== to))
-    await writeRef(
-      places[scope],
-      scope,
-      page.slug,
-      page.title,
-      ref,
-      (old) => holdsNoCopy(old) || (scope === page.scope && old.updated === page.updated),
-    )
+    await writeRef(places[scope], scope, page.slug, page.title, ref, unchanged(scope))
   await commit()
   return { path: `${prefixOf(to, places.key)}/${page.slug}/` }
 }
@@ -190,13 +191,11 @@ export async function setAvailable(at: Places, path: unknown, wanted: unknown) {
     (scope) => scope !== page.scope && wanted.includes(scope) !== page.available.includes(scope),
   )
   const places = await placesOf(at, page, [page.scope, ...changed])
-  await refuseTaken(
+  const unchanged = await claimAddresses(
     at,
     page.slug,
     page,
-    changed
-      .filter((scope) => wanted.includes(scope))
-      .map((scope) => ({ scope, root: places[scope], key: places.key })),
+    changed.map((scope) => ({ scope, root: places[scope], key: places.key })),
   )
   const commit = await committing(
     at,
@@ -206,13 +205,15 @@ export async function setAvailable(at: Places, path: unknown, wanted: unknown) {
   )
   const ref = await refTo(page.scope, page.slug, { local: at.root, repo: places.repo })
   for (const scope of changed)
-    if (wanted.includes(scope)) await writeRef(places[scope], scope, page.slug, page.title, ref)
+    if (wanted.includes(scope))
+      await writeRef(places[scope], scope, page.slug, page.title, ref, unchanged(scope))
     else
-      await writeStub(places[scope], page.slug, {
-        title: page.title,
-        pages: [],
-        movedTo: page.path,
-      })
+      await writeStub(
+        places[scope],
+        page.slug,
+        { title: page.title, pages: [], movedTo: page.path },
+        unchanged(scope),
+      )
   await commit()
   return { path: page.path }
 }

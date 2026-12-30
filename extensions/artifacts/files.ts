@@ -139,22 +139,30 @@ async function collect(source: string, into: string, files: Copy[], skipped: str
   }
 }
 
-type MayReplace = (old: Meta) => boolean
-export const holdsNoCopy: MayReplace = (old) => old.pages.length === 0
+export type MayReplace = (old: Meta) => boolean
+export const holdsCopy: MayReplace = (old) => old.pages.length > 0
 
 async function swapIn(root: string, slug: string, staging: string, mayReplace: MayReplace) {
   const target = join(root, slug)
   const retired = join(root, `.retired-${slug}-${randomUUID()}`)
   const replaced = await rename(target, retired).then(() => true, ignoring(isMissing))
-  if (replaced) {
-    const old = await readMeta(retired)
-    if (!old || !mayReplace(old)) {
-      await rename(retired, target)
-      throw new Error(
-        `${target} became another page at the same moment, and it was left as it is; list the pages, then try again or use another slug.`,
-      )
-    }
+  let allowed = !replaced
+  try {
+    const old = replaced ? await readMeta(retired) : undefined
+    allowed ||= old !== undefined && mayReplace(old)
+  } finally {
+    if (!allowed)
+      await rename(retired, target).catch((error: unknown) => {
+        throw new Error(
+          `${target} changed twice at the same moment; one version is in ${retired}. Compare them, and move that folder back or delete it.`,
+          { cause: error },
+        )
+      })
   }
+  if (!allowed)
+    throw new Error(
+      `${target} changed at the same moment, and it was left as it is; list the pages, then try again or use another slug.`,
+    )
   await rename(staging, target).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error
     throw new Error(
@@ -346,7 +354,7 @@ export function writeRef(
   slug: string,
   title: string,
   ref: Ref,
-  mayReplace?: MayReplace,
+  mayReplace: MayReplace,
 ) {
   const committed: Ref =
     ref.scope === 'local' ? { scope: 'local', machineId: ref.machineId, slug: ref.slug } : ref
@@ -354,7 +362,7 @@ export function writeRef(
   return writeStub(root, slug, meta, mayReplace)
 }
 
-export async function writeStub(root: string, slug: string, meta: Meta, mayReplace = holdsNoCopy) {
+export async function writeStub(root: string, slug: string, meta: Meta, mayReplace: MayReplace) {
   const stub = join(root, `.staging-${slug}-${randomUUID()}`)
   try {
     await mkdir(stub, { recursive: true })

@@ -16,14 +16,14 @@ import { strEnum } from '../../lib/schema.ts'
 import { every } from '../../lib/timers.shared.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
 import { packsFor } from './brands.ts'
-import { copyInto, published, slugOf, sourceState, writeRef } from './files.ts'
+import { copyInto, holdsCopy, published, slugOf, sourceState, writeRef } from './files.ts'
 import {
+  claimAddresses,
   commitIn,
   fieldsOf,
   isScope,
   movePage,
   onBranch,
-  refuseTaken,
   setAvailable,
 } from './moves.ts'
 import type { Places } from './moves.ts'
@@ -206,7 +206,7 @@ export const actions = {
         `${page.title} was published on ${page.machine}; refresh it there, where its source file is.`,
       )
     const packs = await packsFor(page.cwd ?? dirname(page.source), userHome)
-    await copyInto(dirname(page.folder), page.source, page.slug, fieldsOf(page), packs)
+    await copyInto(dirname(page.folder), page.source, page.slug, fieldsOf(page), packs, holdsCopy)
     return { path: page.path }
   }),
   move: implementAction(MoveAction, async (args) => {
@@ -372,7 +372,7 @@ export default function artifacts(host: ExtensionHost) {
           const roots = { local: root, global, project: pagesIn(cwd) }
           const into = roots[scope]
           const ref = await refTo(scope, slug, { local: root, repo: project?.repo ?? '' })
-          await refuseTaken(
+          const unchanged = await claimAddresses(
             { root, global, userHome: host.userHome },
             slug,
             { id: refKey(ref), folder: join(into, slug) },
@@ -393,10 +393,11 @@ export default function artifacts(host: ExtensionHost) {
               ...(project && { repo: project.repo }),
             },
             await packsFor(cwd, host.userHome),
+            (old) => holdsCopy(old) || unchanged(scope)(old),
           )
           if (args.keep && scope === 'local') await setKept(root, slug, true)
           for (const also of available.filter((listed) => listed !== scope))
-            await writeRef(roots[also], also, slug, args.title, ref)
+            await writeRef(roots[also], also, slug, args.title, ref, unchanged(also))
           if (project) await commitIn(cwd, slug, `artifacts: publish ${slug}`)
           const key = project?.key
           await tick()

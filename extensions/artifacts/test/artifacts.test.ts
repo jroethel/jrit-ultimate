@@ -11,6 +11,7 @@ import { movePage, setAvailable } from '../moves.ts'
 import { allPages, addressesOf, pagesIn, refTo, register, SCOPES } from '../scopes.ts'
 import { artifactServer, readStored } from '../serve.ts'
 
+const anything = () => true
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) await cleanup()
@@ -241,7 +242,7 @@ it('serves global and trusted project pages under their prefixes, and a moved pa
 
   await copyInto(global, join(root, 'plan'), 'plan', { title: 'Plan', scope: 'global' })
   await rm(join(root, 'plan'), { recursive: true })
-  await writeStub(root, 'plan', { title: 'Plan', pages: [], movedTo: '/_global/plan/' })
+  await writeStub(root, 'plan', { title: 'Plan', pages: [], movedTo: '/_global/plan/' }, anything)
   const moved = await get(port, '/plan/index.html')
   expect([moved.status, moved.headers.location]).toEqual([301, '/_global/plan/index.html'])
   expect((await get(port, '/_global/plan/index.html')).body).toBe('page')
@@ -328,8 +329,8 @@ it('serves a page from its one copy at every address it is available in, keeps t
   expect(repo).toBe('github.com/owner/my-app')
   await copyInto(pagesIn(project), source, 'plan', { title: 'Plan', scope: 'project', repo })
   const ref = await refTo('project', 'plan', { local: root, repo })
-  await writeStub(root, 'plan', { title: 'Plan', pages: [], ref })
-  await writeStub(global, 'plan', { title: 'Plan', pages: [], ref })
+  await writeStub(root, 'plan', { title: 'Plan', pages: [], ref }, anything)
+  await writeStub(global, 'plan', { title: 'Plan', pages: [], ref }, anything)
   const server = await serving(root, global, dir)
   const port = server.port()!
   const listed = await allPages(root, global, dir)
@@ -376,16 +377,26 @@ it('serves a page from its one copy at every address it is available in, keeps t
 it('lists a reference to a copy this machine does not have as unavailable, and its address says why', async () => {
   const { dir, root } = await home()
   const global = join(dir, 'global')
-  await writeStub(global, 'notes', {
-    title: 'Notes',
-    pages: [],
-    ref: { scope: 'project', repo: 'github.com/owner/elsewhere', slug: 'notes' },
-  })
-  await writeStub(global, 'scratch', {
-    title: 'Scratch',
-    pages: [],
-    ref: { scope: 'local', machineId: 'another', machine: 'other-mac', slug: 'scratch' },
-  })
+  await writeStub(
+    global,
+    'notes',
+    {
+      title: 'Notes',
+      pages: [],
+      ref: { scope: 'project', repo: 'github.com/owner/elsewhere', slug: 'notes' },
+    },
+    anything,
+  )
+  await writeStub(
+    global,
+    'scratch',
+    {
+      title: 'Scratch',
+      pages: [],
+      ref: { scope: 'local', machineId: 'another', machine: 'other-mac', slug: 'scratch' },
+    },
+    anything,
+  )
   const listed = await allPages(root, global, dir)
   expect(listed.map((page) => [page.title, page.unavailable])).toEqual([
     [
@@ -428,11 +439,16 @@ it('refuses to move a page onto another page of the same slug, keeps its source 
   await movePage(at, '/notes/', 'global')
   expect((await readMeta(join(global, 'notes')))?.stamp).toBe(stamp)
 
-  await writeStub(global, 'bad', {
-    title: 'Bad',
-    pages: [],
-    ref: { scope: 'project', slug: 'x' } as never,
-  })
+  await writeStub(
+    global,
+    'bad',
+    {
+      title: 'Bad',
+      pages: [],
+      ref: { scope: 'project', slug: 'x' } as never,
+    },
+    anything,
+  )
   const bad = (await allPages(root, global, dir)).find((page) => page.slug === 'bad')
   expect(bad?.unavailable).toContain(join(global, 'bad/.artifact.json'))
 })
@@ -443,7 +459,7 @@ it('refuses to take over the address another project holds through a reference',
   await writeFile(join(source, 'index.html'), 'mine')
   const global = join(dir, 'global')
   const ref = { scope: 'project', repo: 'github.com/owner/other', slug: 'plan' } as const
-  await writeStub(global, 'plan', { title: 'Their plan', pages: [], ref })
+  await writeStub(global, 'plan', { title: 'Their plan', pages: [], ref }, anything)
   await copyInto(root, source, 'plan', { title: 'My plan', scope: 'local' })
   const at = { root, global, userHome: dir, projectRoot: join(dir, 'none') }
   for (const taking of [
