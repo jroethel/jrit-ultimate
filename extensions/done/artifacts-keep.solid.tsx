@@ -34,7 +34,7 @@ export function createRemoval(refetch: () => unknown) {
 
 export function KeepToggle(props: { page: Artifact; removal: Removal; compact?: boolean }) {
   return (
-    <Show when={props.page.scope === 'local'}>
+    <Show when={props.page.scope === 'local' && !props.page.unavailable}>
       <Toggle
         aria-label={`Keep ${props.page.title}`}
         bind={[() => !!props.page.kept, (keep) => void props.removal.keep(props.page, keep)]}
@@ -58,7 +58,7 @@ export function KeepToggle(props: { page: Artifact; removal: Removal; compact?: 
 
 export function DeleteButton(props: { page: Artifact; removal: Removal; compact?: boolean }) {
   return (
-    <Show when={props.page.scope !== 'project'}>
+    <Show when={props.page.scope !== 'project' && !props.page.unavailable}>
       <Button
         aria-label={`Delete ${props.page.title}`}
         class={cn(
@@ -67,7 +67,7 @@ export function DeleteButton(props: { page: Artifact; removal: Removal; compact?
         )}
         onClick={() => props.removal.remove(props.page)}
         size={props.compact ? 'icon-xs' : 'sm'}
-        title="Move to the trash; you can undo it"
+        title="Move to the trash, everywhere it is available; you can undo it"
         variant="ghost"
       >
         <Trash2 class="size-3.5" />

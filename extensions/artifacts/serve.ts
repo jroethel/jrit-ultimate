@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { acquireLock } from '../../lib/lock.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
-import { published, readMeta, resolveFile } from './files.ts'
-import { trashIn } from './trash.ts'
+import { resolveFile } from './files.ts'
+import type { Meta } from './files.ts'
 import type { Trashed } from './trash.ts'
 
 export type Stored = { port?: number; tailnet?: string; tailnetError?: string }
@@ -67,11 +67,19 @@ async function firstFree(listen: (port: number) => Promise<void>) {
     }
 }
 
-export type Roots = (prefix: string) => Promise<string[]>
+export type Located =
+  | { folder: string; meta: Meta }
+  | { unavailable: string; title: string }
+  | { movedTo: string }
+  | { gone: Trashed }
+export type Addresses = {
+  locate: (address: string) => Promise<Located | undefined>
+  index: () => Promise<{ address: string; title: string; updated?: number }[]>
+}
 
 const PREFIXED = /^\/(_global|_project\/[a-z0-9-]+)(\/.*)?$/
 
-export function artifactServer(root: string, roots: Roots = async () => []) {
+export function artifactServer(root: string, { locate, index }: Addresses) {
   let lock: Awaited<ReturnType<typeof acquireLock>> | undefined
   let server: Server | undefined
   let port: number | undefined
@@ -108,7 +116,7 @@ export function artifactServer(root: string, roots: Roots = async () => []) {
         200,
         list(
           'Published pages',
-          (await published(root)).map((page) => [`/${page.slug}/`, page.title, page.updated]),
+          (await index()).map(({ address, title, updated }) => [address, title, updated]),
         ),
         html,
       )
@@ -116,26 +124,15 @@ export function artifactServer(root: string, roots: Roots = async () => []) {
     const base = prefixed ? `/${prefixed[1]}` : ''
     const [, slug, rest] =
       /^\/([a-z0-9][a-z0-9-]*)(\/.*)?$/.exec(prefixed ? (prefixed[2] ?? '') : pathname) ?? []
-    let scopeRoot: string | undefined
-    let meta: Awaited<ReturnType<typeof readMeta>>
-    const candidates = slug ? (prefixed ? await roots(prefixed[1]) : [root]) : []
-    for (const candidate of candidates) {
-      const found = await readMeta(join(candidate, slug))
-      if (found && (!meta || (found.updated ?? 0) > (meta.updated ?? 0))) {
-        meta = found
-        scopeRoot = candidate
-      }
-    }
-    if (!meta || !scopeRoot) {
-      for (const candidate of candidates) {
-        const record = (await trashIn(candidate)).find((page) => page.slug === slug)
-        if (record) return send(410, farewell(record), html)
-      }
-      return send(404, 'Not published.')
-    }
-    if (meta.movedTo) return send(301, '', { Location: `${meta.movedTo}${rest?.slice(1) ?? ''}` })
+    const located = slug ? await locate(`${base}/${slug}/`) : undefined
+    if (!located) return send(404, 'Not published.')
+    if ('gone' in located) return send(410, farewell(located.gone), html)
+    if ('movedTo' in located)
+      return send(301, '', { Location: `${located.movedTo}${rest?.slice(1) ?? ''}` })
+    if ('unavailable' in located) return send(404, `${located.title}: ${located.unavailable}`)
+    const { folder, meta } = located
     if (!rest) return send(301, '', { Location: `${base}/${slug}/` })
-    const found = await resolveFile(join(scopeRoot, slug), rest)
+    const found = await resolveFile(folder, rest)
     if ('file' in found) {
       response.writeHead(200, { ...HEADERS, 'Content-Type': found.type })
       if (request.method === 'HEAD') return response.end()

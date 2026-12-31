@@ -1,15 +1,17 @@
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { removeTemp, temp } from '../../../test/helpers.ts'
-import { copyInto, leaveRedirect, readMeta, sourceState } from '../files.ts'
-import { allPages, pagesIn, register, rootsOf } from '../scopes.ts'
+import { git } from '../../../lib/git.ts'
+import { copyInto, readMeta, sourceState, writeStub } from '../files.ts'
+import { movePage, setAvailable } from '../moves.ts'
+import { allPages, addressesOf, pagesIn, refTo, register, SCOPES } from '../scopes.ts'
 import { artifactServer, readStored } from '../serve.ts'
-import type { Roots } from '../serve.ts'
 
+const anything = () => true
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) await cleanup()
@@ -21,12 +23,8 @@ async function home() {
   return { dir, root: join(dir, 'artifacts'), source: join(dir, 'source') }
 }
 
-async function serving(root: string) {
-  return serving2(root)
-}
-
-async function serving2(root: string, roots?: Roots) {
-  const server = artifactServer(root, roots)
+async function serving(root: string, global = join(root, '../global'), userHome = root) {
+  const server = artifactServer(root, addressesOf(root, global, userHome))
   cleanups.push(() => server.close())
   expect(await server.hold()).toBe(true)
   return server
@@ -207,7 +205,7 @@ it('lets one holder serve the shared root and another take over on the same port
   await writeFile(join(root, '.server.json'), JSON.stringify({ port }))
   const first = await serving(root)
   expect(first.port()).toBe(port)
-  const second = artifactServer(root)
+  const second = artifactServer(root, addressesOf(root, join(root, '../global'), root))
   cleanups.push(() => second.close())
   expect(await second.hold()).toBe(false)
   await first.close()
@@ -228,9 +226,9 @@ it('serves global and trusted project pages under their prefixes, and a moved pa
   await mkdir(project)
   await copyInto(root, source, 'plan', { title: 'Plan', scope: 'local' })
   await copyInto(pagesIn(checkout), source, 'mock', { title: 'Mock', scope: 'project' })
-  const key = await register(root, project, checkout)
-  const untrusted = await register(root, join(dir, 'cloned'), join(dir, 'cloned'))
-  const server = await serving2(root, rootsOf(root, global, dir))
+  const { key } = await register(root, project, checkout)
+  const { key: untrusted } = await register(root, join(dir, 'cloned'), join(dir, 'cloned'))
+  const server = await serving(root, global, dir)
   const port = server.port()!
 
   expect((await get(port, `/_project/${key}/mock/index.html`)).body).toBe('page')
@@ -243,7 +241,8 @@ it('serves global and trusted project pages under their prefixes, and a moved pa
   )
 
   await copyInto(global, join(root, 'plan'), 'plan', { title: 'Plan', scope: 'global' })
-  await leaveRedirect(root, 'plan', '/_global/plan/')
+  await rm(join(root, 'plan'), { recursive: true })
+  await writeStub(root, 'plan', { title: 'Plan', pages: [], movedTo: '/_global/plan/' }, anything)
   const moved = await get(port, '/plan/index.html')
   expect([moved.status, moved.headers.location]).toEqual([301, '/_global/plan/index.html'])
   expect((await get(port, '/_global/plan/index.html')).body).toBe('page')
@@ -263,11 +262,12 @@ it('records the conversation and machine of a local page, never of a project pag
   expect(await readMeta(join(root, 'plan'))).toMatchObject(fields)
 
   const pages = pagesIn(join(dir, 'worktree'))
-  await copyInto(pages, source, 'plan', { ...fields, scope: 'project' })
+  await copyInto(pages, source, 'plan', { ...fields, source, cwd: dir, scope: 'project' })
   const committed = await readMeta(join(pages, 'plan'))
   expect(committed).toMatchObject({ title: 'Plan', project: 'my-app' })
   expect(committed).not.toHaveProperty('conversation')
-  expect(committed).not.toHaveProperty('machine')
+  for (const local of ['machine', 'source', 'cwd', 'stamp'])
+    expect(committed).not.toHaveProperty(local)
 })
 
 it('renders Markdown to a page without raw HTML, links sibling pages, and tells when its source changed', async () => {
@@ -302,4 +302,170 @@ it('renders Markdown to a page without raw HTML, links sibling pages, and tells 
   expect(await sourceState(source, (await readMeta(join(root, 'guide')))!.stamp!)).toBe('same')
   expect(await readFile(join(root, 'guide/notes.html'), 'utf8')).toContain('notes, edited')
   expect(await sourceState(join(source, 'gone.md'), stamp!)).toBe('missing')
+})
+
+async function gitProject(dir: string) {
+  const project = join(dir, 'my-app')
+  await mkdir(project, { recursive: true })
+  await git(project, 'init', '-q', '-b', 'main')
+  await git(project, 'remote', 'add', 'origin', 'git@github.com:owner/my-app.git')
+  await writeFile(join(project, 'README.md'), 'app')
+  await git(project, 'add', '.')
+  await git(project, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init')
+  await git(project, 'config', 'user.name', 't')
+  await git(project, 'config', 'user.email', 't@t')
+  await mkdir(join(dir, '.ultimate'), { recursive: true })
+  await writeFile(join(dir, '.ultimate/trust.json'), JSON.stringify({ [project]: true }))
+  return project
+}
+
+it('serves a page from its one copy at every address it is available in, keeps them through a move, and commits project writes', async () => {
+  const { dir, root, source } = await home()
+  await mkdir(source, { recursive: true })
+  await writeFile(join(source, 'index.html'), 'the page')
+  const global = join(dir, 'global')
+  const project = await gitProject(dir)
+  const { key, repo } = await register(root, project)
+  expect(repo).toBe('github.com/owner/my-app')
+  await copyInto(pagesIn(project), source, 'plan', { title: 'Plan', scope: 'project', repo })
+  const ref = await refTo('project', 'plan', { local: root, repo })
+  await writeStub(root, 'plan', { title: 'Plan', pages: [], ref }, anything)
+  await writeStub(global, 'plan', { title: 'Plan', pages: [], ref }, anything)
+  const server = await serving(root, global, dir)
+  const port = server.port()!
+  const listed = await allPages(root, global, dir)
+  expect(listed.map((page) => [page.scope, page.available.toSorted()])).toEqual([
+    ['project', ['global', 'local', 'project']],
+  ])
+  for (const path of [
+    '/plan/index.html',
+    '/_global/plan/index.html',
+    `/_project/${key}/plan/index.html`,
+  ])
+    expect([path, (await get(port, path)).body]).toEqual([path, 'the page'])
+
+  const at = { root, global, userHome: dir, projectRoot: project }
+  expect((await movePage(at, '/_global/plan/', 'local')).path).toBe('/plan/')
+  expect(await readFile(join(root, 'plan/index.html'), 'utf8')).toBe('the page')
+  expect(existsSync(join(pagesIn(project), 'plan/index.html'))).toBe(false)
+  for (const path of [
+    '/plan/index.html',
+    '/_global/plan/index.html',
+    `/_project/${key}/plan/index.html`,
+  ])
+    expect([path, (await get(port, path)).body]).toEqual([path, 'the page'])
+  expect(await git(project, 'log', '-1', '--format=%s')).toBe('artifacts: plan now exists in local')
+  expect(await git(project, 'status', '--porcelain')).toBe('')
+
+  const reference = await readFile(join(pagesIn(project), 'plan/.artifact.json'), 'utf8')
+  expect(JSON.parse(reference).ref).toEqual({
+    scope: 'local',
+    machineId: expect.any(String),
+    slug: 'plan',
+  })
+
+  await setAvailable(at, '/plan/', ['local', 'global'])
+  const redirected = await get(port, `/_project/${key}/plan/index.html`)
+  expect([redirected.status, redirected.headers.location]).toEqual([301, '/plan/index.html'])
+  expect((await allPages(root, global, dir))[0].available.toSorted()).toEqual(['global', 'local'])
+
+  await git(project, 'checkout', '-q', '--detach')
+  await expect(setAvailable(at, '/plan/', SCOPES)).rejects.toThrow('detached HEAD')
+  expect((await readMeta(join(pagesIn(project), 'plan')))?.movedTo).toBe('/plan/')
+})
+
+it('lists a reference to a copy this machine does not have as unavailable, and its address says why', async () => {
+  const { dir, root } = await home()
+  const global = join(dir, 'global')
+  await writeStub(
+    global,
+    'notes',
+    {
+      title: 'Notes',
+      pages: [],
+      ref: { scope: 'project', repo: 'github.com/owner/elsewhere', slug: 'notes' },
+    },
+    anything,
+  )
+  await writeStub(
+    global,
+    'scratch',
+    {
+      title: 'Scratch',
+      pages: [],
+      ref: { scope: 'local', machineId: 'another', machine: 'other-mac', slug: 'scratch' },
+    },
+    anything,
+  )
+  const listed = await allPages(root, global, dir)
+  expect(listed.map((page) => [page.title, page.unavailable])).toEqual([
+    [
+      'Notes',
+      'In owner/elsewhere, which is not checked out on this machine; clone it to open the page.',
+    ],
+    ['Scratch', 'Local to other-mac; open it there.'],
+  ])
+  const server = await serving(root, global, dir)
+  const page = await get(server.port()!, '/_global/notes/index.html')
+  expect([page.status, page.body]).toEqual([404, `Notes: ${listed[0].unavailable}`])
+})
+
+it('refuses to move a page onto another page of the same slug, keeps its source stamp, and lists a malformed reference as unavailable', async () => {
+  const { dir, root, source } = await home()
+  await mkdir(source, { recursive: true })
+  await writeFile(join(source, 'index.html'), 'local')
+  const global = join(dir, 'global')
+  const other = join(dir, 'other')
+  await mkdir(other)
+  await writeFile(join(other, 'index.html'), 'global')
+  await copyInto(root, source, 'plan', {
+    title: 'Local plan',
+    scope: 'local',
+    source,
+  })
+  await copyInto(global, other, 'plan', { title: 'Global plan', scope: 'global' })
+  const at = { root, global, userHome: dir, projectRoot: join(dir, 'none') }
+  await expect(movePage(at, '/plan/', 'global')).rejects.toThrow(
+    'plan in global is already another page',
+  )
+  expect(await readFile(join(global, 'plan/index.html'), 'utf8')).toBe('global')
+
+  await copyInto(root, source, 'notes', {
+    title: 'Notes',
+    scope: 'local',
+    source,
+  })
+  const { stamp } = (await readMeta(join(root, 'notes')))!
+  await movePage(at, '/notes/', 'global')
+  expect((await readMeta(join(global, 'notes')))?.stamp).toBe(stamp)
+
+  await writeStub(
+    global,
+    'bad',
+    {
+      title: 'Bad',
+      pages: [],
+      ref: { scope: 'project', slug: 'x' } as never,
+    },
+    anything,
+  )
+  const bad = (await allPages(root, global, dir)).find((page) => page.slug === 'bad')
+  expect(bad?.unavailable).toContain(join(global, 'bad/.artifact.json'))
+})
+
+it('refuses to take over the address another project holds through a reference', async () => {
+  const { dir, root, source } = await home()
+  await mkdir(source, { recursive: true })
+  await writeFile(join(source, 'index.html'), 'mine')
+  const global = join(dir, 'global')
+  const ref = { scope: 'project', repo: 'github.com/owner/other', slug: 'plan' } as const
+  await writeStub(global, 'plan', { title: 'Their plan', pages: [], ref }, anything)
+  await copyInto(root, source, 'plan', { title: 'My plan', scope: 'local' })
+  const at = { root, global, userHome: dir, projectRoot: join(dir, 'none') }
+  for (const taking of [
+    setAvailable(at, '/plan/', ['local', 'global']),
+    movePage(at, '/plan/', 'global'),
+  ])
+    await expect(taking).rejects.toThrow('Their plan')
+  expect((await readMeta(join(global, 'plan')))?.ref).toEqual(ref)
 })
