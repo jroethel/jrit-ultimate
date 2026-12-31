@@ -28,7 +28,13 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
-import watchdog, { diagnose, RETRY_DELAYS_MS, WAKE_POLL_MS } from '../server.ts'
+import watchdog, {
+  AFTER_RESET_MS,
+  diagnose,
+  RESET_WITHIN_MS,
+  RETRY_DELAYS_MS,
+  WAKE_POLL_MS,
+} from '../server.ts'
 import { createWake, SETTLE_MS, TICK_MS } from '../wake.ts'
 import { LEFT_OUT, REFUSAL_HINT } from '../refusal.ts'
 import { Recover, WatchdogApi } from '../api.ts'
@@ -40,6 +46,7 @@ import { Workspaces } from '../../workspaces/workspaces.ts'
 import { Branches } from '../../workspaces/api.ts'
 import { concludedIn } from '../../conversations/projection.ts'
 import { Metadata } from '../../../server/metadata.ts'
+import { UiState } from '../../../shared/ui-state.ts'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -327,8 +334,9 @@ async function fixture(
       await open()
     },
     detach: lifecycle.close,
-    reopen: async () => {
+    reopen: async (downFor = 0) => {
       await close()
+      now += downFor
       harness = await Harness.open(storage, options, context)
       await open()
     },
@@ -593,8 +601,10 @@ it('continues at once, without a delay, when a recover provider says it recovere
     },
     true,
     undefined,
-    async (_tx, _id, message) => {
+    async (tx, id, message) => {
       asked.push(message)
+      // Pi refuses table reads after the first table write in a commit, and a provider that moves the run writes one.
+      await tx.appendEntry(id, { kind: 'models.reason', data: { reason: 'failover' } })
       return true
     },
   )
@@ -1600,3 +1610,128 @@ it('counts a bash call that was refused before it ran', async () => {
   await until(async () => (await f.entries()).length === 1)
   expect(looping.requests()).toBe(3)
 })
+
+const limitUntil = (at: number) =>
+  `Claude Code usage limit reached (five_hour), resets at ${new Date(at).toISOString()}: quota exceeded`
+const settledTasks = (f: Awaited<ReturnType<typeof fixture>>) =>
+  until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+
+/** Runs stop on a usage limit that resets `resetsIn` ms from now; every answer before `limitedFor` hits it. */
+async function limited(
+  resetsIn: number,
+  limitedFor = resetsIn,
+  recover?: RecoverService['recover'],
+) {
+  const seen: string[] = []
+  const f: Awaited<ReturnType<typeof fixture>> = await fixture(
+    (transcript) => {
+      const text = inputText(transcript)
+      if (text.startsWith('[run failed]')) return fauxAssistantMessage('ok')
+      seen.push(text)
+      return f.now() < start + limitedFor
+        ? error(limitUntil(start + resetsIn))
+        : fauxAssistantMessage('recovered')
+    },
+    true,
+    undefined,
+    recover,
+  )
+  const start = f.now()
+  const branch = await f.conversation('Limited')
+  await (await f.submit(branch, 'fail')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  const hint = async (index = 0) => ((await f.entries())[index].data as { hint: string }).hint
+  return { f, branch, seen, hint }
+}
+
+// A run stopped minutes before its limit reset, and sat for hours until the user wrote.
+it('continues a run once after its usage limit resets, across a restart, and says so on the card', async () => {
+  const { f, branch, seen, hint } = await limited(2 * HOURS)
+  expect(await hint()).toContain('continues by itself once')
+  expect((await f.sleeping()).state).toMatchObject({
+    until: f.now() + 2 * HOURS + AFTER_RESET_MS,
+    checkpoint: { phase: 'wait' },
+  })
+  await f.reopen()
+  f.advance(2 * HOURS + AFTER_RESET_MS - 1)
+  await f.harness.waitForIdle(context)
+  expect(seen).toEqual(['fail'])
+  f.advance(1)
+  await until(async () => seen.length === 2)
+  await settledTasks(f)
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect(seen[1]).toContain('Your previous run stopped with a provider error')
+  expect(await continuations(f, branch)).toHaveLength(1)
+  expect(await f.entries()).toHaveLength(1)
+})
+
+it('continues after the reset when the recover provider was asked and chose to leave the run where it is', async () => {
+  const asked: string[] = []
+  const { f, branch, seen, hint } = await limited(HOURS, HOURS, async (_tx, _id, message) => {
+    asked.push(message)
+    return false
+  })
+  expect(asked).toHaveLength(1)
+  expect(await hint()).toContain('continues by itself once')
+  await f.sleeping()
+  f.advance(HOURS + AFTER_RESET_MS)
+  await until(async () => seen.length === 2)
+  await settledTasks(f)
+  expect(asked).toHaveLength(1)
+  expect(await continuations(f, branch)).toHaveLength(1)
+})
+
+it('continues after a reset that passed while the host was down', async () => {
+  const { f, seen } = await limited(HOURS)
+  await f.sleeping()
+  await f.reopen(10 * HOURS)
+  await until(async () => seen.length === 2)
+  await settledTasks(f)
+})
+
+it('asks for the user when the continued run hits a usage limit again', async () => {
+  const { f, branch, seen, hint } = await limited(HOURS, 5 * HOURS)
+  await f.sleeping()
+  f.advance(HOURS + AFTER_RESET_MS)
+  await until(async () => (await f.entries()).length === 2)
+  await settledTasks(f)
+  expect(await hint(1)).toContain('Resume this conversation with a message then')
+  f.advance(10 * HOURS)
+  await f.harness.waitForIdle(context)
+  expect(seen).toHaveLength(2)
+  expect(await continuations(f, branch)).toHaveLength(1)
+})
+
+it('asks for the user at once when the reset is more than six hours away', async () => {
+  const { f, seen, hint } = await limited(RESET_WITHIN_MS + 1)
+  expect(await hint()).toContain('Resume this conversation with a message then')
+  await settledTasks(f)
+  f.advance(RESET_WITHIN_MS + 2 * AFTER_RESET_MS)
+  await f.harness.waitForIdle(context)
+  expect(seen).toEqual(['fail'])
+})
+
+it.each(['got a new input', 'moved to another model', 'was concluded'])(
+  'does not continue after the reset when the conversation %s',
+  async (meanwhile) => {
+    const { f, branch, seen } = await limited(
+      HOURS,
+      meanwhile === 'got a new input' ? 0.5 * HOURS : HOURS,
+    )
+    await f.sleeping()
+    f.advance(0.5 * HOURS)
+    if (meanwhile === 'got a new input') await (await f.submit(branch, 'go on')).wait(context)
+    await f.harness.commit(async (tx) => {
+      if (meanwhile === 'moved to another model')
+        await configure(tx, branch, { model: { provider: 'faux', modelId: 'faux-2' } })
+      if (meanwhile === 'was concluded')
+        (await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded'] = [branch]
+    }, context)
+    f.advance(HOURS)
+    await settledTasks(f)
+    await f.harness.waitForIdle(context)
+    expect(seen).toEqual(meanwhile === 'got a new input' ? ['fail', 'go on'] : ['fail'])
+    expect(await continuations(f, branch)).toHaveLength(0)
+  },
+)
