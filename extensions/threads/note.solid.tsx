@@ -38,13 +38,14 @@ export const NoteRow = renderEntry(NoteEntry, function ThreadNoteRow(props) {
   const posted = () => {
     const data = props.entry.data
     return data.event === 'started' && data.message
-      ? { thread: data.thread, title: data.title, message: data.message }
+      ? { thread: data.thread, title: data.title, message: data.message, about: data.about }
       : undefined
   }
   return (
     <Show when={posted()} fallback={<NoteLine entry={props.entry} />}>
       {(started) => (
         <Posted
+          about={started().about}
           entry={props.entry}
           message={started().message}
           thread={started().thread}
@@ -59,6 +60,7 @@ function Posted(props: {
   entry: EntryRecord
   thread: ConversationId
   title?: string
+  about?: string
   message: { text: string; images?: { data: string; mimeType: string }[] }
 }) {
   const summary = useConversationSummary(() => props.thread)
@@ -105,6 +107,13 @@ function Posted(props: {
         <div class="flex min-w-0 max-w-full flex-col gap-2 px-3.5 py-2.5 text-[0.875rem] leading-relaxed">
           <Show when={props.message.text}>
             {(text) => <UserText at={timestamp()} text={text()} />}
+          </Show>
+          <Show when={props.about}>
+            {(about) => (
+              <p class="truncate font-mono text-[0.6875rem] text-muted-foreground">
+                about {about()} · starts without this chat’s history
+              </p>
+            )}
           </Show>
           <Show when={props.message.images?.length}>
             <div class="flex flex-wrap gap-2">

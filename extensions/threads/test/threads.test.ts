@@ -447,3 +447,42 @@ it('a thread that compacted its own history is told its own number again', async
   await server.harness.waitForIdle(context)
   expect(requests.at(-1)!.messages.some((m) => m.content === own)).toBe(true)
 })
+
+it('starts a thread about something without the source history, with its tools, and reports back like any thread', async () => {
+  const { server, requests, entries, ultimate } = await fixture()
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: 'plan the thing' })
+  await server.harness.waitForIdle(context)
+  const started = await post(server, '/api/extensions/threads/actions/start', {
+    args: {
+      source: ultimate,
+      text: 'is it done?',
+      about: { title: 'Release plan', text: '> Published page: Release plan' },
+    },
+  })
+  const thread = started.data.result.id as ConversationId
+  await until(async () =>
+    (await entries(thread)).some((e) => e.conversationId === thread && e.kind === 'pi.assistant'),
+  )
+  await server.harness.waitForIdle(context)
+  const request = JSON.stringify(
+    requests.findLast((r) => JSON.stringify(r.messages).includes('is it done?'))!.messages,
+  )
+  expect(request).not.toContain('plan the thing')
+  expect(request).toContain('> Published page: Release plan')
+  expect(request).toContain('You start without')
+  const toolsOf = async (id: ConversationId) =>
+    (await (await server.harness.conversation(id, context))!.agent(context)).tools.map(
+      (tool) => tool.name,
+    )
+  expect(await toolsOf(thread)).toEqual(await toolsOf(ultimate))
+  await post(server, '/api/extensions/conversations/actions/conclude', { args: { ids: [thread] } })
+  const notes = async () =>
+    (await entries(ultimate)).filter((e) => e.kind === 'threads.note').map((e) => e.data)
+  await until(async () => (await notes()).length === 2)
+  expect(await notes()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ event: 'started', about: 'Release plan' }),
+      expect.objectContaining({ event: 'closed', thread }),
+    ]),
+  )
+})

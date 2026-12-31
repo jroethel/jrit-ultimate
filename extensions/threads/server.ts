@@ -8,6 +8,7 @@ import {
   GenerationTask,
   hook,
   ProviderDoc,
+  ResetEntry,
 } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { parseConversationId, parseEntryId } from '../../lib/ids.shared.ts'
@@ -36,17 +37,26 @@ const OPENING_CHARS = 2000
 type Image = { data: string; mimeType: string }
 
 function startArgs(args: unknown) {
-  const { source, at, text, images } = (args ?? {}) as Record<string, unknown>
+  const { source, at, text, images, about } = (args ?? {}) as Record<string, unknown>
   if (typeof source !== 'number') throw new Error('Expected { source: <conversation id>, text }')
   if (typeof text !== 'string' || (!text.trim() && !Array.isArray(images)))
     throw new Error('A thread starts with a message: pass text')
   if (at !== undefined && typeof at !== 'number') throw new Error('at must be an entry id')
   return {
+    about: aboutOf(about),
     source: parseConversationId(source),
     at: at === undefined ? undefined : parseEntryId(at),
     text,
     images: Array.isArray(images) ? (images as Image[]) : [],
   }
+}
+
+function aboutOf(about: unknown) {
+  if (about === undefined) return undefined
+  const { title, text } = (about ?? {}) as Record<string, unknown>
+  if (typeof title !== 'string' || !title.trim() || typeof text !== 'string' || !text.trim())
+    throw new Error('about takes { title, text }: what a thread without the history is about')
+  return { title, text }
 }
 
 function requireStandingAgent(source: ConversationId, label: string | undefined) {
@@ -69,6 +79,7 @@ export const actions = {
       requireStandingAgent(input.source, (await tx.doc(host.metadata, input.source)).label)
       const at = await answerIncludingClosingToolResults(tx, input.source, answer)
       const fork = await host.need(LineageApi).fork(tx, input.source, at)
+      if (input.about) await tx.appendEntry(ResetEntry, fork.id, { head: 'self' })
       const { model, thinkingLevel } = await tx.doc(AgentDoc, input.source)
       await configure(tx, fork.id, { model: model ?? null, thinkingLevel: thinkingLevel ?? null })
       const root = (await tx.doc(Thread, input.source)).root ?? input.source
@@ -86,6 +97,7 @@ export const actions = {
           source: input.source,
           at,
           ...(input.text.trim() ? { text: input.text.trim().slice(0, OPENING_CHARS) } : {}),
+          ...(input.about ? { about: input.about.title } : {}),
         },
         {
           conversationId: fork.id,
@@ -93,12 +105,13 @@ export const actions = {
           background: true,
         },
       )
+      const opening = [input.text, input.about?.text].filter((part) => part?.trim()).join('\n\n')
       const content = input.images.length
         ? [
-            ...(input.text.trim() ? [{ type: 'text' as const, text: input.text }] : []),
+            ...(opening ? [{ type: 'text' as const, text: opening }] : []),
             ...input.images.map((image) => ({ type: 'image' as const, ...image })),
           ]
-        : input.text
+        : opening
       await host.need(ConversationsApi).submitAfter(tx, fork.id, {
         type: 'write',
         requestId: 'threads:told',
@@ -108,14 +121,22 @@ export const actions = {
             source: input.source,
             at,
             ...(input.at === undefined ? {} : { replyTo: input.at }),
+            ...(input.about ? { fresh: true as const } : {}),
           },
-          model: [{ role: 'user', content: startText(input.source), timestamp: Date.now() }],
+          model: [
+            {
+              role: 'user',
+              content: startText(input.source, !!input.about),
+              timestamp: Date.now(),
+            },
+          ],
         },
       })
       await note(host, tx, input.source, {
         thread: fork.id,
         event: 'started',
         title: oneLine(input.text),
+        ...(input.about ? { about: input.about.title } : {}),
         ...(input.at === undefined
           ? {
               message: {
@@ -144,8 +165,12 @@ export const actions = {
   }),
 }
 
-const startText = (source: ConversationId) =>
-  `You are now a thread of #${source}: the user forked it at this point to take one question further. You know everything #${source} knew up to here; #${source} carries on without seeing this thread. You can do everything #${source} can. Branches you start belong to this thread and report here; #${source} gets a one-line note when you start one, when it lands and when the thread ends, and reads this thread with ultimate.entries when it needs more. When the user ends the thread (End in its window or on its sidebar row), your branches report to #${source}.`
+const startText = (source: ConversationId, fresh: boolean) =>
+  `You are now a thread of #${source}: ${
+    fresh
+      ? `the user started it to talk about one thing, named in their first message. You start without #${source}'s history: you don't know what it and the user discussed. When a question needs that, look it up with ultimate.search and ultimate.entries(${source}), and the project's memory. #${source}`
+      : `the user forked it at this point to take one question further. You know everything #${source} knew up to here; #${source}`
+  } carries on without seeing this thread. You can do everything #${source} can. Branches you start belong to this thread and report here; #${source} gets a one-line note when you start one, when it lands and when the thread ends, and reads this thread with ultimate.entries when it needs more. When the user ends the thread (End in its window or on its sidebar row), your branches report to #${source}.`
 
 const hasPromptCacheKey = (payload: unknown): payload is Record<string, unknown> =>
   typeof payload === 'object' &&
@@ -184,7 +209,7 @@ async function note(host: ExtensionHost, tx: Tx, source: ConversationId, data: T
   const thread = `#${data.thread}${'title' in data && data.title ? ` · ${data.title}` : ''}`
   const text =
     data.event === 'started'
-      ? `Thread ${thread} started; the user talks to it there. Read its latest entries, without the history before the fork, with (await ultimate.entries(${data.thread})).filter((e) => e.id > ${(await tx.doc(Thread, data.thread)).at}).`
+      ? `Thread ${thread} started${data.about ? ` about "${data.about}", without your history` : ''}; the user talks to it there. Read its latest entries, without the history before the fork, with (await ultimate.entries(${data.thread})).filter((e) => e.id > ${(await tx.doc(Thread, data.thread)).at}).`
       : data.event === 'branched'
         ? `Thread ${thread} started branch #${data.branch}${data.title ? ` · ${data.title}` : ''}.`
         : data.event === 'landed'
@@ -235,7 +260,7 @@ function parseThreadSummary(text: string): { summary?: string; feature?: string 
 function summaryTask(host: ExtensionHost) {
   const done = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
   return defineTask<
-    { source: ConversationId; at: EntryId; text?: string },
+    { source: ConversationId; at: EntryId; text?: string; about?: string },
     { phase: 'summarize' },
     null
   >({
@@ -251,9 +276,12 @@ function summaryTask(host: ExtensionHost) {
           if (!chosen) return runtime.commit(() => done, ctx)
           model = await runtime.memo('model', chosen, ctx)
         }
-        const transcript = await host
-          .harness()
-          .commit((tx) => sourceTranscript(tx, task.input.source, task.input.at), ctx)
+        const { about } = task.input
+        const transcript = about
+          ? `(none: the thread starts without it and is about "${about}")`
+          : await host
+              .harness()
+              .commit((tx) => sourceTranscript(tx, task.input.source, task.input.at), ctx)
         const opening = task.input.text?.trim()
         const promptInput = [
           ...(opening
@@ -286,7 +314,7 @@ function summaryTask(host: ExtensionHost) {
           await conversations.accountResponse(tx, runtime.conversationId, response)
           if (response?.stopReason === 'stop' && response.text.trim()) {
             const parsed = parseThreadSummary(response.text)
-            if (parsed.summary)
+            if (parsed.summary && !about)
               (await tx.doc(Thread, runtime.conversationId)).summary = parsed.summary
             if (parsed.feature)
               await conversations.setFeature(tx, runtime.conversationId, parsed.feature)

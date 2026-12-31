@@ -86,5 +86,9 @@ export function HandoffReset(props: SolidEntryProps) {
   const transcript = useTranscript()
   const inHandoff = () =>
     handoffOf(transcript(), props.entry.conversationId)?.reset.id === props.entry.id
-  return <Show when={!inHandoff()}>{props.core}</Show>
+  const startsThread = () => {
+    const start = handoffOf(transcript(), props.entry.conversationId, true)
+    return start !== undefined && props.entry.id < start.reset.id
+  }
+  return <Show when={!inHandoff() && !startsThread()}>{props.core}</Show>
 }

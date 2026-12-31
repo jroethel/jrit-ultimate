@@ -23,6 +23,7 @@ import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmente
 import { Toggle, ToggleGroup } from '@/components/ui/toggle.solid.tsx'
 import {
   Header,
+  Provided,
   ROOT,
   Sidebar,
   api,
@@ -71,6 +72,7 @@ import {
   expiryOf,
   groupArtifacts,
   inScope,
+  isAt,
   keyOf,
   scopeFilters,
   scopeHint,
@@ -83,6 +85,7 @@ import { SearchBox, useDone } from './chrome.solid.tsx'
 import { ChoiceMenu, FilterChips, Fit, chip } from './fit.solid.tsx'
 import { asLayout, asView, dayWord, overTailnet } from './items.web.ts'
 import type { Layout, View } from './items.web.ts'
+import { ArtifactActions, ArtifactDetails } from './points.web.ts'
 import { ReadAction } from './refs.ts'
 import { LIST, READING, ResizeHandle, createWidth } from './resize.solid.tsx'
 
@@ -577,6 +580,9 @@ function Reading(props: {
                 Open on canvas
               </Button>
             </Show>
+            <Show when={!props.page.unavailable}>
+              <Provided point={ArtifactActions} input={{ page: props.page }} />
+            </Show>
             <Show when={props.page.conversation}>
               {(id) => (
                 <Button
@@ -598,6 +604,7 @@ function Reading(props: {
           <Show when={!props.page.unavailable}>
             <Location onChanged={props.onMoved} page={props.page} />
           </Show>
+          <Provided point={ArtifactDetails} input={{ page: props.page, now: props.now }} />
           <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-border/60 pt-5 font-mono text-[0.75rem]">
             <Show when={props.page.desktop}>
               {(desktop) => (
@@ -728,7 +735,7 @@ export function ArtifactsSurface() {
   const now = useNow(60_000)
   const { view, grouping, layout } = useArtifactView()
   const board = () => view() === 'board'
-  const current = createMemo(() => rows().find((page) => keyOf(page) === selected()?.key))
+  const current = createMemo(() => rows().find((page) => isAt(page, selected()?.key)))
   const reading = () => !!current() && !!selected()?.open
   const groups = createMemo(() => groupArtifacts(rows(), phone() ? 'time' : grouping(), now()))
   const listWidth = createWidth({ ...LIST, key: 'ext.done.artifacts.listWidth' }, () => 'right')
@@ -842,7 +849,7 @@ export function ArtifactsSurface() {
                   {(page) => (
                     <Card
                       board={board()}
-                      current={!phone() && !!selected()?.open && keyOf(page()) === selected()?.key}
+                      current={!phone() && !!selected()?.open && isAt(page(), selected()?.key)}
                       now={now()}
                       page={page()}
                       removal={removal}

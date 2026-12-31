@@ -55,6 +55,7 @@ import {
   useThreadFeature,
   useThreadsByEntry,
   useOpenThread,
+  useShowThread,
 } from './state.solid.tsx'
 
 const isStandingAgent = (label: string | undefined) => label === 'agent'
@@ -172,7 +173,7 @@ function TodoThreadAction(props: {
   prompt: string
   run: (action: Promise<unknown>) => Promise<unknown>
 }) {
-  const { open } = useOpenThread()
+  const show = useShowThread()
   const [busy, setBusy] = createSignal(false)
   const start = async (source: string, text: string) => {
     if (busy()) return
@@ -182,11 +183,7 @@ function TodoThreadAction(props: {
       const { id: thread } = await writingAs(source, () =>
         api.action(StartAction, { source: id, text }),
       )
-      writingAs(source, () => {
-        showSurface('agent')
-        switchConversation(id)
-        open(id, { thread })
-      })
+      writingAs(source, () => show(id, thread))
     } finally {
       setBusy(false)
     }
@@ -435,6 +432,7 @@ const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
             showSurface('agent')
             switchConversation(source)
           }}
+          fresh={props.entry.data.fresh}
           source={found().source}
           summary={found().summary}
         />

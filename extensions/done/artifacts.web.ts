@@ -46,6 +46,10 @@ export const asArtGrouping = (stored: unknown): ArtGrouping =>
 
 export const keyOf = (page: ArtifactPage) => page.path
 
+export const isAt = (page: ArtifactPage, address: string | undefined) =>
+  address !== undefined &&
+  (page.path === address || Object.values(page.addresses).includes(address))
+
 export const availableWords = (page: ArtifactPage) =>
   scopes.filter((scope) => page.available.includes(scope)).map((scope) => scopeWord[scope])
 

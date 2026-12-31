@@ -4,6 +4,7 @@ import { cloudConfig } from './cloud.ts'
 import { projectIdentity } from './project-identity.ts'
 import { readSettings, userSettingsPath } from './settings.ts'
 import type { ExtensionHost } from '../server/extensions.ts'
+import { SOURCE_HEADER } from '../shared/protocol.ts'
 
 export const REMOTE_BYTES = 1024 * 1024
 
@@ -156,4 +157,28 @@ export async function postAction(
     )
   if (!response.ok) throw new Error(`${target.label}: ${body.error ?? response.status}`)
   return body.result
+}
+
+export async function submitAsPerson(
+  target: { url: string; label: string },
+  conversation: number,
+  text: string,
+) {
+  const response = await fetch(`${target.url}/api/conversations/${conversation}/submit`, {
+    method: 'POST',
+    headers: {
+      Origin: new URL(target.url).origin,
+      'Content-Type': 'application/json',
+      [SOURCE_HEADER]: 'person',
+    },
+    body: JSON.stringify({ text, whenBusy: 'followUp' }),
+    signal: AbortSignal.timeout(30_000),
+  }).catch((error: unknown) => {
+    throw new Error(`${target.label} did not answer at ${target.url}: ${String(error)}`)
+  })
+  if (!response.ok)
+    throw new Error(
+      `${target.label} refused the prompt (${response.status}): ${(await response.text()).slice(0, 300)}`,
+    )
+  await response.body?.cancel()
 }
