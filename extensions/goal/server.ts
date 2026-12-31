@@ -131,7 +131,7 @@ export function noteText(goal: Goal, reminded = false) {
       : []),
     ...(reminded
       ? [
-          "This is the goal reminder: check that the goal's branches are moving, the lander queue, reactor lag and watchdog cards. Nudge or fix what is stuck and record a decide only when you changed something; otherwise end the turn quietly.",
+          "This is the goal reminder: check that the goal's branches are moving, the lander queue, reactor lag and watchdog cards. Nudge or fix what is stuck and record a decide only when you changed something. When you find nothing to report, end the turn with no text at all, not even a line that says so.",
         ]
       : []),
   ].join('\n\n')
