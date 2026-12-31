@@ -1683,11 +1683,12 @@ it('continues after the reset when the recover provider was asked and chose to l
 })
 
 it('continues after a reset that passed while the host was down', async () => {
-  const { f, seen } = await limited(HOURS)
+  const { f, branch, seen } = await limited(HOURS)
   await f.sleeping()
   await f.reopen(10 * HOURS)
   await until(async () => seen.length === 2)
   await settledTasks(f)
+  expect(await continuations(f, branch)).toHaveLength(1)
 })
 
 it('asks for the user when the continued run hits a usage limit again', async () => {
