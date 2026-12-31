@@ -8,7 +8,7 @@ description: Generate a Floorplan code map (one navigable standalone HTML page w
 [Floorplan](https://github.com/haydenschmitty/floorplan) draws a map from the code itself: its scripts scan the
 repository (files, imports, HTTP routes), you write `architecture.json` (the parts, the flows, the tour) and a name
 and description per file, and its `build` validates both against the scan and renders one page with zoom levels
-from parts down to files. This skill wraps a local checkout of it. Nothing is installed, nothing is written into
+from parts down to files. This skill wraps a local checkout of it. Nothing is installed, the tool writes nothing into
 the mapped repository, and no agent CLI is wired into the page.
 
 ## Before you start
@@ -147,6 +147,29 @@ locale; the page's own chrome stays English, and the plain-language check only k
    desktop link at `width: 1600` and a `path` outside the set folder: the top board at `<name>.html#tour=0` (`tour=0` keeps the first-visit tour
    from covering it) and one node from inside at `<name>.html#tour=0&v=n%3A<node id>`. Check that a reader of the
    chosen audience could say from the board what the parts are and how they connect.
+
+## Rebuild a map
+
+The names and descriptions people wrote live only in `floorplan/descriptions/*.json`. A build without them succeeds
+and shows generated names instead, without a warning, so they are kept and counted:
+
+1. **Keep the sources.** After every build you hand over, copy `floorplan/architecture.json` and the whole
+   `floorplan/descriptions/` folder (one part can be split over several files, `<key>--1.json`, `<key>--2.json`)
+   side by side into the project the map was made for, and commit them together. Copy them out: Floorplan writes a
+   `floorplan/.gitignore` that ignores its whole folder.
+2. **Copy them in first.** Before the scan, put both back as `floorplan/architecture.json` and
+   `floorplan/descriptions/` in the set folder. When they were never committed, take them from the last set folder;
+   when that is gone too, say so before you rebuild: the texts have to be written again.
+3. **Compare the counts.** Before the build, count the texts, files and routes together:
+
+   ```bash
+   cat floorplan/descriptions/*.json | grep -c '"description": *"[^"]'
+   ```
+
+   After it, add up the described files and routes in `build.txt` (`DESCRIPTIONS  files 85/90 · routes 4/4` is 89).
+   The sum may be lower only by what the build warns about: described files that `no longer exist or aren't included`
+   and routes that `no longer match`. A renamed file's text moves to its new path in the same JSON file. Find
+   anything else that is missing before you export, and give both numbers in your report.
 
 ## Hand it over
 
