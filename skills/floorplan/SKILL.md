@@ -153,8 +153,8 @@ locale; the page's own chrome stays English, and the plain-language check only k
 Produced HTML is shared as a link, not only as a path. Call `publish` with the exported HTML file (never the set
 folder: its `floorplan/` working files name absolute local paths), a title and a slug: it gets an address that
 outlives your conversation and restarts, and that the user can open on their phone over the tailnet; publishing the
-same slug again replaces it and keeps the address. Give one Markdown link to the map, desktop and tailnet, one per
-node worth opening directly (`#v=n%3A<node id>`), then the set folder's absolute path. Say what to click: double-click a part to go inside it, **Flows** for the walkthroughs, **Start here** for
+same slug again replaces it and keeps the address. Give one Markdown link to the map, the tailnet link before the
+desktop one, one per node worth opening directly (`#v=n%3A<node id>`), then the set folder's absolute path. Say what to click: double-click a part to go inside it, **Flows** for the walkthroughs, **Start here** for
 the tour, and the filter icon beside it → **Show technical detail** for developer terms and exports on a layman
 map. Only the exported file is for sharing, and it still carries the "Made with Floorplan" badge
 and every file path and description.

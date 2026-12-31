@@ -299,7 +299,7 @@ export default function artifacts(host: ExtensionHost) {
       defineTool({
         name: 'publish',
         description:
-          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?, keep?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped; a `brand: elucid-flow` line at its top gives it that brand pack's look); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is local (default: this machine only), global (synced to the user's other machines) or project (copied into your checkout's .ultimate/artifacts/ for you to commit, so it travels with the repo; never for private content in a public repo). Publishing the same slug again replaces the content and keeps the address. A local page expires 30 days (the user's setting) after it was last published and goes to the trash; publishing it again restarts the days. keep: true exempts it: pass it only when the user asked to keep the page or a lasting record links to it. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the desktop link and, when mapped, the tailnet link: hand the user those, never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it.",
+          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?, keep?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped; a `brand: elucid-flow` line at its top gives it that brand pack's look); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is local (default: this machine only), global (synced to the user's other machines) or project (copied into your checkout's .ultimate/artifacts/ for you to commit, so it travels with the repo; never for private content in a public repo). Publishing the same slug again replaces the content and keeps the address. A local page expires 30 days (the user's setting) after it was last published and goes to the trash; publishing it again restarts the days. keep: true exempts it: pass it only when the user asked to keep the page or a lasting record links to it. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the tailnet link, which opens on the user's phone too, then the desktop link, which works only on this machine: hand the user both in that order (the desktop link alone when there is no tailnet link), never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it.",
         ...safeToRerun(
           'a rerun copies the same files again into the same slug and returns the same links',
         ),
@@ -366,10 +366,13 @@ export default function artifacts(host: ExtensionHost) {
                 ]
               : []),
             ...brands.map((brand) => `Brand: ${brand}`),
-            `Desktop: ${desktop}`,
-            tailnet
-              ? `Tailnet: ${tailnet}`
-              : `Tailnet: none${links.tailnetError ? ` (${links.tailnetError})` : ' (Tailscale is off or not ready)'}; the desktop link works.`,
+            ...(tailnet ? [`Tailnet: ${tailnet}`] : []),
+            `Desktop (works only on this machine): ${desktop}`,
+            ...(tailnet
+              ? []
+              : [
+                  `Tailnet: none${links.tailnetError ? ` (${links.tailnetError})` : ' (Tailscale is off or not ready)'}; the desktop link works.`,
+                ]),
             ...(skipped.length ? [`Skipped: ${skipped.join(', ')}`] : []),
           ]
           return { output: [{ type: 'text', text: lines.join('\n') }] }
