@@ -869,6 +869,24 @@ it('tests a rate-limited provider with one request after six minutes and plays w
   expect((await f.action('state')).paused).toBe(false)
 })
 
+it('counts a provider whose test request stalled as out too', async () => {
+  const f = await fixture()
+  const stalled = 'Model stream stalled: faux/faux-1 sent nothing for 300 s'
+  f.prepared.faux!.setResponses([
+    limitedAnswer,
+    () => fauxAssistantMessage('', { stopReason: 'error', errorMessage: stalled }),
+  ])
+  const { root } = await f.open()
+  const submission = await root.submit({ type: 'input', content: 'go' }, context)
+  await until(async () => (await f.action('state')).limit !== undefined)
+  await until(() => f.waiting() === 1)
+  const { since } = await f.action('state')
+  await probeHeld(f.host, () => since! + PROBE_AFTER_MS + MINUTES)
+  expect(f.held()).toBe(true)
+  expect((await f.action('state')).held).toEqual(['faux'])
+  expect(await submission.wait(context)).toMatchObject({ status: 'unanswered', detail: stalled })
+})
+
 it('names a provider whose test request is limited too as out, keeps holding it, and tests it once', async () => {
   const f = await fixture()
   f.prepared.faux!.setResponses([limitedAnswer, limitedAnswer, answeredWith('done')])

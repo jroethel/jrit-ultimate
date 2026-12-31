@@ -1,7 +1,6 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, Cursor, SubmissionId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import type { ProbeResult } from '../../server/model-gate.ts'
 import { activeTasks } from '../../lib/active-tasks.ts'
 import { onCommit } from '../../lib/commits.ts'
@@ -238,28 +237,28 @@ async function probe(host: Host, provider: string, now: () => number) {
     do result = await host.modelGate.probe(provider)
     while (typeof result === 'object' && result.stopReason === 'aborted')
     if (result === undefined) return
-    const stillLimited = typeof result === 'object' && isRetryableAssistantError(result)
-    await serializePause(host, () => settleProbe(host, provider, stillLimited, now()))
+    const failed = typeof result === 'object' && result.stopReason === 'error'
+    await serializePause(host, () => settleProbe(host, provider, failed, now()))
   } finally {
     running.delete(provider)
   }
   rearm(host, await read(host))
 }
 
-async function settleProbe(host: Host, provider: string, stillLimited: boolean, now: number) {
+async function settleProbe(host: Host, provider: string, failed: boolean, now: number) {
   const { held = [], ...before } = await read(host)
   if (!mayProbe(before) || !held.includes(provider)) return
-  if (!stillLimited && held.length === 1) {
+  if (!failed && held.length === 1) {
     await noteRunsThenRelease(host, true)
     return
   }
   await host.harness().commit(async (tx) => {
     const doc = await tx.doc(State, ROOT_CONVERSATION_ID)
     delete doc.probeAt?.[provider]
-    if (stillLimited) doc.out = { ...doc.out, [provider]: now + OUT_MS }
+    if (failed) doc.out = { ...doc.out, [provider]: now + OUT_MS }
     else doc.held = held.filter((other) => other !== provider)
   }, context)
-  if (stillLimited) host.modelGate.giveUp(provider, now + OUT_MS)
+  if (failed) host.modelGate.giveUp(provider, now + OUT_MS)
   else host.modelGate.release(provider)
 }
 
