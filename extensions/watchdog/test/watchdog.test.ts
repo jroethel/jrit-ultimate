@@ -52,6 +52,8 @@ import { Thread } from '../../conversations/api.ts'
 import { concludedIn } from '../../conversations/projection.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { UiState } from '../../../shared/ui-state.ts'
+import { createModelGate } from '../../../server/model-gate.ts'
+import { guardToolArguments, modelTrace } from '../../../server/tool-arguments.ts'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -105,9 +107,19 @@ async function fixture(
     return respond?.(...args) ?? fauxAssistantMessage('ok')
   }
   other.setResponses([routeOther])
+  const modelGate = createModelGate()
+  const trace = modelTrace({
+    begin: () => ({ trace: { traceId: '', spanId: '' }, finish: () => {} }),
+  } as never)
+  registry.install(trace.extension)
   const storage = new MemoryStorage()
   storage.close = async () => {}
-  const options = { models, registry, now: () => now, settings: { retry: { maxRetries: 0 } } }
+  const options = {
+    models: guardToolArguments(models, trace, modelGate),
+    registry,
+    now: () => now,
+    settings: { retry: { maxRetries: 0 } },
+  }
   let harness = await Harness.open(storage, options, context)
   const root = await harness.root(context, { agent: { model } })
   const lifecycle = openers()
@@ -125,6 +137,7 @@ async function fixture(
   const events = eventHost(() => harness, 'test')
   const host = createTestExtensionHost({
     ...services,
+    modelGate,
     emit: events.emit,
     harness: () => harness,
     metadata: Metadata,
@@ -316,6 +329,7 @@ async function fixture(
     root,
     registry,
     host,
+    modelGate,
     starters,
     refusals,
     failures: (since: number) => services.need(WatchdogApi).failures(since),
@@ -2031,4 +2045,99 @@ it('reports a continuation that an extension refuses, once', async () => {
   expect(cards).toHaveLength(1)
   expect(cards[0].data).toMatchObject({ hint: 'It could not be continued: No login' })
   expect(requests).toHaveLength(1)
+})
+
+const waitingAt = (f: Awaited<ReturnType<typeof fixture>>, count: number) =>
+  until(() => f.modelGate.load().faux?.waiting === count)
+const until30 = (f: Awaited<ReturnType<typeof fixture>>) => f.now() + OUTAGE_MS
+
+it('moves the runs that wait for a provider whose test request failed, restarting one that had only read', async () => {
+  const { f, requests, asked } = await moving([reading, 'answer', refuse()], 2)
+  const reader = await f.conversation('Reader')
+  const doer = await f.conversation('Doer')
+  f.registry.install(
+    defineExtension({
+      name: 'holds-after-tools',
+      hooks: [
+        hook(GenerationTask, {
+          afterTools: () => {
+            f.modelGate.hold('faux')
+            return undefined
+          },
+        }),
+      ],
+    }),
+  )
+  const holdAfterFirstTurn = async (id: ConversationId) => {
+    f.modelGate.release('faux')
+    await f.submit(id, 'task')
+    await waitingAt(f, 1)
+  }
+  await holdAfterFirstTurn(reader)
+  f.modelGate.giveUp('faux', until30(f))
+  await until(() => requests.length === 2)
+  await settledAnswer(f)
+  expect(asked).toEqual([{ provider: 'faux', until: until30(f) }])
+  expect(requests[1]).toEqual(['task', expect.stringContaining('start afresh')])
+  expect((await f.entries(reader, 'watchdog.restarted'))[0].data).toMatchObject({
+    from: 'faux/faux-1',
+    to: 'other/faux-1',
+  })
+  await holdAfterFirstTurn(doer)
+  f.modelGate.giveUp('faux', until30(f))
+  await until(() => requests.length === 4)
+  await settledAnswer(f)
+  expect(requests[3].at(-1)).toContain('Continue from where you left off')
+  expect(await continuations(f, reader)).toHaveLength(1)
+  expect(await continuations(f, doer)).toHaveLength(1)
+  expect(await f.entries()).toHaveLength(0)
+})
+
+it('keeps a run waiting that nobody moves, and answers it once the provider is back', async () => {
+  const { f, requests, asked } = await moving([], 0)
+  const branch = await f.conversation('Stays')
+  f.modelGate.hold('faux')
+  const submission = await f.submit(branch, 'task')
+  await waitingAt(f, 1)
+  f.modelGate.giveUp('faux', until30(f))
+  await until(() => asked.length === 1)
+  await waitingAt(f, 1)
+  expect(await f.tasks()).toHaveLength(0)
+  f.modelGate.release('faux')
+  expect((await submission.wait(context)).status).toBe('done')
+  expect(requests).toEqual([['task']])
+})
+
+it('moves a run that starts to wait after the test request failed, also once the host is back', async () => {
+  const { f, requests } = await moving([], 1)
+  const branch = await f.conversation('Late')
+  f.modelGate.hold('faux')
+  f.modelGate.giveUp('faux', until30(f))
+  await f.detach()
+  await f.submit(branch, 'task')
+  await waitingAt(f, 1)
+  await f.open()
+  await until(() => requests.length === 1)
+  await settledAnswer(f)
+  expect(requests[0].at(-1)).toContain('start afresh')
+  expect(await f.entries()).toHaveLength(0)
+})
+
+it('leaves a run waiting that already left a failing provider', async () => {
+  const { f, asked } = await moving(Array(3).fill('fail'), 1, overloaded)
+  const branch = await f.conversation('Left before')
+  f.modelGate.hold('other')
+  await (await f.submit(branch, 'task')).wait(context)
+  for (const delay of RETRY_DELAYS_MS.slice(0, 2)) {
+    await f.sleeping()
+    f.advance(delay)
+    await until(() => asked.length === (delay === RETRY_DELAYS_MS[0] ? 2 : 3))
+  }
+  await until(() => f.modelGate.load().other?.waiting === 1)
+  f.modelGate.giveUp('other', until30(f))
+  for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve))
+  expect(asked).toHaveLength(3)
+  expect(f.modelGate.load().other?.waiting).toBe(1)
+  f.modelGate.release('other')
+  await settledAnswer(f)
 })

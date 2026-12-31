@@ -125,7 +125,7 @@ export function Limit(props: { entry: EntryRecord }) {
           </p>
           <p class="text-[0.75rem] text-muted-foreground">
             {autoPlay()
-              ? `Plays by itself ${autoPlay()} min after the limit, or press Play`
+              ? `One waiting request tests the provider after 6 min; if it is still limited, runs that can move to another model do. Plays by itself ${autoPlay()} min after the limit, or press Play`
               : 'Nothing retries until you press Play'}
             ; held runs then continue where they stopped. A model you switch meanwhile applies on
             Play.

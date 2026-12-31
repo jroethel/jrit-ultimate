@@ -28,6 +28,10 @@ export type PauseDocState = {
   runs?: Record<string, { task: number; input?: number }>
   limit?: RateLimit
   held?: string[]
+  /** When one waiting request of each held provider goes out as a test (ms), until that test has an answer. */
+  probeAt?: Record<string, number>
+  /** Held providers whose test request failed too: until when each counts as out (ms). */
+  out?: Record<string, number>
   /** The user pressed Pause during this pause: it never plays by itself. */
   manual?: boolean
   /**

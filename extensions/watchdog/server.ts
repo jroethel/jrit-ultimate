@@ -24,6 +24,7 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import type { Stuck } from '../../server/model-gate.ts'
 import { rateLimited } from '../../lib/rate-limit.ts'
 import { expiredCredential } from '../../lib/expired-credential.ts'
 import { ConversationsApi, Thread } from '../conversations/api.ts'
@@ -273,6 +274,7 @@ type ReceiptsDocState = {
   highWater?: number
   tasks: Record<string, true>
   pending?: Record<string, true>
+  leaving?: Record<string, { task: number; provider: string; model?: string }>
 }
 
 function pruneReceipts(receipts: ReceiptsDocState) {
@@ -369,6 +371,19 @@ async function treeConcluded(host: ExtensionHost, tx: Tx, id: ConversationId) {
     if (concluded.has(at)) return true
     else at = (await tx.conversation(at))?.owner?.conversationId
   return false
+}
+
+async function answersAnAgent(tx: Tx, inputs: readonly SubmissionRecord[]) {
+  const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+  return inputs.some((input) => {
+    const match = /^board:(\d+)$/.exec(input.requestId ?? '')
+    return (
+      match &&
+      messages.some(
+        (message) => message.id === Number(match[1]) && message.reply && message.from !== 'user',
+      )
+    )
+  })
 }
 
 async function modelOf(tx: Tx, id: ConversationId) {
@@ -648,20 +663,9 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           (inputs !== undefined || (input.entry > info.lower && input.entry <= info.upper)),
       )
       markHandled(receipts, task.id)
-      const messages = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages
-      if (
-        runInputs.some((input) => {
-          const match = /^board:(\d+)$/.exec(input.requestId ?? '')
-          return (
-            match &&
-            messages.some(
-              (message) =>
-                message.id === Number(match[1]) && message.reply && message.from !== 'user',
-            )
-          )
-        })
-      )
-        return
+      const leaving = receipts.leaving?.[task.conversationId]
+      delete receipts.leaving?.[task.conversationId]
+      if (await answersAnAgent(tx, runInputs)) return
       const child = (await tx.conversation(task.conversationId))!
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
       const owner = child.owner?.conversationId
@@ -708,11 +712,14 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
         info.newest &&
         (await tx.doc(LiveDoc, child.id)).run === undefined &&
         !(await actsForUltimate(tx, child.id, ultimate))
-      const before = await modelOf(tx, child.id)
+      const alreadyMoved = leaving?.task === task.id && leaving.provider === provider
+      const before = alreadyMoved ? leaving.model : await modelOf(tx, child.id)
       const out = provider === undefined || until === undefined ? undefined : { provider, until }
-      const recovered = await host.want(Recover)?.recover(tx, child.id, error, out)
+      const recovered =
+        alreadyMoved || (await host.want(Recover)?.recover(tx, child.id, error, out))
       const restart = recovered && mayRestart ? 'now' : from?.restart && 'before'
-      const leftOutage = from?.leftOutage || (recovered && out !== undefined && reset === undefined)
+      const leftOutage =
+        from?.leftOutage || alreadyMoved || (recovered && out !== undefined && reset === undefined)
       const retries = recovered ? 0 : continued.retries
       const { hint, temporary, continueAt }: Diagnosis =
         recovered || cutOffBySleep
@@ -756,6 +763,34 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
       )
     }, context)
+  }
+
+  async function leaveStuckProvider({ provider, conversation, until }: Stuck) {
+    const error = `${provider} stayed over its limit in a test request, so this run moves to its next model`
+    const moved = await host.harness().commit(async (tx) => {
+      const { run } = await tx.doc(LiveDoc, conversation)
+      if (!run || (await tx.doc(AgentDoc, conversation)).model?.provider !== provider) return false
+      const inputs = (await Promise.all(run.inputs.map((id) => tx.submission(id)))).filter(
+        (input) => input !== undefined,
+      )
+      const recipient =
+        (await tx.conversation(conversation))?.owner?.conversationId ??
+        (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+      if (recipient === undefined || (await answersAnAgent(tx, inputs))) return false
+      if ((await continuedFrom(tx, recipient, inputs)).from?.leftOutage) return false
+      const model = await modelOf(tx, conversation)
+      const recovered = await host
+        .want(Recover)
+        ?.recover(tx, conversation, error, { provider, until })
+      if (!recovered) return false
+      const receipts = await tx.doc(Receipts, ROOT_CONVERSATION_ID)
+      receipts.leaving = {
+        ...receipts.leaving,
+        [conversation]: { task: run.taskId, provider, ...(model ? { model } : {}) },
+      }
+      return true
+    }, context)
+    if (moved) host.modelGate.refuse(provider, conversation, new Error(error))
   }
 
   let recovery = Promise.resolve()
@@ -804,9 +839,15 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           .catch((error: unknown) => host.notice(`Watchdog recovery failed: ${String(error)}`))
       }
     })
+    const stopStuck = host.modelGate.onStuck((stuck) => {
+      recovery = recovery
+        .then(() => leaveStuckProvider(stuck))
+        .catch((error: unknown) => host.notice(`Watchdog recovery failed: ${String(error)}`))
+    })
     const stopWake = wake.start()
     opened.defer(async () => {
       unsubscribe()
+      stopStuck()
       stopWake()
       await recovery
     })
