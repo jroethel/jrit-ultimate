@@ -23,6 +23,8 @@ import {
   defineTask,
   defineTool,
   Harness,
+  hook,
+  GenerationTask,
   LiveDoc,
   MemoryStorage,
   ROOT_CONVERSATION_ID,
@@ -31,6 +33,8 @@ import { afterEach, expect, it } from 'vitest'
 import watchdog, {
   AFTER_RESET_MS,
   diagnose,
+  OUTAGE_AFTER_MS,
+  OUTAGE_MS,
   RESET_WITHIN_MS,
   RETRY_DELAYS_MS,
   WAKE_POLL_MS,
@@ -38,12 +42,13 @@ import watchdog, {
 import { createWake, SETTLE_MS, TICK_MS } from '../wake.ts'
 import { LEFT_OUT, REFUSAL_HINT } from '../refusal.ts'
 import { Recover, WatchdogApi } from '../api.ts'
-import type { RecoverService } from '../api.ts'
+import type { ProviderOut, RecoverService } from '../api.ts'
 import { Messages } from '../../messages/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import subagents from '../../subagents/server.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import { Branches } from '../../workspaces/api.ts'
+import { Thread } from '../../conversations/api.ts'
 import { concludedIn } from '../../conversations/projection.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { UiState } from '../../../shared/ui-state.ts'
@@ -93,6 +98,13 @@ async function fixture(
     return respond?.(...args) ?? fauxAssistantMessage('ok')
   }
   faux.setResponses([route])
+  const other = fauxProvider({ provider: 'other' })
+  models.setProvider(other.provider)
+  const routeOther: FauxResponseFactory = (...args) => {
+    other.appendResponses([routeOther])
+    return respond?.(...args) ?? fauxAssistantMessage('ok')
+  }
+  other.setResponses([routeOther])
   const storage = new MemoryStorage()
   storage.close = async () => {}
   const options = { models, registry, now: () => now, settings: { retry: { maxRetries: 0 } } }
@@ -217,6 +229,14 @@ async function fixture(
             if (args.error !== undefined) throw new Error(args.error)
             return { output: [{ type: 'text', text: 'fine' }] }
           },
+        }),
+        defineTool({
+          name: 'read',
+          description: 'Read a file',
+          parameters: obj({ path: str() }),
+          execute: async ({ path }) => ({
+            output: [{ type: 'text', text: `contents of ${path}` }],
+          }),
         }),
         defineTool({
           name: 'bash',
@@ -613,7 +633,7 @@ it('continues at once, without a delay, when a recover provider says it recovere
   await until(async () => seen.length === 2)
   await f.harness.waitForIdle(context)
   expect(asked).toEqual(['Weekly usage limit reached'])
-  expect(seen[1]).toContain('Your previous run')
+  expect(seen[1]).toContain('start afresh')
   expect(await f.entries()).toHaveLength(0)
 })
 
@@ -1736,3 +1756,279 @@ it.each(['got a new input', 'moved to another model', 'was concluded'])(
     expect(await continuations(f, branch)).toHaveLength(0)
   },
 )
+
+it('continues every run that stopped on the same limit once after its reset, with one inbox item', async () => {
+  const { f, branch, seen } = await limited(HOURS)
+  const others = [await f.conversation('Second'), await f.conversation('Third')]
+  for (const id of others) await (await f.submit(id, 'fail')).wait(context)
+  await until(async () => (await f.entries()).length === 3)
+  f.advance(HOURS + AFTER_RESET_MS)
+  await until(async () => seen.length === 6)
+  await settledTasks(f)
+  await f.harness.waitForIdle(context)
+  for (const id of [branch, ...others]) expect(await continuations(f, id)).toHaveLength(1)
+  expect(seen.slice(3).every((text) => text.startsWith('Your previous run'))).toBe(true)
+  const failed = await eventHost(() => f.harness, 'test').eventLog.recent({ events: [RunFailed] })
+  expect(failed).toHaveLength(1)
+})
+
+const elsewhere = { provider: 'other', modelId: 'faux-1' }
+const LIMIT = 'Weekly usage limit reached'
+type Turn = Call | 'fail' | 'answer'
+
+/** Each request takes the next turn; `recover` moves a failed run to the other provider while `moves` lasts. */
+async function moving(turns: Turn[], moves = 1, failWith = LIMIT) {
+  const requests: string[][] = []
+  const asked: (ProviderOut | undefined)[] = []
+  const f: Awaited<ReturnType<typeof fixture>> = await fixture(
+    (transcript) => {
+      const text = inputText(transcript)
+      if (text.startsWith('[run failed]') || text === 'earlier') return fauxAssistantMessage('ok')
+      requests.push(
+        transcript.messages.flatMap((message) =>
+          message.role === 'system'
+            ? []
+            : [
+                typeof message.content === 'string'
+                  ? message.content
+                  : message.content
+                      .map((part) =>
+                        part.type === 'text'
+                          ? part.text
+                          : part.type === 'toolCall'
+                            ? part.name
+                            : '',
+                      )
+                      .join(),
+              ],
+        ),
+      )
+      const turn = turns.shift() ?? 'answer'
+      if (turn === 'answer') return fauxAssistantMessage('done')
+      return turn === 'fail'
+        ? fauxAssistantMessage('', {
+            stopReason: 'error',
+            errorMessage: failWith,
+            timestamp: f.now(),
+          })
+        : fauxAssistantMessage([fauxToolCall(...turn)], { stopReason: 'toolUse' })
+    },
+    true,
+    undefined,
+    async (tx, id, message, out) => {
+      asked.push(out)
+      if (moves === 0 || (message !== LIMIT && !out)) return false
+      moves -= 1
+      await tx.appendEntry(id, { kind: 'models.reason', data: { reason: 'failover' } })
+      await configure(tx, id, { model: elsewhere })
+      return true
+    },
+  )
+  return { f, requests, asked }
+}
+const settledAnswer = async (f: Awaited<ReturnType<typeof fixture>>) => {
+  await settledTasks(f)
+  await f.harness.waitForIdle(context)
+}
+const reading: Call = ['read', { path: 'a.ts' }]
+
+it('restarts a run that had only read on the next model, from its input, and keeps the attempt in the transcript', async () => {
+  const { f, requests } = await moving([reading, ['bash', { command: 'git log | head' }], 'fail'])
+  const branch = await f.conversation('Reader')
+  await (await f.submit(branch, 'earlier')).wait(context)
+  await (await f.submit(branch, 'task')).wait(context)
+  await until(() => requests.length === 4)
+  await settledAnswer(f)
+  expect(requests[3]).toEqual([
+    'earlier',
+    'ok',
+    'task',
+    expect.stringContaining('start afresh from the messages above'),
+  ])
+  const [restarted] = await f.entries(branch, 'watchdog.restarted')
+  expect(restarted.data).toMatchObject({ from: 'faux/faux-1', to: 'other/faux-1' })
+  expect(await f.entries(branch, 'pi.tool-result')).toHaveLength(2)
+  expect(await continuations(f, branch)).toHaveLength(1)
+  expect(await f.entries()).toHaveLength(0)
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect(requests).toHaveLength(4)
+})
+
+it.each<[string, Call]>([
+  ['an unknown tool', refuse()],
+  ['an unknown command', ['bash', { command: 'deploy' }]],
+])('continues on the next model after %s', async (_name, call) => {
+  const { f, requests } = await moving([reading, call, 'fail'])
+  const branch = await f.conversation('Doer')
+  await (await f.submit(branch, 'task')).wait(context)
+  await until(() => requests.length === 4)
+  await settledAnswer(f)
+  expect(requests[3]).toContain('contents of a.ts')
+  expect(requests[3].at(-1)).toContain('Continue from where you left off')
+  expect(await f.entries(branch, 'watchdog.restarted')).toHaveLength(0)
+})
+
+it('restarts once per input: the second failure continues, and a new input may restart again', async () => {
+  const { f, requests } = await moving([reading, 'fail', reading, 'fail', 'answer', 'fail'], 3)
+  const branch = await f.conversation('Twice')
+  await (await f.submit(branch, 'task')).wait(context)
+  await until(() => requests.length === 5)
+  await settledAnswer(f)
+  expect(requests[2].at(-1)).toContain('start afresh')
+  expect(requests[4].at(-1)).toContain('Continue from where you left off')
+  expect(await f.entries(branch, 'watchdog.restarted')).toHaveLength(1)
+  await (await f.submit(branch, 'next task')).wait(context)
+  await until(() => requests.length === 7)
+  await settledAnswer(f)
+  expect(await f.entries(branch, 'watchdog.restarted')).toHaveLength(2)
+})
+
+it('never restarts @ultimate or its thread', async () => {
+  const { f, requests } = await moving([reading, 'fail', 'answer', reading, 'fail'], 2)
+  const thread = await f.conversation('Thread')
+  await f.harness.commit(async (tx) => {
+    Object.assign(await tx.doc(Thread, thread), { root: f.ultimate })
+  }, context)
+  for (const id of [f.ultimate, thread]) {
+    await (await f.submit(id, 'task')).wait(context)
+    await settledAnswer(f)
+    expect(await f.entries(id, 'watchdog.restarted')).toHaveLength(0)
+  }
+  await until(() => requests.length === 6)
+  expect(requests[5].at(-1)).toContain('Continue from where you left off')
+})
+
+it('restarts from the summary when the run was compacted on the way', async () => {
+  const { f, requests } = await moving([reading, reading, 'fail'])
+  const branch = await f.conversation('Compacted')
+  f.registry.install(
+    defineExtension({
+      name: 'compacts-once',
+      hooks: [
+        hook(GenerationTask, {
+          async afterTools(_assistant, _results, api, ctx) {
+            if (requests.length !== 2) return undefined
+            const kept = (await f.entries(branch, 'pi.assistant')).at(-1)!
+            await (await f.harness.conversation(branch, ctx))!.submit(
+              {
+                type: 'write',
+                entry: {
+                  kind: 'pi.compaction',
+                  head: kept.id,
+                  model: [{ role: 'user', content: 'summary', timestamp: 1 }],
+                },
+              },
+              ctx,
+            )
+            return undefined
+          },
+        }),
+      ],
+    }),
+  )
+  await (await f.submit(branch, 'task')).wait(context)
+  await until(() => requests.length === 4)
+  await settledAnswer(f)
+  expect(requests[2]).toEqual(['summary', 'read', 'contents of a.ts'])
+  expect(requests[3]).toEqual(['summary', expect.stringContaining('start afresh')])
+})
+
+it('counts a provider as out for 30 minutes once the retries after 1 and 5 minutes failed too', async () => {
+  const { f, requests, asked } = await moving(Array(3).fill('fail'), 1, overloaded)
+  const branch = await f.conversation('Outage')
+  await (await f.submit(branch, 'task')).wait(context)
+  await until(() => asked.length === 1)
+  expect(asked[0]).toBeUndefined()
+  for (const delay of RETRY_DELAYS_MS.slice(0, 2)) {
+    await f.sleeping()
+    f.advance(delay)
+    await until(() => asked.length === (delay === RETRY_DELAYS_MS[0] ? 2 : 3))
+  }
+  expect(asked[1]).toBeUndefined()
+  expect(asked[2]).toEqual({ provider: 'faux', until: f.now() + OUTAGE_MS })
+  await until(() => requests.length === 4)
+  expect(requests[3]).toEqual(['task', expect.stringContaining('start afresh')])
+})
+
+it.each([
+  ['a rate limit that one run waited out', 2 * OUTAGE_AFTER_MS, true],
+  ['one long answer that broke off', undefined, false],
+])('judges %s by when its requests failed', async (_name, earlier, out) => {
+  const asked: (ProviderOut | undefined)[] = []
+  const failedAt = (timestamp: number) =>
+    fauxAssistantMessage('', {
+      stopReason: 'error',
+      errorMessage: '429 Too Many Requests',
+      timestamp,
+    })
+  const f: Awaited<ReturnType<typeof fixture>> = await fixture(
+    async () => {
+      if (earlier !== undefined)
+        await f.harness.commit(
+          (tx) =>
+            tx.appendEntry(branch, { kind: 'pi.assistant', model: [failedAt(f.now() - earlier)] }),
+          context,
+        )
+      return failedAt(f.now() - OUTAGE_AFTER_MS)
+    },
+    true,
+    undefined,
+    async (_tx, _id, _message, provider) => {
+      asked.push(provider)
+      return false
+    },
+  )
+  const branch = await f.conversation('Held')
+  await (await f.submit(branch, 'task')).wait(context)
+  await until(() => asked.length > 0)
+  expect(asked[0]).toEqual(out ? { provider: 'faux', until: f.now() + OUTAGE_MS } : undefined)
+})
+
+it('leaves a failing provider once per input, then reports instead of passing the run back and forth', async () => {
+  const { f, requests, asked } = await moving(Array(30).fill('fail'), 9, overloaded)
+  const branch = await f.conversation('Both down')
+  await (await f.submit(branch, 'task')).wait(context)
+  for (let wait = 0; (await f.entries()).length === 0 && wait < 20; wait++) {
+    f.advance(RETRY_DELAYS_MS[3])
+    await f.harness.waitForIdle(context)
+    await until(async () =>
+      (await f.tasks()).every((task) => ['terminal', 'sleeping'].includes(task.state.status)),
+    )
+  }
+  await settledAnswer(f)
+  expect(await f.entries()).toHaveLength(1)
+  expect(asked.filter((out) => out)).toHaveLength(1)
+  expect(await f.entries(branch, 'watchdog.restarted')).toHaveLength(1)
+  const sent = requests.length
+  f.advance(10 * HOURS)
+  await f.harness.waitForIdle(context)
+  expect(requests).toHaveLength(sent)
+})
+
+it('reports a continuation that an extension refuses, once', async () => {
+  const { f, requests } = await moving(['fail'])
+  const branch = await f.conversation('Refused')
+  f.registry.install(
+    defineExtension({
+      name: 'refuses',
+      hooks: [
+        hook(GenerationTask, {
+          beforeInput: (input) => {
+            if (JSON.stringify(input.model).includes('start afresh')) throw new Error('No login')
+            return undefined
+          },
+        }),
+      ],
+    }),
+  )
+  await (await f.submit(branch, 'task')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  await settledAnswer(f)
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  const cards = await f.entries()
+  expect(cards).toHaveLength(1)
+  expect(cards[0].data).toMatchObject({ hint: 'It could not be continued: No login' })
+  expect(requests).toHaveLength(1)
+})

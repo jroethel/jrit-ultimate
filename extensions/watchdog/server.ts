@@ -2,6 +2,7 @@ import { parseEntryId, parseTaskId, offsetEntryId } from '../../lib/ids.shared.t
 import type {
   ConversationId,
   Cursor,
+  EntryId,
   SubmissionRecord,
   TaskRecord,
   Tx,
@@ -25,7 +26,7 @@ import {
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { rateLimited } from '../../lib/rate-limit.ts'
 import { expiredCredential } from '../../lib/expired-credential.ts'
-import { ConversationsApi } from '../conversations/api.ts'
+import { ConversationsApi, Thread } from '../conversations/api.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
@@ -34,7 +35,13 @@ import { Branches } from '../workspaces/api.ts'
 import { Recover, WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
-import { FailureEntry, LeftOutEntry, StandingFailureEntry } from './entries.shared.ts'
+import {
+  FailureEntry,
+  LeftOutEntry,
+  RestartedEntry,
+  StandingFailureEntry,
+} from './entries.shared.ts'
+import { attemptSince } from './attempt.ts'
 import { isRefusal, leaveOutSinceLastAnswer, REFUSAL_HINT } from './refusal.ts'
 import { describeRepeat, REPEATED_FAILURE, REPEAT_HINT, repeatedFailure } from './repeats.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -45,6 +52,8 @@ export const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
 export const FAILURE_LIMIT = 20
 export const RESET_WITHIN_MS = 6 * 60 * 60_000
 export const AFTER_RESET_MS = 60_000
+export const OUTAGE_AFTER_MS = RETRY_DELAYS_MS[0] + RETRY_DELAYS_MS[1]
+export const OUTAGE_MS = 30 * 60_000
 
 const RETRY = 'watchdog-retry:'
 const continuedFailure = (input: SubmissionRecord) =>
@@ -223,11 +232,13 @@ function repeatedStall(error: string, previous?: string) {
   }
 }
 
+type Continued = { retries: number; waitedForReset: boolean; from?: WatchdogInput }
+
 async function continuedFrom(
   tx: Tx,
   recipient: ConversationId,
   runInputs: SubmissionRecord[],
-): Promise<{ retries: number; previous?: string; waitedForReset: boolean }> {
+): Promise<Continued> {
   const continued = runInputs.map(continuedFailure).find((id) => id !== undefined)
   if (continued === undefined) return { retries: 0, waitedForReset: false }
   if (!Number.isInteger(continued)) return { retries: 1, waitedForReset: true }
@@ -242,11 +253,12 @@ async function continuedFrom(
       (task) => (task.input as { failedTask?: number }).failedTask === continued,
     )
     if (previous) {
-      const input = previous.input as WatchdogInput
-      const waitedForReset = input.continueAt !== undefined || input.waitedForReset === true
-      return input.cutOffBySleep
-        ? { retries: retriesOf(input), waitedForReset }
-        : { retries: retriesOf(input) + 1, previous: input.error, waitedForReset }
+      const from = previous.input as WatchdogInput
+      return {
+        retries: retriesOf(from) + (from.cutOffBySleep ? 0 : 1),
+        waitedForReset: from.continueAt !== undefined || from.waitedForReset === true,
+        from,
+      }
     }
     cursor = page.next
   } while (cursor)
@@ -332,7 +344,7 @@ async function details(tx: Tx, metadata: ExtensionHost['metadata'], task: Genera
     cursor = page.next
   } while (cursor && step === 'model request')
   const title = (await tx.doc(metadata, task.conversationId)).title ?? 'Untitled'
-  return { upper, lower, step, assistant, title }
+  return { upper, lower, step, assistant, title, newest: index === generations.length - 1 }
 }
 
 type WatchdogInput = Failure & {
@@ -345,6 +357,10 @@ type WatchdogInput = Failure & {
   continueAt?: number
   model?: string
   waitedForReset?: true
+  start?: EntryId
+  continuations?: EntryId[]
+  restart?: 'now' | 'before'
+  leftOutage?: true
 }
 
 async function treeConcluded(host: ExtensionHost, tx: Tx, id: ConversationId) {
@@ -360,13 +376,17 @@ async function modelOf(tx: Tx, id: ConversationId) {
   return model && `${model.provider}/${model.modelId}`
 }
 
+async function actsForUltimate(tx: Tx, id: ConversationId, ultimate: ConversationId | undefined) {
+  return ultimate !== undefined && ((await tx.doc(Thread, id)).root ?? id) === ultimate
+}
+
 export const WAKE_POLL_MS = 60_000
 export const SLEEP_CUTS_OFF_WITHIN_MS = 10 * 60_000
 
 export default function watchdog(host: ExtensionHost, wake: Wake = createWake()) {
   const Watchdog = defineTask<
     WatchdogInput,
-    { phase: 'wait' } | { phase: 'retry' } | { phase: 'report' },
+    { phase: 'wait' } | { phase: 'retry' } | { phase: 'report'; refused?: string },
     null
   >({
     name: 'watchdog.failure',
@@ -380,7 +400,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
     phases: {
       wait: (task, runtime, ctx) => runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx),
       retry: async (task, runtime, ctx) => {
-        const { conversation, failedTask, error, continueAt, model } = task.input
+        const { conversation, failedTask, error, continueAt, model, restart } = task.input
         const request = `${RETRY}${failedTask}`
         const child = (await runtime.conversation(conversation, ctx))!
         let retryAlreadySubmitted = false
@@ -408,21 +428,37 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           const now = runtime.now()
           if (wake.asleep(now, now))
             return runtime.sleepUntil(now + WAKE_POLL_MS, { phase: 'retry' }, ctx)
-          await child.submit(
-            {
-              type: 'input',
-              content: `Your previous run stopped with a provider error (${error}). Continue from where you left off; check what you already did and do not redo it.`,
-              requestId: request,
-              whenBusy: 'followUp',
-            },
-            ctx,
-          )
+          try {
+            await child.submit(
+              {
+                type: 'input',
+                content:
+                  restart === 'now'
+                    ? `The first attempt at this stopped with a provider error (${error}). It had only read, and its steps are left out here: start afresh from the messages above.`
+                    : `Your previous run stopped with a provider error (${error}). Continue from where you left off; check what you already did and do not redo it.`,
+                requestId: request,
+                whenBusy: 'followUp',
+              },
+              ctx,
+            )
+          } catch (refusal) {
+            if (runtime.signal.aborted) throw refusal
+            const refused = refusal instanceof Error ? refusal.message : String(refusal)
+            await runtime.commit(
+              () => ({ status: 'running', checkpoint: { phase: 'report', refused } }),
+              ctx,
+            )
+            return
+          }
         }
         await runtime.commit(() => terminal, ctx)
       },
       report: async (task, runtime, ctx) => {
-        const { conversation, title, error, step, hint, failedTask, recipient, continueAt } =
-          task.input
+        const { conversation, title, error, step, failedTask, recipient } = task.input
+        const { refused } = task.state.checkpoint
+        const hint = refused ? `It could not be continued: ${refused}` : task.input.hint
+        const continueAt = refused ? undefined : task.input.continueAt
+        const report = `watchdog-report:${failedTask}${refused ? ':refused' : ''}`
         const retries = retriesOf(task.input)
         const data: Failure = {
           conversation,
@@ -439,7 +475,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           await own.submit(
             {
               type: 'write',
-              requestId: `watchdog-report:${failedTask}`,
+              requestId: report,
               entry: { kind: StandingFailureEntry.kind, data },
             },
             ctx,
@@ -451,7 +487,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
               type: 'input',
               content: `${content}\n${continueAt === undefined ? 'Check the conversation; resume it with a message, or tell the user if it needs them.' : 'Leave it to continue by itself: a message before the reset cancels that and runs into the same limit.'}`,
               entry: { kind: FailureEntry.kind, data },
-              requestId: `watchdog-report:${failedTask}`,
+              requestId: report,
               whenBusy: 'steer',
             },
             ctx,
@@ -642,16 +678,54 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
         providerError &&
         wake.asleep(Math.max(task.startedAt ?? end, end - SLEEP_CUTS_OFF_WITHIN_MS), end)
       const continued = await continuedFrom(tx, recipient, runInputs)
-      const { waitedForReset } = continued
+      const { waitedForReset, from } = continued
       const mayWaitForReset = !waitedForReset && !(await treeConcluded(host, tx, child.id))
-      const recovered = await host.want(Recover)?.recover(tx, child.id, error)
-      const { retries, previous } = recovered ? { retries: 0, previous: undefined } : continued
+      const continuations = [
+        ...(from?.continuations ?? []),
+        ...runInputs
+          .filter((input) => continuedFailure(input) !== undefined)
+          .map(({ entry }) => entry!),
+      ]
+      const start = continuations.length
+        ? from?.start
+        : runInputs.map(({ entry }) => entry!).toSorted((a, b) => a - b)[0]
+      const provider = providerError ? info.assistant?.provider : undefined
+      const attempt =
+        start === undefined ? undefined : await attemptSince(tx, child.id, start, provider)
+      const diagnosed = diagnose(error, info.assistant, end, mayWaitForReset)
+      const reset = usageLimitReset(error)?.getTime()
+      const failing = attempt?.failing
+      const keptFailing =
+        failing !== undefined &&
+        !from?.leftOutage &&
+        (diagnosed.temporary || rateLimited(error)) &&
+        failing.to - failing.from >= OUTAGE_AFTER_MS &&
+        !wake.asleep(failing.from, end)
+      const until = reset ?? (keptFailing ? end + OUTAGE_MS : undefined)
+      const mayRestart =
+        attempt?.onlyRead === true &&
+        from?.restart === undefined &&
+        info.newest &&
+        (await tx.doc(LiveDoc, child.id)).run === undefined &&
+        !(await actsForUltimate(tx, child.id, ultimate))
+      const before = await modelOf(tx, child.id)
+      const out = provider === undefined || until === undefined ? undefined : { provider, until }
+      const recovered = await host.want(Recover)?.recover(tx, child.id, error, out)
+      const restart = recovered && mayRestart ? 'now' : from?.restart && 'before'
+      const leftOutage = from?.leftOutage || (recovered && reset === undefined)
+      const retries = recovered ? 0 : continued.retries
       const { hint, temporary, continueAt }: Diagnosis =
         recovered || cutOffBySleep
           ? { temporary: true }
-          : (repeatedStall(error, previous) ??
-            diagnose(error, info.assistant, end, mayWaitForReset))
+          : (repeatedStall(error, from?.cutOffBySleep ? undefined : from?.error) ?? diagnosed)
       const model = await modelOf(tx, child.id)
+      if (restart === 'now') {
+        const entries = [...attempt!.hidden, ...continuations]
+        await tx.appendEntry(RestartedEntry, child.id, {
+          data: { entries, from: before ?? '', to: model ?? '' },
+          edits: entries.map((target) => ({ target, action: 'omit' })),
+        })
+      }
       await tx.createTask(
         Watchdog,
         {
@@ -668,6 +742,10 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           until: recovered ? end : end + retryDelay(retries),
           ...(cutOffBySleep ? { cutOffBySleep: true as const } : {}),
           ...(waitedForReset ? { waitedForReset: true as const } : {}),
+          ...(start === undefined ? {} : { start }),
+          ...(continuations.length ? { continuations } : {}),
+          ...(restart ? { restart } : {}),
+          ...(leftOutage ? { leftOutage: true as const } : {}),
           ...(continueAt === undefined
             ? {}
             : {
