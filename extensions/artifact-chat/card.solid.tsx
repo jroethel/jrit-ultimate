@@ -109,7 +109,7 @@ function OwnCard(props: { reference: Reference }) {
       const gone = list.data()!.trash.find((item) => item.path === props.reference.path)?.gone
       return gone
         ? `${gone.why} ${formatAgo(gone.at, now(), { ago: true })}, still in the trash`
-        : 'no longer published'
+        : 'not at this address any more'
     }
     if (found.unavailable) return 'not on this machine now'
     if (props.reference.updated !== undefined && (found.updated ?? 0) > props.reference.updated)
@@ -168,7 +168,7 @@ function Card(props: { reference: Reference; note?: string; gone?: boolean; onOp
           {props.reference.keepOut ? ' · told to keep it out of the repo' : ''}
         </span>
       </span>
-      <Show when={!props.gone && props.reference.link}>
+      <Show when={props.reference.link}>
         {(href) => (
           <Button
             aria-label={`Open page: ${props.reference.title}`}

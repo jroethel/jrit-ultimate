@@ -56,7 +56,7 @@ function aboutOf(about: unknown) {
   const { title, text } = (about ?? {}) as Record<string, unknown>
   if (typeof title !== 'string' || !title.trim() || typeof text !== 'string' || !text.trim())
     throw new Error('about takes { title, text }: what a thread without the history is about')
-  return { title, text }
+  return { title: oneLine(title), text }
 }
 
 function requireStandingAgent(source: ConversationId, label: string | undefined) {

@@ -174,7 +174,9 @@ export async function submitAsPerson(
     body: JSON.stringify({ text, whenBusy: 'followUp' }),
     signal: AbortSignal.timeout(30_000),
   }).catch((error: unknown) => {
-    throw new Error(`${target.label} did not answer at ${target.url}: ${String(error)}`)
+    throw new Error(`${target.label} did not answer at ${target.url}: ${String(error)}`, {
+      cause: error,
+    })
   })
   if (!response.ok)
     throw new Error(

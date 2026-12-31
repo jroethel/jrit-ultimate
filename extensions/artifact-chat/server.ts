@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { defineDoc, defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -118,10 +119,7 @@ async function exposure(
   signal: AbortSignal,
 ) {
   const { reach, repo } = await reachOf(host, target, signal)
-  const name =
-    'current' in target
-      ? (await host.projects()).find((project) => project.current)?.name
-      : target.name
+  const name = 'current' in target ? basename(host.projectRoot) : target.name
   const ownPage =
     page.repo && repo
       ? page.repo === repo
@@ -170,18 +168,31 @@ async function submitHere(
     },
     context,
   )
-  const status = await submission.status(context)
-  await host.harness().commit(
-    (tx) =>
-      host.emit(tx, UserInputEvent, {
-        conversation: id,
-        kind: status.status === 'queued' ? 'follow-up' : 'prompt',
-        ...(status.entry === undefined ? { submission: submission.id } : { entry: status.entry }),
-        length: content.length,
-        ...device,
-      }),
-    context,
-  )
+  return async () => {
+    const status = await submission.status(context)
+    await host.harness().commit(
+      (tx) =>
+        host.emit(tx, UserInputEvent, {
+          conversation: id,
+          kind: status.status === 'queued' ? 'follow-up' : 'prompt',
+          ...(status.entry === undefined ? { submission: submission.id } : { entry: status.entry }),
+          length: content.length,
+          ...device,
+        }),
+      context,
+    )
+  }
+}
+
+async function submitThere(target: Exclude<Target, { current: true }>, id: number, text: string) {
+  await submitAsPerson(target, id, text).catch((error: Error) => {
+    if (!error.cause) throw error
+    throw new Error(
+      `The message may have arrived: look at #${id} there before you send it again. ${error.message}`,
+      { cause: error },
+    )
+  })
+  return async () => {}
 }
 
 const idOf = (value: unknown, name: string) => {
@@ -234,9 +245,11 @@ export const actions = {
     if (!row || row.concluded)
       throw new Error(`#${id} has ended; pick another agent. Nothing was sent.`)
     const content = `${text.trim()}\n\n${await reference(host, target, page, signal)}`
-    if ('current' in target) await submitHere({ host, writer, device }, id, content)
-    else await submitAsPerson(target, id, content)
-    return record(host, {
+    const afterwards =
+      'current' in target
+        ? await submitHere({ host, writer, device }, id, content)
+        : await submitThere(target, id, content)
+    const sent: Sent = {
       path: page.path,
       kind: 'message',
       conversation: id,
@@ -246,7 +259,11 @@ export const actions = {
       ...('current' in target
         ? {}
         : { project: target.name, ...(target.machine && { machine: target.machine }) }),
-    })
+    }
+    return Promise.all([afterwards(), record(host, sent)]).then(
+      () => ({}),
+      (error: unknown) => ({ unlisted: String(error) }),
+    )
   }),
   started: implementAction(StartedAction, async (args, { host, signal }) => {
     const input = (args ?? {}) as Record<string, unknown>

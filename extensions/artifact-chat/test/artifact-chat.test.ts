@@ -48,7 +48,7 @@ const rows = [
 ]
 
 /** Another project's Ultimate: answers the reads a send makes and records what is submitted. */
-async function site(repo: JsonValue) {
+async function site(repo: JsonValue, drops = false) {
   const submitted: { path: string; text: string; source?: string }[] = []
   const server = createServer(async (request, response) => {
     let raw = ''
@@ -62,6 +62,7 @@ async function site(repo: JsonValue) {
     if (path.endsWith('/submit')) {
       const source = request.headers[SOURCE_HEADER] as string | undefined
       submitted.push({ path, text: body.text!, source })
+      if (drops) return request.socket.destroy()
       return reply(202, { submissionId: 1 })
     }
     if (path.endsWith('/workspaces/actions/repo'))
@@ -169,5 +170,13 @@ it("refuses an ended conversation, a page that is not here and an agent's call, 
   const away = await fixture(url, { ...page, unavailable: 'Local to another machine.' })
   await expect(away.send({ conversation: 8 })).rejects.toThrow('not on this machine')
   expect(submitted).toEqual([])
+  expect(await f.sent()).toEqual([])
+})
+
+it('says the message may have arrived when the other side stops answering after taking it', async () => {
+  const { url, submitted } = await site(repo('private'), true)
+  const f = await fixture(url)
+  await expect(f.send({ conversation: 8 })).rejects.toThrow('may have arrived: look at #8')
+  expect(submitted).toHaveLength(1)
   expect(await f.sent()).toEqual([])
 })

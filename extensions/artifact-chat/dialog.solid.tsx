@@ -314,7 +314,7 @@ function ProjectPicker(props: {
 }
 
 function SendTo(props: { page: Page; close: () => void }) {
-  const [sent, setSent] = createSignal<{ to: Recipient; project?: RunningProject }>()
+  const [sent, setSent] = createSignal<SentTo>()
   const projects = useEnabled('projects')
   return (
     <Show
@@ -328,15 +328,16 @@ function SendTo(props: { page: Page; close: () => void }) {
         </Show>
       }
     >
-      {(done) => <Done close={props.close} project={done().project} to={done().to} />}
+      {(done) => <Done close={props.close} sent={done()} />}
     </Show>
   )
 }
 
+type SentTo = { to: Recipient; project?: RunningProject; unlisted?: string }
 type SendProps = {
   page: Page
   close: () => void
-  sent: (sent: { to: Recipient; project?: RunningProject }) => void
+  sent: (sent: SentTo) => void
 }
 
 function WithProjects(props: SendProps) {
@@ -381,8 +382,8 @@ function SendForm(props: SendProps & { projects: readonly RunningProject[] }) {
       ...placeOf(goes),
     }
     return run(async () => {
-      await writingAs(who, () => api.action(SendAction, args))
-      sent({ to: { ...target }, ...(goes && { project: { ...goes } }) })
+      const { unlisted } = await writingAs(who, () => api.action(SendAction, args))
+      sent({ to: { ...target }, unlisted, ...(goes && { project: { ...goes } }) })
     })
   }
   return (
@@ -495,26 +496,31 @@ export function openHere(id: number) {
   switchConversation(parseConversationId(id))
 }
 
-function Done(props: { to: Recipient; project?: RunningProject; close: () => void }) {
-  const elsewhere = () => (props.project && !props.project.current ? props.project : undefined)
-  const href = () => conversationHref(props.to.id, elsewhere())
+function Done(props: { sent: SentTo; close: () => void }) {
+  const to = () => props.sent.to
+  const elsewhere = () =>
+    props.sent.project && !props.sent.project.current ? props.sent.project : undefined
+  const href = () => conversationHref(to().id, elsewhere())
   return (
     <div data-artifact-sent>
       <div class="space-y-2 px-5 pt-5 pb-4">
-        <DialogTitle class="text-[0.9375rem]">Sent to {props.to.title}</DialogTitle>
+        <DialogTitle class="text-[0.9375rem]">Sent to {to().title}</DialogTitle>
         <DialogDescription class="text-[0.7813rem] leading-relaxed">
-          <Show
-            when={elsewhere()}
-            fallback="Its answer shows in its own conversation. The page lists this message below."
-          >
-            {(project) => (
-              <>
-                Its answer stays in {placeName(placeOf(project()))}. The page lists this message
-                below, so you can find your way back.
-              </>
-            )}
+          <Show when={elsewhere()} fallback="Its answer shows in its own conversation.">
+            {(project) => <>Its answer stays in {placeName(placeOf(project()))}.</>}
+          </Show>
+          <Show when={!props.sent.unlisted}>
+            {' '}
+            The page lists this message, so you can find it again.
           </Show>
         </DialogDescription>
+        <Show when={props.sent.unlisted}>
+          {(why) => (
+            <p class="text-[0.75rem] break-words text-warning" role="alert">
+              It went out, so don’t send it again. Only the page’s list misses it: {why()}
+            </p>
+          )}
+        </Show>
       </div>
       <footer class="flex items-center justify-end gap-2 border-t border-border/60 bg-muted/30 px-5 py-3">
         <Button onClick={() => props.close()} size="sm" variant="ghost">
@@ -525,7 +531,7 @@ function Done(props: { to: Recipient; project?: RunningProject; close: () => voi
             onClick={() => {
               const link = href()
               if (link) window.open(link, '_blank', 'noopener')
-              else openHere(props.to.id)
+              else openHere(to().id)
               props.close()
             }}
             size="sm"

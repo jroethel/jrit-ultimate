@@ -22,7 +22,9 @@ when it was last updated. Never the page's content: the agent opens the page and
 on another machine needs the tailnet link; without one the send is refused.
 
 Both sides draw it as a card. On the page's own machine the card opens the page on the Artifacts tab and says when it
-was updated since, deleted, expired or is no longer there; elsewhere it links to the page.
+was updated since, deleted, expired or is not at that address any more; elsewhere it links to the page. A page that
+was moved and then taken out of its old place keeps a working link (it redirects), but its earlier messages leave its
+list.
 
 ## Repositories that others can read
 
@@ -43,7 +45,9 @@ Ultimate endpoint.
 - `recipients { path, project?, machine? }` → `{ recipients, reach, warn }`.
 - `reference { path }` → `{ title, text }`, for a side chat in this project.
 - `send { path, conversation, text, project?, machine? }`: only from a person's page. Refused for an ended or unknown
-  conversation, and when the project does not answer; nothing is recorded then.
+  conversation, and when the project does not answer; nothing is recorded then. Returns `{ unlisted }` with the reason
+  when the message went out but could not be recorded. A project that stops answering during the send may have the
+  message, and the error says so.
 - `started { path, thread, text }` records a side chat.
 
 `artifact-chat.sent` on conversation 1 holds the newest 500 side chats and messages, with the first 200 characters of

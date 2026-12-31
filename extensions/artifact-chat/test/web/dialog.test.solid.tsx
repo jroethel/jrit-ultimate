@@ -13,6 +13,7 @@ const harness = vi.hoisted(() => ({
   write: vi.fn<UiWrite>(),
   calls: [] as { path: string; args: unknown; source: string | null }[],
   failSend: false,
+  unlisted: undefined as string | undefined,
 }))
 
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -51,6 +52,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
       return Response.json({ result: { title: 'Release plan', text: '> Published page: R' } })
     if (action === 'artifact-chat/send' && harness.failSend)
       return Response.json({ error: '#8 has ended; pick another agent.' }, { status: 500 })
+    if (action === 'artifact-chat/send')
+      return Response.json({ result: { unlisted: harness.unlisted } })
     if (action === 'subagents/standing') return Response.json({ result: 2 })
     if (action === 'threads/start') return Response.json({ result: { id: 99 } })
     return Response.json({ result: null })
@@ -86,6 +89,7 @@ const page = { path: '/plan/', title: 'Release plan' } as ArtifactPage
 beforeEach(async () => {
   harness.calls.length = 0
   harness.failSend = false
+  harness.unlisted = undefined
   harness.write.mockReset()
   let rev = 0
   harness.write.mockImplementation(async () => ({ ok: true, rev: ++rev }))
@@ -161,6 +165,17 @@ it('keeps the words and shows why when the send fails', async () => {
   expect(document.querySelector('[role="alert"]')?.textContent).toContain('has ended')
   expect(document.querySelector('textarea')?.value).toBe('Check it')
   await press('Cancel')
+})
+
+it('says a message went out and offers no second send when only recording it failed', async () => {
+  harness.unlisted = 'disk full'
+  await press('Send to…')
+  await fill('Your message with the page', 'Check it')
+  await press('Send to @ultimate')
+  expect(document.querySelector('[data-artifact-sent]')?.textContent).toContain('Sent to @ultimate')
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('don’t send it again')
+  expect(button('Send to @ultimate')).toBeUndefined()
+  await press('Close')
 })
 
 it('starts a side chat of @ultimate about the page and records it', async () => {

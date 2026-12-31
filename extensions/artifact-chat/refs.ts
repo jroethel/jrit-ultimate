@@ -38,13 +38,14 @@ export const ReferenceAction = actionRef<{ path: string }, { title: string; text
 )
 
 /**
- * `{ path, conversation, text, project?, machine? }` → null: sends `text` with a reference to the page to that
+ * `{ path, conversation, text, project?, machine? }` → `{ unlisted? }`: sends `text` with a reference to the page to that
  * conversation as the user's own message, and records it. A busy agent reads it after its current run. Only a
- * person's page may call it. Refused when the conversation has ended, or cannot reach the page.
+ * person's page may call it. Refused when the conversation has ended, or cannot reach the page. `unlisted` says why a
+ * message that did go out is not in the page's list.
  */
 export const SendAction = actionRef<
   { path: string; conversation: ConversationId; text: string } & Place,
-  null
+  { unlisted?: string }
 >('artifact-chat', 'send')
 
 /** `{ path, thread, text }` → null: records that thread `thread` of this project, opened with `text`, is about the page. */
