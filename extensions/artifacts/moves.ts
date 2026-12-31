@@ -166,6 +166,7 @@ export async function movePage(at: Places, path: unknown, to: unknown) {
     {
       ...fieldsOf(page),
       scope: to,
+      ...(to === 'project' && { project: undefined }),
       ...(places.repo && { repo: places.repo }),
       ...(page.stamp && { stamp: page.stamp }),
     },

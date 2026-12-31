@@ -216,7 +216,7 @@ it('links the one copy, never a reference or a page kept in the project', async 
 })
 
 it('never commits a hostname, a conversation or a path of this machine, whatever the field is called', async () => {
-  const { dir, project, open, publish } = await gitProject()
+  const { dir, project, add, open, publish } = await gitProject()
   await open()
   await publish('kept', 'project', ['project', 'local', 'global'])
   await publish('shared', 'local', ['local', 'project'])
@@ -227,6 +227,8 @@ it('never commits a hostname, a conversation or a path of this machine, whatever
   await act('available', { path: '/from-local/', in: ['local'] })
   await publish('from-global', 'global')
   await act('move', { path: '/_global/from-global/', to: 'project' })
+  await add('from-elsewhere', { project: 'other-app', scope: 'local' })
+  await act('move', { path: '/from-elsewhere/', to: 'project' })
 
   const values = (value: unknown): unknown[] =>
     value && typeof value === 'object' ? Object.values(value).flatMap(values) : [value]
@@ -237,7 +239,7 @@ it('never commits a hostname, a conversation or a path of this machine, whatever
       if (!file.endsWith('.artifact.json')) continue
       const record = await git(project, 'show', `${commit}:${file}`)
       records.push(record)
-      for (const secret of [dir, homedir(), hostname(), machineHostname()])
+      for (const secret of [dir, homedir(), hostname(), machineHostname(), 'other-app'])
         expect(record).not.toContain(secret)
       expect(values(JSON.parse(record))).not.toContain(12)
     }
