@@ -70,6 +70,9 @@ export function parseEntries(text: string, source = ENTRIES) {
 export const readEntries = async (root: string) =>
   parseEntries(await readFile(join(root, ENTRIES), 'utf8'))
 
+export const namesLanding = (entries: Entry[], sha: string) =>
+  entries.some(({ commit }) => commit && sha.startsWith(commit))
+
 export const idOf = (entry: Entry) =>
   createHash('sha256')
     .update(`${entry.date} ${entry.by} ${entry.name ?? entry.text}`)

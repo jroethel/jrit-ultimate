@@ -153,7 +153,7 @@ Produced HTML is shared as a link, not only as a path. Call `publish` with the `
 copies the pages (never the candidates or `finalize`'s JSON receipts, which name absolute local paths) to an address
 that outlives your conversation and restarts, and that the user can open on their phone over the tailnet. Publishing
 the same slug again replaces the set and keeps its address. Give one Markdown link per diagram (the overview first),
-desktop and tailnet, then the set folder's absolute path, where the untouched pages stay. Each page keeps a "Code Analysis" button and Archify's
+the tailnet link before the desktop one, then the set folder's absolute path, where the untouched pages stay. Each page keeps a "Code Analysis" button and Archify's
 project link: say so before anyone shares a page outside the user's devices.
 
 Add one or two sentences with the key takeaway, the steering you used, and anything that changes how a diagram should be

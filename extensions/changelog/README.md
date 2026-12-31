@@ -18,7 +18,7 @@ and no publish. Git merges lines that two branches add at the same time (`merge=
 | `impact`  | `small`, `medium` or `major`: the agent's best guess until versions define them; new entries need it |
 | `try`     | Optional: `true` when it is worth trying; the page shows the newest four under Try these first       |
 | `image`   | Optional, with `alt`: a PNG in the same folder, from a preview with made-up content                  |
-| `commit`  | Optional: the upstream merge                                                                         |
+| `commit`  | Optional: the landing on `main` it describes, when the entry comes in a later commit                 |
 
 ## The script
 
@@ -26,8 +26,8 @@ and no publish. Git merges lines that two branches add at the same time (`merge=
   conversation numbers and the names of the user's projects and machines, then asks a small classifier model whether the
   entry names anything else that is private. `--approved` adds a refused entry once @ultimate has read it.
 - `node scripts/changelog.ts check` checks every entry without a model.
-- `node scripts/changelog.ts missing` lists landings on `main` without an entry. `Changelog: none` in a commit message
-  marks a landing that needs none.
+- `node scripts/changelog.ts missing` lists landings on `main` without an entry. An entry added later covers the
+  landing its `commit` names; `Changelog: none` in a commit message marks a landing that needs none.
 
 ## The tab
 

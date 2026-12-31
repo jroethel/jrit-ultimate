@@ -7,6 +7,7 @@ import { typesafeProvider } from '@earendil-works/pi-ai/providers/typesafe'
 import {
   ENTRIES,
   idOf,
+  namesLanding,
   parseEntries,
   problemsOf,
   readEntries,
@@ -123,7 +124,8 @@ async function check() {
   console.log('changelog: every entry is valid')
 }
 
-function missing() {
+async function missing() {
+  const entries = await readEntries(root)
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim()
   const first = git(
@@ -138,7 +140,7 @@ function missing() {
   if (!first) throw new Error(`${ENTRIES} is not on main yet`)
   const landings = git('log', '--first-parent', '--format=%H', `${first.split('\n').at(-1)}..main`)
   const without = landings.split('\n').filter((sha) => {
-    if (!sha) return false
+    if (!sha || namesLanding(entries, sha)) return false
     if (git('diff', '--name-only', `${sha}^`, sha, '--', ENTRIES)) return false
     return !/^Changelog: none$/m.test(git('log', '--format=%B', `${sha}^..${sha}`))
   })
@@ -152,7 +154,7 @@ const [command, flag] = process.argv.slice(2)
 try {
   if (command === 'add') await add(flag === '--approved')
   else if (command === 'check') await check()
-  else if (command === 'missing') missing()
+  else if (command === 'missing') await missing()
   else throw new Error(usage)
 } catch (error) {
   console.error((error as Error).message)

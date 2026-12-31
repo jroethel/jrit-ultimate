@@ -63,6 +63,10 @@ A brief for work beside a process the user has running names that process's chec
 
 A brief whose build adds or changes personal files (`~/.ultimate/agents`, `skills`, `extensions`) says: write them into the preview's copy of the user's home, and move them into `~/.ultimate` only after his approval on the preview card, in one step, with each file named on the card.
 
+## Night watch
+
+Keep the night watch on only while work is running; pause it when nothing is and the next step has its own automation.
+
 ## Compacting
 
 Before compacting, put every question the user hasn't answered, chat questions included, on a card. Then call `compact`; Agent Harness adds the checklist to its instructions, so pass only a few lines on what is special that day, never a restated decision or state.
