@@ -2,7 +2,16 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { temp } from '../../../test/helpers.ts'
-import { ENTRIES, FOLDER, PLACES, idOf, parseEntries, problemsOf, readEntries } from '../entries.ts'
+import {
+  ENTRIES,
+  FOLDER,
+  PLACES,
+  idOf,
+  namesLanding,
+  parseEntries,
+  problemsOf,
+  readEntries,
+} from '../entries.ts'
 import type { Entry } from '../entries.ts'
 import { actions, selfContained } from '../server.ts'
 
@@ -55,6 +64,12 @@ it('starts at zero, counts a new entry, and lets only a person clear it', async 
 it('names the line of a broken entry instead of showing an empty changelog', () => {
   const text = `${JSON.stringify(entry('Old'))}\noops\n`
   expect(() => parseEntries(text)).toThrow(/entries\.txt line 2 is not one JSON object/)
+})
+
+it('counts a landing as covered when a later entry names its abbreviated commit', () => {
+  const sha = '4a905409a0000000000000000000000000000000'
+  expect(namesLanding([entry('Old'), { ...entry('Late'), commit: '4a905409a' }], sha)).toBe(true)
+  expect(namesLanding([entry('Old'), { ...entry('Other'), commit: '3ca100ba9' }], sha)).toBe(false)
 })
 
 it('embeds entries so that their text cannot end the script or load anything', async () => {
