@@ -12,6 +12,7 @@ import type { JsonValue } from '@earendil-works/chord/json'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import {
+  AgentDoc,
   defineDoc,
   defineExtension,
   defineTask,
@@ -24,6 +25,7 @@ import {
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { rateLimited } from '../../lib/rate-limit.ts'
 import { expiredCredential } from '../../lib/expired-credential.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
@@ -41,6 +43,8 @@ import type { Wake } from './wake.ts'
 
 export const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
 export const FAILURE_LIMIT = 20
+export const RESET_WITHIN_MS = 6 * 60 * 60_000
+export const AFTER_RESET_MS = 60_000
 
 const RETRY = 'watchdog-retry:'
 const continuedFailure = (input: SubmissionRecord) =>
@@ -146,9 +150,22 @@ function localReset(reset: Date, now: number) {
     : `${time} on ${day}`
 }
 
-export function diagnose(error: string, assistant?: AssistantMessage, now = Date.now()) {
+type Diagnosis = { hint?: string; temporary: boolean; continueAt?: number }
+
+export function diagnose(
+  error: string,
+  assistant?: AssistantMessage,
+  now = Date.now(),
+  mayWaitForReset = false,
+): Diagnosis {
   if (assistant && isRefusal(assistant)) return { hint: REFUSAL_HINT, temporary: false }
   const reset = usageLimitReset(error)
+  if (reset && mayWaitForReset && reset.getTime() - now <= RESET_WITHIN_MS)
+    return {
+      hint: `Usage limit reached; it resets at ${localReset(reset, now)}. This conversation continues by itself once, shortly after that, unless it gets a message, is stopped, moves to another model or is concluded first`,
+      temporary: false,
+      continueAt: Math.max(reset.getTime(), now) + AFTER_RESET_MS,
+    }
   if (reset)
     return {
       hint: `Usage limit reached; it resets at ${localReset(reset, now)}. Resume this conversation with a message then, or switch it to another model`,
@@ -210,10 +227,10 @@ async function continuedFrom(
   tx: Tx,
   recipient: ConversationId,
   runInputs: SubmissionRecord[],
-): Promise<{ retries: number; previous?: string }> {
+): Promise<{ retries: number; previous?: string; waitedForReset: boolean }> {
   const continued = runInputs.map(continuedFailure).find((id) => id !== undefined)
-  if (continued === undefined) return { retries: 0 }
-  if (!Number.isInteger(continued)) return { retries: 1 }
+  if (continued === undefined) return { retries: 0, waitedForReset: false }
+  if (!Number.isInteger(continued)) return { retries: 1, waitedForReset: true }
   let cursor: Cursor | undefined
   do {
     const page = await tx.scanTasks(
@@ -226,14 +243,15 @@ async function continuedFrom(
     )
     if (previous) {
       const input = previous.input as WatchdogInput
+      const waitedForReset = input.continueAt !== undefined || input.waitedForReset === true
       return input.cutOffBySleep
-        ? { retries: retriesOf(input) }
-        : { retries: retriesOf(input) + 1, previous: input.error }
+        ? { retries: retriesOf(input), waitedForReset }
+        : { retries: retriesOf(input) + 1, previous: input.error, waitedForReset }
     }
     cursor = page.next
   } while (cursor)
   const continuationOfAnUnknownFailureReportsRatherThanLoops = RETRY_DELAYS_MS.length
-  return { retries: continuationOfAnUnknownFailureReportsRatherThanLoops }
+  return { retries: continuationOfAnUnknownFailureReportsRatherThanLoops, waitedForReset: true }
 }
 
 type Generation = TaskRecord<JsonValue, JsonValue, JsonValue>
@@ -324,6 +342,22 @@ type WatchdogInput = Failure & {
   until: number
   delivery?: true
   cutOffBySleep?: true
+  continueAt?: number
+  model?: string
+  waitedForReset?: true
+}
+
+async function treeConcluded(host: ExtensionHost, tx: Tx, id: ConversationId) {
+  const concluded = await host.need(ConversationsApi).concludedIn(tx)
+  for (let at: ConversationId | undefined = id; at !== undefined;)
+    if (concluded.has(at)) return true
+    else at = (await tx.conversation(at))?.owner?.conversationId
+  return false
+}
+
+async function modelOf(tx: Tx, id: ConversationId) {
+  const { model } = await tx.doc(AgentDoc, id)
+  return model && `${model.provider}/${model.modelId}`
 }
 
 export const WAKE_POLL_MS = 60_000
@@ -346,7 +380,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
     phases: {
       wait: (task, runtime, ctx) => runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx),
       retry: async (task, runtime, ctx) => {
-        const { conversation, failedTask, error } = task.input
+        const { conversation, failedTask, error, continueAt, model } = task.input
         const request = `${RETRY}${failedTask}`
         const child = (await runtime.conversation(conversation, ctx))!
         let retryAlreadySubmitted = false
@@ -365,7 +399,10 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           ).items[0]
           movedOn =
             (await tx.doc(LiveDoc, child.id)).run !== undefined ||
-            (newest !== undefined && newest.id > failedTask)
+            (newest !== undefined && newest.id > failedTask) ||
+            (continueAt !== undefined &&
+              ((await modelOf(tx, child.id)) !== model ||
+                (await treeConcluded(host, tx, child.id))))
         }, ctx)
         if (!retryAlreadySubmitted && !movedOn) {
           const now = runtime.now()
@@ -384,7 +421,8 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
         await runtime.commit(() => terminal, ctx)
       },
       report: async (task, runtime, ctx) => {
-        const { conversation, title, error, step, hint, failedTask, recipient } = task.input
+        const { conversation, title, error, step, hint, failedTask, recipient, continueAt } =
+          task.input
         const retries = retriesOf(task.input)
         const data: Failure = {
           conversation,
@@ -411,7 +449,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           await target.submit(
             {
               type: 'input',
-              content: `${content}\nCheck the conversation; resume it with a message, or tell the user if it needs them.`,
+              content: `${content}\n${continueAt === undefined ? 'Check the conversation; resume it with a message, or tell the user if it needs them.' : 'Leave it to continue by itself: a message before the reset cancels that and runs into the same limit.'}`,
               entry: { kind: FailureEntry.kind, data },
               requestId: `watchdog-report:${failedTask}`,
               whenBusy: 'steer',
@@ -422,7 +460,10 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
         await runtime.commit(async (tx) => {
           const reported = await tx.doc(Reported, ROOT_CONVERSATION_ID)
           const limited = usageLimitReset(error) !== undefined
-          if (!limited || !reported.failures.some((failure) => failure.error === error))
+          if (
+            !limited ||
+            !reported.failures.some((failure) => failure.error === error && failure.hint === hint)
+          )
             await host.emit(tx, RunFailed, {
               text: `#${conversation} "${title}" failed: ${limited ? hint : error}`,
               owner: recipient === conversation && !task.input.delivery ? 'user' : 'ultimate',
@@ -434,7 +475,9 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           })
           reported.failures.sort((a, b) => b.at - a.at)
           reported.failures.splice(FAILURE_LIMIT)
-          return terminal
+          return continueAt === undefined
+            ? terminal
+            : { status: 'sleeping', until: continueAt, checkpoint: { phase: 'wait' } }
         }, ctx)
       },
     },
@@ -598,14 +641,17 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       const cutOffBySleep =
         providerError &&
         wake.asleep(Math.max(task.startedAt ?? end, end - SLEEP_CUTS_OFF_WITHIN_MS), end)
+      const continued = await continuedFrom(tx, recipient, runInputs)
+      const { waitedForReset } = continued
+      const mayWaitForReset = !waitedForReset && !(await treeConcluded(host, tx, child.id))
       const recovered = await host.want(Recover)?.recover(tx, child.id, error)
-      const { retries, previous } = recovered
-        ? { retries: 0, previous: undefined }
-        : await continuedFrom(tx, recipient, runInputs)
-      const { hint, temporary }: { hint?: string; temporary: boolean } =
+      const { retries, previous } = recovered ? { retries: 0, previous: undefined } : continued
+      const { hint, temporary, continueAt }: Diagnosis =
         recovered || cutOffBySleep
           ? { temporary: true }
-          : (repeatedStall(error, previous) ?? diagnose(error, info.assistant, end))
+          : (repeatedStall(error, previous) ??
+            diagnose(error, info.assistant, end, mayWaitForReset))
+      const model = await modelOf(tx, child.id)
       await tx.createTask(
         Watchdog,
         {
@@ -621,6 +667,13 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           temporary,
           until: recovered ? end : end + retryDelay(retries),
           ...(cutOffBySleep ? { cutOffBySleep: true as const } : {}),
+          ...(waitedForReset ? { waitedForReset: true as const } : {}),
+          ...(continueAt === undefined
+            ? {}
+            : {
+                continueAt,
+                ...(model ? { model } : {}),
+              }),
         },
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
       )
