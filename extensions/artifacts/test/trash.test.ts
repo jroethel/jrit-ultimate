@@ -1,12 +1,15 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { temp } from '../../../test/helpers.ts'
-import { copyInto, published, readMeta } from '../files.ts'
+import { copyInto, published, readMeta, writeRef } from '../files.ts'
+import { movePage, claimAddresses, setAvailable } from '../moves.ts'
+import { addressesOf, allPages, refKey, refTo } from '../scopes.ts'
 import { artifactServer } from '../serve.ts'
 import { cleanUp, discard, keptIn, restore, setKept, trashIn } from '../trash.ts'
 
+const anything = () => true
 const DAY = 864e5
 
 async function pages(...slugs: string[]) {
@@ -82,7 +85,7 @@ it('lets two cleaners run at once without an error or a lost page', async () => 
 it('answers a dead address with what happened and where the source was', async () => {
   const { root, source } = await pages('plan', 'other')
   await discard(root, 'plan', 'expired')
-  const server = artifactServer(root)
+  const server = artifactServer(root, addressesOf(root, join(root, '../global'), root))
   await server.hold()
   try {
     const response = await fetch(`http://127.0.0.1:${server.port()}/plan/page.html`)
@@ -93,4 +96,90 @@ it('answers a dead address with what happened and where the source was', async (
   } finally {
     await server.close()
   }
+})
+
+it('trashes a page for every scope that references it, never through a reference, and restoring brings them all back', async () => {
+  const { dir, root, source } = await pages()
+  const global = join(dir, 'global')
+  const { locate, index } = addressesOf(root, global, dir)
+  const fields = { title: 'Plan', scope: 'local', source } as const
+  await copyInto(root, source, 'plan', fields)
+  await writeRef(
+    global,
+    'global',
+    'plan',
+    'Plan',
+    await refTo('local', 'plan', { local: root, repo: '' }),
+    anything,
+  )
+  const later = Date.now() + 31 * DAY
+
+  expect(await cleanUp(global, 30, later)).toBe(0)
+  await expect(discard(global, 'plan', 'deleted')).rejects.toThrow('exists in local')
+  expect(await cleanUp(root, 30, later)).toBe(1)
+  expect(await locate('/_global/plan/')).toMatchObject({ gone: { slug: 'plan' } })
+  expect((await allPages(root, global, dir)).filter((page) => !page.gone)).toEqual([])
+
+  await restore(root, (await trashIn(root))[0].id, later)
+  expect(await locate('/_global/plan/')).toMatchObject({ folder: join(root, 'plan') })
+
+  const id = await discard(root, 'plan', 'deleted')
+  await copyInto(root, source, 'plan', { ...fields, title: 'New plan' })
+  await movePage(
+    { root, global, userHome: dir, projectRoot: join(dir, 'none') },
+    '/plan/',
+    'global',
+  )
+  await expect(restore(root, id)).rejects.toThrow('points at the page in global')
+  expect(await locate('/plan/')).toMatchObject({ folder: join(global, 'plan') })
+  expect(await index()).toMatchObject([{ address: '/plan/', title: 'New plan' }])
+  expect(existsSync(join(root, '.trash', id, 'page.html'))).toBe(true)
+})
+
+it('holds the addresses of a trashed page until its files are erased', async () => {
+  const { dir, root, source } = await pages()
+  const global = join(dir, 'global')
+  const { locate } = addressesOf(root, global, dir)
+  await copyInto(global, source, 'plan', { title: 'First plan', scope: 'global' })
+  const at = { root, global, userHome: dir, projectRoot: join(dir, 'none') }
+  await setAvailable(at, '/_global/plan/', ['global', 'local'])
+  const id = await discard(global, 'plan', 'deleted')
+  const taking = () =>
+    claimAddresses(at, 'plan', { id: 'local:new:plan', folder: join(root, 'plan') }, [
+      { scope: 'local', root },
+    ])
+  await expect(taking()).rejects.toThrow('can still be restored')
+  await restore(global, id)
+  expect(await locate('/plan/')).toMatchObject({ folder: join(global, 'plan') })
+
+  await discard(global, 'plan', 'deleted', Date.now() - 31 * DAY)
+  await taking()
+})
+
+it('writes only over what the check saw, so a page that took the address meanwhile keeps it', async () => {
+  const { dir, root, source } = await pages()
+  const global = join(dir, 'global')
+  const at = { root, global, userHome: dir, projectRoot: join(dir, 'none') }
+  const local = await refTo('local', 'plan', { local: root, repo: '' })
+  const claim = (id: string, folder: string) =>
+    claimAddresses(at, 'plan', { id, folder }, [
+      { scope: 'local', root },
+      { scope: 'global', root: global },
+    ])
+  const first = await claim(refKey(local), join(root, 'plan'))
+  const second = await claim('global:plan', join(global, 'plan'))
+  const copySecond = () =>
+    copyInto(global, source, 'plan', { title: 'Second' }, undefined, second('global'))
+  const referToFirst = () => writeRef(global, 'global', 'plan', 'First', local, first('global'))
+
+  await copySecond()
+  await expect(referToFirst()).rejects.toThrow('left as it is')
+  expect(await readMeta(join(global, 'plan'))).toMatchObject({ title: 'Second' })
+  await rm(global, { recursive: true })
+
+  await referToFirst()
+  await referToFirst()
+  await expect(copySecond()).rejects.toThrow('left as it is')
+  expect((await readMeta(join(global, 'plan')))?.ref).toEqual(local)
+  expect(await readdir(global)).toEqual(['plan'])
 })

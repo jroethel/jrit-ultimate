@@ -9,13 +9,17 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises'
+import { homedir, hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { apis, createTestExtensionHost, openers, temp } from '../../../test/helpers.ts'
-import { copyInto } from '../files.ts'
+import { git } from '../../../lib/git.ts'
+import { machineHostname } from '../../../lib/machine.ts'
+import { copyInto, readMeta } from '../files.ts'
 import { linkPages, linksIn } from '../links.ts'
 import artifacts, { actions, globalRoot } from '../server.ts'
+import type { Scope } from '../refs.ts'
 import { cleanUp } from '../trash.ts'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -55,13 +59,14 @@ function ultimate(dir: string, projectRoot: string, cwd: string) {
       projectRoot,
       userHome: dir,
       notice: (message: string) => void notices.push(message),
+      projectSettings: async () => ({}),
       emit: () => {},
     }),
   )
   cleanups.push(close)
-  const publish = (slug: string) =>
+  const publish = (slug: string, scope: Scope = 'local', available: Scope[] = [scope]) =>
     extension.tools![0].execute(
-      { path: join(cwd, 'page.html'), title: slug, slug },
+      { path: join(cwd, 'page.html'), title: slug, slug, scope, available },
       {
         conversationId: 12,
         env: { cwd, absolutePath: async (path: string) => ({ ok: true, value: path }) },
@@ -71,7 +76,7 @@ function ultimate(dir: string, projectRoot: string, cwd: string) {
     )
   return { open, notices, publish }
 }
-const act = (action: 'move' | 'delete' | 'restore', args: JsonObject) =>
+const act = (action: 'available' | 'move' | 'refresh' | 'delete' | 'restore', args: JsonObject) =>
   actions[action](args, {
     host: { harness: () => ({ commit: async () => {} }) },
     uiChanged: () => {},
@@ -90,7 +95,7 @@ it('links a page a branch publishes in the project root, and follows it through 
   expect(await readFile(join(folder, '.gitignore'), 'utf8')).toBe('*\n')
   expect(existsSync(linksIn(worktree))).toBe(false)
 
-  await act('move', { slug: 'plan', from: 'local', to: 'global' })
+  await act('move', { path: '/plan/', to: 'global' })
   expect(await readlink(join(folder, 'plan'))).toBe(join(global, 'plan'))
   const { id } = (await act('delete', { slug: 'plan', scope: 'global' })) as { id: string }
   expect(await links()).toEqual(['older'])
@@ -178,4 +183,68 @@ it('keeps the link of a page that stayed behind on another machine', async () =>
   await symlink(join(root, 'left-behind'), join(folder, 'left-behind'))
   await sync()
   expect(await links()).toEqual(['left-behind'])
+})
+
+async function gitProject() {
+  const made = await setup()
+  const { dir, project } = made
+  await mkdir(join(dir, '.ultimate'), { recursive: true })
+  await writeFile(join(dir, '.ultimate/trust.json'), JSON.stringify({ [project]: true }))
+  await writeFile(join(project, 'page.html'), 'page')
+  await git(project, 'init', '-q', '-b', 'main')
+  await git(project, 'config', 'user.name', 't')
+  await git(project, 'config', 'user.email', 't@t')
+  await git(project, 'add', '.')
+  await git(project, 'commit', '-q', '-m', 'init')
+  return { ...made, ...ultimate(dir, project, project) }
+}
+
+it('links the one copy, never a reference or a page kept in the project', async () => {
+  const { project, root, global, folder, links, open, publish } = await gitProject()
+  await open()
+  await publish('plan')
+  await act('available', { path: '/plan/', in: ['local', 'global'] })
+  expect(await readlink(join(folder, 'plan'))).toBe(join(root, 'plan'))
+  await act('refresh', { path: '/plan/' })
+  expect((await readMeta(join(root, 'plan')))?.root).toBe(project)
+  await act('move', { path: '/plan/', to: 'project' })
+  expect(await links()).toEqual([])
+  await act('move', { path: '/plan/', to: 'global' })
+  expect(await readlink(join(folder, 'plan'))).toBe(join(global, 'plan'))
+  expect((await readMeta(join(global, 'plan')))?.root).toBe(project)
+  expect(await git(project, 'status', '--porcelain')).toBe('')
+})
+
+it('never commits a hostname, a conversation or a path of this machine, whatever the field is called', async () => {
+  const { dir, project, add, open, publish } = await gitProject()
+  await open()
+  await publish('kept', 'project', ['project', 'local', 'global'])
+  await publish('shared', 'local', ['local', 'project'])
+  await publish('from-local')
+  await act('available', { path: '/from-local/', in: ['local', 'project'] })
+  await act('move', { path: '/from-local/', to: 'project' })
+  await act('move', { path: '/from-local/', to: 'local' })
+  await act('available', { path: '/from-local/', in: ['local'] })
+  await publish('from-global', 'global')
+  await act('move', { path: '/_global/from-global/', to: 'project' })
+  await add('from-elsewhere', { project: 'other-app', scope: 'local' })
+  await act('move', { path: '/from-elsewhere/', to: 'project' })
+
+  const values = (value: unknown): unknown[] =>
+    value && typeof value === 'object' ? Object.values(value).flatMap(values) : [value]
+  const records: string[] = []
+  for (const commit of (await git(project, 'rev-list', '--all')).split('\n'))
+    for (const file of (await git(project, 'ls-tree', '-r', '--name-only', commit)).split('\n')) {
+      expect(file).not.toContain('.ultimate/published')
+      if (!file.endsWith('.artifact.json')) continue
+      const record = await git(project, 'show', `${commit}:${file}`)
+      records.push(record)
+      for (const secret of [dir, homedir(), hostname(), machineHostname(), 'other-app'])
+        expect(record).not.toContain(secret)
+      expect(values(JSON.parse(record))).not.toContain(12)
+    }
+  const kinds = records.map((record) => JSON.parse(record))
+  expect(kinds.some((record) => record.pages.length)).toBe(true)
+  expect(kinds.some((record) => record.ref)).toBe(true)
+  expect(kinds.some((record) => record.movedTo)).toBe(true)
 })

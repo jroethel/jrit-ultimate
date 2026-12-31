@@ -39,6 +39,8 @@ export async function discard(root: string, slug: string, why: Gone['why'], now 
   const meta = found?.isDirectory() ? await readMeta(page) : undefined
   if (!meta || meta.movedTo)
     throw new Error(`No page ${slug} in ${root}; list the pages to see where it is.`)
+  if (meta.ref)
+    throw new Error(`${slug} exists in ${meta.ref.scope} and is only listed here; delete it there.`)
   const id = `${slug}.${now}.${why}`
   await rename(page, join(await ownFolder(root, '.trash'), id))
   return id
@@ -77,6 +79,12 @@ export async function restore(root: string, id: string, now = Date.now()) {
     throw new Error(`${id} is no longer in the trash; publish the page again from its source.`)
   const folder = join(root, '.trash', id)
   const { id: _id, slug, gone: _gone, ...meta } = page
+  const there = await readMeta(join(root, slug))
+  if (there?.ref)
+    throw new Error(
+      `${slug} here now points at the page in ${there.ref.scope}; make that one unavailable here first, then restore this.`,
+    )
+  if (there?.movedTo) await rm(join(root, slug), { recursive: true })
   await writeFile(join(folder, '.renewed.json'), JSON.stringify({ ...meta, renewed: now }))
   await rename(join(folder, '.renewed.json'), join(folder, '.artifact.json'))
   await putBack(root, page)

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { addressesOf } from '../../artifacts/scopes.ts'
 import { artifactServer } from '../../artifacts/serve.ts'
 import { withOwnFiles } from '../own-files.ts'
 
@@ -28,7 +29,7 @@ beforeAll(async () => {
   await writeFile(join(root, 'page/big.png'), Buffer.alloc(8 * 1024 * 1024))
   await symlink(join(base, 'outside.js'), join(root, 'page/link.js'))
   await symlink('../other/app.js', join(root, 'page/sibling.js'))
-  server = artifactServer(root)
+  server = artifactServer(root, addressesOf(root, join(base, 'global'), base))
   await server.hold()
 })
 afterAll(async () => {

@@ -2,7 +2,7 @@ Publishes the HTML pages agents produce (diagrams, reports) under stable links t
 
 ## Publishing
 
-Any agent calls `publish {path, title, slug?}`. `path` is an `.html` file or a folder holding pages and their
+Any agent calls `publish {path, title, slug?, scope?, available?, keep?}`. `path` is an `.html` file or a folder holding pages and their
 assets; `slug` (lowercase letters, digits, dashes) defaults from the title. The tool copies the files into
 `<root>/<slug>/`, never links them, so a symlink in the source cannot reach outside the root and the source can be
 deleted afterwards. It skips dotfiles, symlinks and every type it does not serve, among them JSON (Archify's receipts
@@ -51,40 +51,73 @@ restarts the days. `artifacts.expireDays` in `~/.ultimate/settings.json` changes
 page's folder, so publishing again leaves it. Global and project pages never expire. The Ultimate serving the pages
 looks once an hour and moves what is due in a durable task; a failure is a notice.
 
-## Scopes: where pages live
+## Where a page exists, and where it is available
 
-`publish` takes `scope`, `local` by default:
+A page has two locations:
+
+- **Exists in** (`scope`): the one scope holding its files. `publish` takes `scope`, `project` by default.
+- **Available in** (`available`): every scope that lists and serves it, by default all three. Every scope but the
+  one it exists in holds only a **reference**: a slug folder whose `.artifact.json` carries `ref` and no files, so
+  there is never a second copy to go stale.
 
 | Scope     | Folder                                                    | Address                   |
 | --------- | --------------------------------------------------------- | ------------------------- |
+| `project` | `<checkout>/.ultimate/artifacts/` of the publishing agent | `/_project/<key>/<slug>/` |
 | `local`   | `~/.ultimate/artifacts/` (or `artifacts.root`)            | `/<slug>/`                |
 | `global`  | `~/.ultimate/artifacts-global/`                           | `/_global/<slug>/`        |
-| `project` | `<checkout>/.ultimate/artifacts/` of the publishing agent | `/_project/<key>/<slug>/` |
 
+A page has an address in each scope it is available in, and each serves the one copy. The Artifacts tab shows one
+card per page, with where it exists and where else it is available; each scope chip lists every page available there.
+
+- **project** files are committed by `publish` (and by a move or availability change from the tab) on the checkout's
+  current branch, only the page's own `.ultimate/artifacts/<slug>/` path, never pushed: they land with the branch and
+  are lost if it is discarded. A detached HEAD or a folder outside Git is refused with an error naming the fix, before
+  anything is written. Format and lint skip `.ultimate/artifacts/`. Never publish private content to a public repo's
+  project scope: such a project sets `artifacts.defaultScope` (`project`, `local` or `global`) and
+  `artifacts.defaultAvailable` (a list of them) in its `.ultimate/settings.json`; `~/.ultimate/settings.json` may set
+  them too, and the project's value wins. `<key>` is the project folder's name and a hash of its path.
+  `<root>/.projects.json` registers each project root, its `origin` (`repo`, as `github.com/owner/name`, or
+  `local/<key>` without one) and the checkouts that published there, so their pages are served while their Ultimate
+  is stopped; a project's pages are served only while it is trusted.
 - **local** stays on this machine. The home repo's `.gitignore` keeps it out of `home push`.
-- **global** is meant to be its own private repo that every machine syncs on a timer (as portmgr's lease is). This
-  extension only reads and writes the folder; the sync is set up outside Ultimate.
-- **project** pages are copied into the publishing agent's own checkout for its branch to commit, so they land and
-  travel with the repo. Until the branch lands, the page is served from that checkout; discarding the branch loses
-  it. Format and lint skip `.ultimate/artifacts/`. Never publish private content to a public repo's project scope.
-  `<key>` is the project folder's name and a hash of its path. `<root>/.projects.json` registers each project root
-  and the checkouts that published there, so their pages are served while their Ultimate is stopped; a project's
-  pages are served only while it is trusted.
+- **global** is meant to be its own private repo that every machine syncs on a timer (as portmgr's lease is); the
+  plan is `~/.ultimate/artifacts-global` as a clone of a private repo, pulled, committed and pushed by the Ultimate
+  holding the pages lock. Until that is built this extension only reads and writes the folder.
 
-Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms) and `project`.
-Local and global pages also record `conversation` and `machine`; a project page never does, since its file is committed
-and may be public. The Artifacts tab therefore shows no conversation or machine for a project page; its row in Done
-still opens the conversation. `<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock`
-says which Ultimate serves them.
+**References** name their target portably: `{scope: 'project', repo, slug}`, `{scope: 'local', machineId, machine, slug}` or
+`{scope: 'global', slug}`. A reference whose target this machine does not have (its project is not checked out or
+not pulled yet, or it is local to another machine) lists as unavailable with the reason, and its address answers 404
+with the same reason.
 
-**Moving** a page between local and global (the `move` action, the Artifacts tab's Move button) copies it and leaves
-a stub at its old address that redirects (301) to the new one, so old links keep working. A project page moves only
-by publishing it again from a branch.
+A local target is matched by `machineId`, a random id in `<root>/.machine-id`; `machine`, the hostname, is only there to
+be read, and a reference committed to a project leaves it out.
+
+**One page per address.** Publishing, moving or sharing a page to an address another page holds, itself or through a
+reference, is refused before anything is written. A page in the trash holds its addresses until its files are erased.
+
+**Expiry and the trash** follow the one copy: only a page that exists in local expires, however many scopes reference
+it, and a reference never expires or goes to the trash by itself. While the copy is in the trash its references are not
+listed and their addresses answer 410; restoring it brings them all back.
+
+**Moving** a page (the `move` action, the tab's Exists in control) copies its files to the new scope and turns its
+old folder, and every reference, into a reference to the new place, so every address it had keeps working. Removing a
+scope from where it is available (`available`, the tab's Available in toggles) leaves a stub there that redirects
+(301) to where the page exists.
+
+Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms), `project` and
+`repo`. Local and global pages also record `conversation`, `machine`, the project's `root` and where their source is; a project page never does, since its file is committed and may be public. The Artifacts tab therefore shows no conversation or machine for a
+project page; its row in Done still opens the conversation. A reference records `title`, `updated` and `ref`, a redirect
+`title` and `movedTo`. `<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock` says which
+Ultimate serves them.
+
+Pages published before these two locations exist where their scope says, are available only there and keep their
+addresses: no migration.
 
 ## Links in the project
 
-`<project>/.ultimate/published/<slug>` is a symlink to the folder of each local and global page the project published, so
-whoever looks into the project, or moves it, finds its pages. It sits in the project's root, also when a branch
+`<project>/.ultimate/published/<slug>` is a symlink to the one copy of each page the project published that exists in
+local or global, so whoever looks into the project, or moves it, finds its pages. A page that exists in the project is
+already there, in `.ultimate/artifacts/`, and a reference is never linked. It sits in the project's root, also when a branch
 publishes from its worktree. `links.ts` makes the links match the pages at start, after a publish, delete, restore or
 move, and every 10 seconds, which picks up what another Ultimate expired.
 
@@ -101,12 +134,13 @@ move, and every 10 seconds, which picks up what another Ultimate expired.
 
 ## Actions
 
-- `list` returns `{ pages, trash, expireDays }`: every page in every scope, newest first, with its scope, address,
-  links, folder and expiry; and every deleted or expired page.
-- `keep { slug, keep }` sets or clears Keep on a local page.
+- `list` returns `{ pages, trash, expireDays }`: every page once, newest first, with where it exists, where it is
+  available, its addresses, links, folder and expiry, or why it is unavailable here; and every deleted or expired page.
+- `keep { slug, keep }` sets or clears Keep on a page that exists in local.
 - `delete { slug, scope }` returns `{ id }`; `restore { id, scope }` puts that copy back (`local` or `global`).
 - `refresh { path }` publishes the page at `path` again from its recorded source, on the machine that published it.
-- `move { slug, from, to }` (`local` or `global`) returns `{ path }`, the page's new address.
+- `move { path, to }` stores the page at `path` in `to` and returns `{ path }`, its new address.
+- `available { path, in }` makes the page at `path` available in exactly the scopes `in`.
 
 ## The server
 
@@ -120,9 +154,10 @@ SQLite lock (`lib/lock.ts`, released when the process dies) and serves; the othe
 next one takes over on the stored port when the holder stops. Nothing is lost on a crash: the files are on disk and
 the next holder serves them. Until something is published the root does not exist and no server runs.
 
-It serves `GET` and `HEAD` only, and only files inside a published slug (one holding `.artifact.json`), resolved with
+It serves `GET` and `HEAD` only, and only files inside a published slug (one holding `.artifact.json`, or the copy a
+reference there points at), resolved with
 `realpath` and kept inside it; dotfiles and types off its allowlist (HTML, CSS, JS, text, images, PDF, fonts) are
-refused, and there are no directory listings: `/` lists published titles with the
+refused, and there are no directory listings: `/` lists the pages available in local with the
 date each was last published, newest first (a page without `updated` comes last, undated), and `/<slug>/` opens the
 page or lists the folder's pages. Responses carry `X-Content-Type-Options: nosniff` and no CORS headers.
 

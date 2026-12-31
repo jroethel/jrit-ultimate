@@ -16,7 +16,7 @@ import { ignoring, isMissing, settled } from '../../lib/errors.shared.ts'
 import { loadBrand } from './brands.ts'
 import type { Packs } from './brands.ts'
 import { asPage, brandIn, isMarkdown, renderMarkdown } from './markdown.ts'
-import type { Scope } from './refs.ts'
+import type { Ref, Scope } from './refs.ts'
 
 export const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -58,8 +58,11 @@ export type Meta = {
   stamp?: string
   renewed?: number
   movedTo?: string
+  repo?: string
+  ref?: Ref
+  broken?: boolean
 }
-export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo'>
+export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo' | 'ref' | 'broken'>
 
 export const readMeta = async (folder: string) => {
   const raw = await readFile(join(folder, '.artifact.json'), 'utf8').catch(ignoring(isMissing))
@@ -137,6 +140,40 @@ async function collect(source: string, into: string, files: Copy[], skipped: str
   }
 }
 
+export type MayReplace = (old: Meta) => boolean
+export const holdsCopy: MayReplace = (old) => old.pages.length > 0
+
+async function swapIn(root: string, slug: string, staging: string, mayReplace: MayReplace) {
+  const target = join(root, slug)
+  const retired = join(root, `.retired-${slug}-${randomUUID()}`)
+  const replaced = await rename(target, retired).then(() => true, ignoring(isMissing))
+  let allowed = !replaced
+  try {
+    const old = replaced ? await readMeta(retired) : undefined
+    allowed ||= old !== undefined && mayReplace(old)
+  } finally {
+    if (!allowed)
+      await rename(retired, target).catch((error: unknown) => {
+        throw new Error(
+          `${target} changed twice at the same moment; one version is in ${retired}. Compare them, and move that folder back or delete it.`,
+          { cause: error },
+        )
+      })
+  }
+  if (!allowed)
+    throw new Error(
+      `${target} changed at the same moment, and it was left as it is; list the pages, then try again or use another slug.`,
+    )
+  await rename(staging, target).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error
+    throw new Error(
+      `Another publish of ${slug} finished at the same moment (another Ultimate); call publish again.`,
+      { cause: error },
+    )
+  })
+  if (replaced) await rm(retired, { recursive: true, force: true })
+}
+
 const publishing = new Map<string, Promise<unknown>>()
 
 export function copyInto(
@@ -145,10 +182,11 @@ export function copyInto(
   slug: string,
   fields: Fields,
   packs: Packs = { roots: [], fontStore: '' },
+  mayReplace: MayReplace = () => true,
 ) {
   const target = join(root, slug)
   const turn = settled(publishing.get(target) ?? Promise.resolve()).then(() =>
-    copyOnce(root, source, slug, fields, packs),
+    copyOnce(root, source, slug, fields, packs, mayReplace),
   )
   publishing.set(target, turn)
   return turn.finally(() => {
@@ -200,7 +238,14 @@ export async function sourceState(source: string, stamp: string) {
   return (await stampOf(files)) === stamp ? 'same' : 'changed'
 }
 
-async function copyOnce(root: string, source: string, slug: string, fields: Fields, packs: Packs) {
+async function copyOnce(
+  root: string,
+  source: string,
+  slug: string,
+  fields: Fields,
+  packs: Packs,
+  mayReplace: MayReplace,
+) {
   const { files, skipped } = await sourceFiles(source)
   const pages = files.map(([, to]) => to).filter((to) => isPage(to) && !to.includes(sep))
   if (!pages.length)
@@ -211,7 +256,6 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
   const brands = new Set<string>()
   await mkdir(root, { recursive: true })
   const staging = join(root, `.staging-${slug}-${randomUUID()}`)
-  const retired = join(root, `.retired-${slug}-${randomUUID()}`)
   try {
     for (const [from, to] of files) {
       await mkdir(join(staging, to, '..'), { recursive: true })
@@ -235,29 +279,35 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
     const target = join(root, slug)
     const before = await readMeta(target)
     const now = Date.now()
-    const { conversation, machine, ...shared } = fields
+    const {
+      conversation,
+      machine,
+      source: from,
+      cwd,
+      root: home,
+      stamp: copied,
+      ...shared
+    } = fields
     const meta: Meta = {
       ...shared,
-      ...(fields.scope !== 'project' && { conversation, machine }),
+      ...(fields.scope !== 'project' && {
+        conversation,
+        machine,
+        source: from,
+        cwd,
+        root: home,
+        stamp: from === source ? stamp : copied,
+      }),
       pages: pages.toSorted(),
       published: fields.published ?? (before?.movedTo ? now : (before?.published ?? now)),
       updated: now,
-      ...(fields.source === source && { stamp }),
     }
     await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
     if (!before && (await lstat(target).catch(ignoring(isMissing))))
       throw new Error(
         `${target} exists and was not published; choose another slug, or move that folder out of the pages root.`,
       )
-    const replaced = await rename(target, retired).then(() => true, ignoring(isMissing))
-    await rename(staging, target).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error
-      throw new Error(
-        `Another publish of ${slug} finished at the same moment (another Ultimate); call publish again.`,
-        { cause: error },
-      )
-    })
-    if (replaced) await rm(retired, { recursive: true, force: true })
+    await swapIn(root, slug, staging, mayReplace)
     return { pages: meta.pages, skipped, brands: [...brands] }
   } finally {
     await rm(staging, { recursive: true, force: true })
@@ -267,30 +317,68 @@ async function copyOnce(root: string, source: string, slug: string, fields: Fiel
 export const newestFirst = (a: Meta, b: Meta) =>
   (b.updated ?? 0) - (a.updated ?? 0) || a.title.localeCompare(b.title)
 
-export async function published(root: string) {
+export async function folders(root: string) {
   const entries = await readdir(root, { withFileTypes: true }).catch(ignoring(isMissing))
   const list: (Meta & { slug: string })[] = []
   for (const entry of entries ?? []) {
     if (!entry.isDirectory() || !SLUG.test(entry.name)) continue
     const meta = await readMeta(join(root, entry.name))
-    if (meta && !meta.movedTo) list.push({ ...meta, slug: entry.name })
+    if (meta && !meta.movedTo)
+      list.push({
+        ...meta,
+        slug: entry.name,
+        ...(meta.ref !== undefined && !validRef(meta.ref) && { ref: undefined, broken: true }),
+      })
   }
   return list.toSorted(newestFirst)
 }
 
-export async function leaveRedirect(root: string, slug: string, to: string) {
-  const target = join(root, slug)
-  const meta = await readMeta(target)
-  if (!meta || meta.movedTo)
-    throw new Error(`${slug} is not published in ${root}; list the pages to see where it is.`)
-  const stub = join(root, `.staging-${slug}-${randomUUID()}`)
-  const retired = join(root, `.retired-${slug}-${randomUUID()}`)
-  await mkdir(stub)
-  await writeFile(
-    join(stub, '.artifact.json'),
-    JSON.stringify({ title: meta.title, pages: [], movedTo: to } satisfies Meta),
+const validRef = (ref: unknown): ref is Ref => {
+  const value = ref as Partial<Record<string, unknown>> | null
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    typeof value.slug !== 'string' ||
+    !SLUG.test(value.slug)
   )
-  await rename(target, retired)
-  await rename(stub, target)
-  await rm(retired, { recursive: true, force: true })
+    return false
+  if (value.scope === 'global') return true
+  if (value.scope === 'project') return typeof value.repo === 'string' && value.repo.length > 0
+  return (
+    value.scope === 'local' && typeof value.machineId === 'string' && value.machineId.length > 0
+  )
+}
+
+export const published = async (root: string) =>
+  (await folders(root)).filter((meta) => !meta.ref && !meta.broken)
+
+export async function occupied(root: string, slug: string) {
+  const meta = await readMeta(join(root, slug))
+  if (meta) return meta.pages.length > 0
+  return (await lstat(join(root, slug)).catch(ignoring(isMissing))) !== undefined
+}
+
+export function writeRef(
+  root: string,
+  into: Scope,
+  slug: string,
+  title: string,
+  ref: Ref,
+  mayReplace: MayReplace,
+) {
+  const committed: Ref =
+    ref.scope === 'local' ? { scope: 'local', machineId: ref.machineId, slug: ref.slug } : ref
+  const meta = { title, pages: [], updated: Date.now(), ref: into === 'project' ? committed : ref }
+  return writeStub(root, slug, meta, mayReplace)
+}
+
+export async function writeStub(root: string, slug: string, meta: Meta, mayReplace: MayReplace) {
+  const stub = join(root, `.staging-${slug}-${randomUUID()}`)
+  try {
+    await mkdir(stub, { recursive: true })
+    await writeFile(join(stub, '.artifact.json'), JSON.stringify(meta))
+    await swapIn(root, slug, stub, mayReplace)
+  } finally {
+    await rm(stub, { recursive: true, force: true })
+  }
 }

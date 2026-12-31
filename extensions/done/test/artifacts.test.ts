@@ -7,6 +7,8 @@ const page = (slug: string, scope: ArtifactPage['scope'], updated?: number): Art
   slug,
   title: `Page ${slug}`,
   scope,
+  available: [scope],
+  addresses: { [scope]: `/${slug}/` },
   pages: ['index.html'],
   path: `/${slug}/`,
   folder: `/pages/${slug}`,
@@ -35,10 +37,16 @@ it('takes unread from the Done row of the same slug, orders newest first and gro
     ['a', 100, true, undefined],
   ])
   expect(groupArtifacts(pages, 'scope', 1000).map((group) => group.label)).toEqual([
-    'Global',
-    'Local',
     'Project',
+    'Local',
+    'Global',
   ])
   expect(inScope(pages, 'local').map((p) => p.slug)).toEqual(['a'])
+  const shared = { ...pages[0], available: ['project', 'global'] as const }
+  expect(
+    inScope([...pages, { ...shared, available: [...shared.available] }], 'global').map(
+      (p) => p.slug,
+    ),
+  ).toEqual(['b', 'c'])
   expect(searchedArtifacts(pages, 'PROJECT page').map((p) => p.slug)).toEqual(['c'])
 })
