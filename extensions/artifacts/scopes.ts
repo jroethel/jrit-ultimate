@@ -127,7 +127,7 @@ function whyMissing(ref: Ref, projects: Projects, machineId: string | undefined)
     : `In ${name}, which is not checked out on this machine; clone it to open the page.`
 }
 
-type Found = Meta & { slug: string; scope: Scope; root: string; key?: string; repo: string }
+type Found = Meta & { slug: string; scope: Scope; place: string; key?: string; repo: string }
 
 export async function allPages(local: string, global: string, userHome: string): Promise<Page[]> {
   const projects = await readProjects(local)
@@ -137,9 +137,9 @@ export async function allPages(local: string, global: string, userHome: string):
     trashed.set(localKey(machineId, page.slug), page)
   for (const page of (await trashIn(global)).toReversed()) trashed.set(globalKey(page.slug), page)
   const found: Found[] = []
-  const add = async (scope: Scope, root: string, repo: string, key?: string) => {
-    for (const meta of await folders(root))
-      found.push({ ...meta, scope, root, repo: meta.repo ?? repo, ...(key && { key }) })
+  const add = async (scope: Scope, place: string, repo: string, key?: string) => {
+    for (const meta of await folders(place))
+      found.push({ ...meta, scope, place, repo: meta.repo ?? repo, ...(key && { key }) })
   }
   await add('local', local, '')
   await add('global', global, '')
@@ -152,7 +152,11 @@ export async function allPages(local: string, global: string, userHome: string):
       for (const entry of found.splice(before)) {
         const other = newest.get(entry.slug)
         if (!other || (entry.updated ?? 0) > (other.updated ?? 0))
-          newest.set(entry.slug, { ...entry, project: entry.project ?? basename(known.root) })
+          newest.set(entry.slug, {
+            ...entry,
+            project: entry.project ?? basename(known.root),
+            root: known.root,
+          })
       }
     }
     found.push(...newest.values())
@@ -166,19 +170,19 @@ export async function allPages(local: string, global: string, userHome: string):
   const pages = new Map<string, Page>()
   for (const entry of found) {
     if (entry.ref) continue
-    const { root, key, broken, ...meta } = entry
+    const { place, key, broken, ...meta } = entry
     pages.set(placeKey(entry), {
       ...meta,
       id: placeKey(entry),
-      folder: join(root, entry.slug),
+      folder: join(place, entry.slug),
       path: address(entry),
       available: [entry.scope],
       addresses: { [entry.scope]: address(entry) },
-      places: { [entry.scope]: root },
+      places: { [entry.scope]: place },
       served: [address(entry)],
       ...(key && { projectKey: key }),
       ...(broken && {
-        unavailable: `Its reference is malformed; publish it again, or fix or delete ${join(root, entry.slug, '.artifact.json')}.`,
+        unavailable: `Its reference is malformed; publish it again, or fix or delete ${join(place, entry.slug, '.artifact.json')}.`,
       }),
     })
   }
@@ -194,7 +198,7 @@ export async function allPages(local: string, global: string, userHome: string):
       slug: ref.slug,
       scope: ref.scope,
       pages: [],
-      folder: join(entry.root, entry.slug),
+      folder: join(entry.place, entry.slug),
       path: address(entry),
       available: [],
       addresses: {},
@@ -209,7 +213,7 @@ export async function allPages(local: string, global: string, userHome: string):
     if (target.addresses[entry.scope]) continue
     target.available.push(entry.scope)
     target.addresses[entry.scope] = address(entry)
-    target.places[entry.scope] = entry.root
+    target.places[entry.scope] = entry.place
     if (entry.key) target.projectKey ??= entry.key
   }
   return [...pages.values()].filter((page) => page.available.length > 0).toSorted(newestFirst)

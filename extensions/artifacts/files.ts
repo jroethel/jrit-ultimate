@@ -50,6 +50,7 @@ export type Meta = {
   published?: number
   updated?: number
   project?: string
+  root?: string
   conversation?: number
   machine?: string
   source?: string
@@ -278,7 +279,15 @@ async function copyOnce(
     const target = join(root, slug)
     const before = await readMeta(target)
     const now = Date.now()
-    const { conversation, machine, source: from, cwd, stamp: copied, ...shared } = fields
+    const {
+      conversation,
+      machine,
+      source: from,
+      cwd,
+      root: home,
+      stamp: copied,
+      ...shared
+    } = fields
     const meta: Meta = {
       ...shared,
       ...(fields.scope !== 'project' && {
@@ -286,6 +295,7 @@ async function copyOnce(
         machine,
         source: from,
         cwd,
+        root: home,
         stamp: from === source ? stamp : copied,
       }),
       pages: pages.toSorted(),

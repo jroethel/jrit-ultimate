@@ -105,14 +105,32 @@ scope from where it is available (`available`, the tab's Available in toggles) l
 (301) to where the page exists.
 
 Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms), `project` and
-`repo`. Local and global pages also record `conversation`, `machine` and where their source is; a project page never
-does, since its file is committed and may be public. The Artifacts tab therefore shows no conversation or machine for a
+`repo`. Local and global pages also record `conversation`, `machine`, the project's `root` and where their source is; a project page never does, since its file is committed and may be public. The Artifacts tab therefore shows no conversation or machine for a
 project page; its row in Done still opens the conversation. A reference records `title`, `updated` and `ref`, a redirect
 `title` and `movedTo`. `<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock` says which
 Ultimate serves them.
 
 Pages published before these two locations exist where their scope says, are available only there and keep their
 addresses: no migration.
+
+## Links in the project
+
+`<project>/.ultimate/published/<slug>` is a symlink to the one copy of each page the project published that exists in
+local or global, so whoever looks into the project, or moves it, finds its pages. A page that exists in the project is
+already there, in `.ultimate/artifacts/`, and a reference is never linked. It sits in the project's root, also when a branch
+publishes from its worktree. `links.ts` makes the links match the pages at start, after a publish, delete, restore or
+move, and every 10 seconds, which picks up what another Ultimate expired.
+
+- **Whose page:** `.artifact.json` records the project's `root`. A page without one belongs to the project with
+  its folder name. A page whose root no longer exists belongs to the project that already links it, since a moved
+  project takes its links along; a project elsewhere with the same folder name never gets it.
+- **Never touched:** a real file or folder, or a symlink to anywhere but this slug in the pages folders. When one is in
+  a page's place, a notice names it; the page itself is live.
+- **Pages left on another machine:** a link whose page was never on this machine stays, dangling, and names what is
+  missing.
+- **Out of git:** a `.gitignore` in the folder ignores everything in it, itself included. The folder appears with the
+  first page. Ultimate's file watcher skips it (`vite.config.ts`).
+- **Previews** make no links, since one can run on the real project.
 
 ## Actions
 

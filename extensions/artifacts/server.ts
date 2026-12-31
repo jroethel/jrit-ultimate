@@ -17,6 +17,7 @@ import { every } from '../../lib/timers.shared.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
 import { packsFor } from './brands.ts'
 import { copyInto, holdsCopy, published, slugOf, sourceState, writeRef } from './files.ts'
+import { linkPages, linksIn } from './links.ts'
 import {
   claimAddresses,
   commitIn,
@@ -87,7 +88,9 @@ const isDays = (days: unknown): days is number => Number.isSafeInteger(days) && 
 export const globalRoot = (userHome: string) => join(userHome, '.ultimate/artifacts-global')
 
 type Current = { root: string; global: string; server: ReturnType<typeof artifactServer> }
-let open: (Current & { userHome: string; projectRoot: string }) | undefined
+let open:
+  | (Current & { userHome: string; projectRoot: string; link: () => Promise<void> })
+  | undefined
 
 function openRoots() {
   if (!open)
@@ -126,6 +129,7 @@ export const actions = {
           ref: _ref,
           renewed,
           cwd: _cwd,
+          root: _root,
           stamp,
           ...page
         }): Promise<ArtifactPage> => ({
@@ -179,6 +183,7 @@ export const actions = {
         'delete takes {slug, scope} with scope "local" or "global"; a project page is deleted in its repository.',
       )
     const id = await discard(dirOf(scope), slug, 'deleted')
+    await openRoots().link()
     await recorded(ctx, `artifacts.deleted.${scope}.${slug}`, true)
     return { id }
   }),
@@ -187,6 +192,7 @@ export const actions = {
     if (typeof id !== 'string' || !isMovable(scope))
       throw new Error('restore takes {id, scope} of a page in the trash; list shows them.')
     const slug = await restore(dirOf(scope), id)
+    await openRoots().link()
     return recorded(ctx, `artifacts.deleted.${scope}.${slug}`, false)
   }),
   refresh: implementAction(RefreshAction, async (args) => {
@@ -211,11 +217,15 @@ export const actions = {
   }),
   move: implementAction(MoveAction, async (args) => {
     const { path, to } = (args ?? {}) as { path?: unknown; to?: unknown }
-    return movePage(places(), path, to)
+    const moved = await movePage(places(), path, to)
+    await openRoots().link()
+    return moved
   }),
   available: implementAction(AvailableAction, async (args) => {
     const { path, in: wanted } = (args ?? {}) as { path?: unknown; in?: unknown }
-    return setAvailable(places(), path, wanted)
+    const changed = await setAvailable(places(), path, wanted)
+    await openRoots().link()
+    return changed
   }),
 }
 
@@ -258,6 +268,27 @@ export default function artifacts(host: ExtensionHost) {
   host.want(TailscaleApi)
   let current: Current | undefined
   let tailnetTried = false
+
+  const previewMayRunOnTheRealProject = Boolean(process.env.ULTIMATE_INSTANCE_OWNER)
+  let linking = Promise.resolve()
+  let reportedLinks = ''
+  function link() {
+    linking = linking.then(async () => {
+      if (!current || previewMayRunOnTheRealProject) return
+      const problem = await linkPages(host.projectRoot, [current.root, current.global]).then(
+        (inTheWay) =>
+          inTheWay.length
+            ? `${inTheWay.join(', ')} already exists and is not a link to a published page; move it away, and the link appears within ${STANDBY_MS / 1000} s.`
+            : '',
+        (error: unknown) =>
+          `${String(error)} Make ${linksIn(host.projectRoot)} a folder Ultimate can write to; it tries again every ${STANDBY_MS / 1000} s.`,
+      )
+      if (problem && problem !== reportedLinks)
+        host.notice(`Published pages are live, but not all are linked in this project: ${problem}`)
+      reportedLinks = problem
+    })
+    return linking
+  }
 
   async function mapTailnet() {
     const tailscale = host.want(TailscaleApi)
@@ -318,7 +349,7 @@ export default function artifacts(host: ExtensionHost) {
     const global = globalRoot(host.userHome)
     const server = artifactServer(root, addressesOf(root, global, host.userHome))
     current = { root, global, server }
-    open = { ...current, userHome: host.userHome, projectRoot: host.projectRoot }
+    open = { ...current, userHome: host.userHome, projectRoot: host.projectRoot, link }
     if (existsSync(pagesIn(host.projectRoot))) await register(root, host.projectRoot)
     opened.defer(async () => {
       current = undefined
@@ -326,8 +357,10 @@ export default function artifacts(host: ExtensionHost) {
       await server.close()
     })
     tailnetTried = false
-    const checked = () =>
-      tick().catch((error: unknown) => host.notice(`Published pages: ${String(error)}`))
+    const checked = async () => {
+      await tick().catch((error: unknown) => host.notice(`Published pages: ${String(error)}`))
+      await link()
+    }
     await checked()
     opened.defer(every(STANDBY_MS, checked))
   })
@@ -390,6 +423,7 @@ export default function artifacts(host: ExtensionHost) {
               machine: machineHostname(),
               source,
               cwd,
+              root: host.projectRoot,
               ...(project && { repo: project.repo }),
             },
             await packsFor(cwd, host.userHome),
@@ -400,6 +434,7 @@ export default function artifacts(host: ExtensionHost) {
             await writeRef(roots[also], also, slug, args.title, ref, unchanged(also))
           if (project) await commitIn(cwd, slug, `artifacts: publish ${slug}`)
           const key = project?.key
+          await link()
           await tick()
           const base = `${prefixOf(scope, key)}/${slug}/`
           const links = await linksOf(

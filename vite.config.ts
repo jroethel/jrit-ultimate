@@ -28,6 +28,7 @@ export default defineConfig({
   root: 'web',
   plugins: [solidPlugin(), tailwindcss()],
   resolve: { alias },
+  server: { watch: { ignored: ['**/.ultimate/published/**'] } },
   lint: {
     ignorePatterns: ['.ultimate/artifacts/**'],
     plugins: ['typescript', 'unicorn', 'import', 'promise', 'vitest'],
