@@ -712,7 +712,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       const out = provider === undefined || until === undefined ? undefined : { provider, until }
       const recovered = await host.want(Recover)?.recover(tx, child.id, error, out)
       const restart = recovered && mayRestart ? 'now' : from?.restart && 'before'
-      const leftOutage = from?.leftOutage || (recovered && reset === undefined)
+      const leftOutage = from?.leftOutage || (recovered && out !== undefined && reset === undefined)
       const retries = recovered ? 0 : continued.retries
       const { hint, temporary, continueAt }: Diagnosis =
         recovered || cutOffBySleep
