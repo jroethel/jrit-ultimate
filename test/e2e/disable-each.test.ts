@@ -64,7 +64,8 @@ async function boot(disable: string[]) {
 
 const offWith: Record<string, string[]> = {
   system: ['ui'],
-  artifacts: ['canvas'],
+  artifacts: ['artifact-chat', 'canvas'],
+  done: ['artifact-chat'],
   speech: ['gemini-voice', 'openai-voice', 'read-aloud'],
 }
 const cases = optional
