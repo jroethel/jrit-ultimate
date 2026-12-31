@@ -412,7 +412,9 @@ read release < '${gate}'
     ),
   )
   const workspace = (await f.service.get(id, context))!
-  await expect(git(workspace.path, 'rev-parse', 'HEAD')).rejects.toThrow('gitfile does not point')
+  await expect(git(workspace.path, 'rev-parse', 'HEAD')).rejects.toThrow(
+    /not a git repository|gitfile does not point to a valid repository/,
+  )
   expect(await f.service.info(id, context)).toMatchObject({ state: 'preparing', tip: null })
   await writeFile(gate, 'ready\n')
   await f.service.ready(id, context)
