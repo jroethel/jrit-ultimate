@@ -50,6 +50,7 @@ export type Meta = {
   published?: number
   updated?: number
   project?: string
+  root?: string
   conversation?: number
   machine?: string
   source?: string
