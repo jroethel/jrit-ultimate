@@ -48,7 +48,7 @@ const rows = [
 ]
 
 /** Another project's Ultimate: answers the reads a send makes and records what is submitted. */
-async function site(repo: JsonValue | 'fails') {
+async function site(repo: JsonValue) {
   const submitted: { path: string; text: string; source?: string }[] = []
   const server = createServer(async (request, response) => {
     let raw = ''
@@ -119,7 +119,7 @@ it('offers the standing agents and open branches of another project, @ultimate f
 
 it('warns for a public repository and for one it could not check, never for a private one or none', async () => {
   const seen = []
-  for (const told of [repo('public'), 'fails' as const, repo('private'), null]) {
+  for (const told of [repo('public'), 'fails', repo('private'), null]) {
     const { reach, warn } = await (await fixture((await site(told)).url)).recipients()
     seen.push([reach, warn])
   }
