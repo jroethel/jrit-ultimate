@@ -8,7 +8,7 @@ import { implementAction } from '../../lib/actions.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { readGithubRepo } from '../../lib/project-identity.ts'
 import type { GithubRepo } from '../../lib/project-identity.ts'
-import { locate, machineName, postAction, submitAsPerson } from '../../lib/remote.ts'
+import { locate, postAction, selfAddress, submitAsPerson } from '../../lib/remote.ts'
 import type { Target } from '../../lib/remote.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { UserInputEvent } from '../../shared/events.ts'
@@ -135,9 +135,11 @@ async function reference(
   page: ArtifactPage,
   signal: AbortSignal,
 ) {
+  const self = await selfAddress(host)
   return referenceText(page, {
     ...(await exposure(host, target, page, signal)),
-    machine: await machineName(host),
+    ...('current' in target ? {} : { from: `${self.project} on ${self.machine}` }),
+    machine: self.machine,
     sameMachine: 'current' in target || target.machine === undefined,
   })
 }
@@ -250,6 +252,7 @@ export const actions = {
     const input = (args ?? {}) as Record<string, unknown>
     const id = idOf(input.thread, 'thread')
     const page = await pageAt(host, input.path, signal)
+    if (typeof input.text !== 'string') throw new Error('started takes the text it opened with')
     const metadata = await host.harness().snapshot(host.metadata, id, context)
     if (metadata?.label !== 'thread') throw new Error(`#${id} is not a thread`)
     return record(host, {
@@ -257,7 +260,7 @@ export const actions = {
       kind: 'side-chat',
       conversation: id,
       to: '@ultimate',
-      text: metadata.title ?? '',
+      text: input.text,
       at: Date.now(),
     })
   }),

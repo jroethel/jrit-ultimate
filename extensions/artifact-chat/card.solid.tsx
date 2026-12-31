@@ -159,7 +159,7 @@ function Card(props: { reference: Reference; note?: string; gone?: boolean; onOp
           </Button>
         </Show>
         <span class="block truncate font-mono text-[0.6563rem] text-muted-foreground">
-          published page
+          {props.reference.from ? `sent from ${props.reference.from} · ` : ''}published page
           {props.reference.project ? ` · ${props.reference.project}` : ''}
           {props.onOpen ? '' : ` · on ${props.reference.machine}`}
           <Show when={props.note}>

@@ -15,6 +15,12 @@ conversations' `api.ts`) names its `source`, fork point `at`, the `root` it acts
 the thread's start card, alongside a short `feature` tag persisted into `OverviewDoc` and seeded onto branches started
 from the thread so thread cards, sidebar rows and branches share the same tag and hue.
 
+**Without the history.** `start {about: {title, text}}` starts a thread about one thing, such as a published page
+(artifact-chat's side chat): a `pi.reset` before the start note leaves the source's history out, while the agent, tools,
+model, notes and ending stay those of any thread. Its first message is `text` followed by `about.text`. The start note
+says what it does not know and how to look it up, its start card says so in place of a summary, and the source shows
+`about <title>` under the message.
+
 **What it is told.** A `threads.start` note right after the inherited history tells the agent it is now a thread of
 its source and what that means; it comes after the shared prefix, so the cache still hits. @ultimate's definition
 (`agents/ultimate.md`, "Threads") says how to work in one: brainstorm there, ask before starting a coordinator unless

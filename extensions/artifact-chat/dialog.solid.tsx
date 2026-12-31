@@ -227,9 +227,13 @@ function SideChat(props: { page: Page; close: () => void }) {
         api.action(StartAction, { source, text: words, about }),
       )
       writingAs(who, () => show(source, id))
-      await api.action(StartedAction, { path: page.path, thread: id }).catch((error: unknown) => {
-        throw new Error(`The side chat started, but the page won't list it: ${errorMessage(error)}`)
-      })
+      await api
+        .action(StartedAction, { path: page.path, thread: id, text: words })
+        .catch((error: unknown) => {
+          throw new Error(
+            `The side chat started, but the page won't list it: ${errorMessage(error)}`,
+          )
+        })
       close()
     })
   }
@@ -426,7 +430,7 @@ function SendForm(props: SendProps & { projects: readonly RunningProject[] }) {
               }
             >
               <SegmentedControl<string>
-                aria-label="Agent"
+                aria-label="Agent to send to"
                 bind={[() => String(to()?.id ?? ''), (id) => setPicked(Number(id))]}
                 class="max-h-48 flex-col items-stretch gap-0.5 overflow-y-auto p-1"
                 orientation="vertical"

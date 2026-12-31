@@ -145,6 +145,7 @@ it('sends the page as the user, tells the agent to keep it out of a public repo,
     link: 'http://127.0.0.1:4790/plan/',
     updated: 1000,
     keepOut: true,
+    from: expect.stringMatching(/^my-app on /),
   })
   expect(submitted[0].text).toContain('Do not copy its content')
   expect(await f.sent()).toEqual([

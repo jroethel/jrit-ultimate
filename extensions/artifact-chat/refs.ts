@@ -47,11 +47,11 @@ export const SendAction = actionRef<
   null
 >('artifact-chat', 'send')
 
-/** `{ path, thread }` → null: records that thread `thread` of this project is a side chat about the page. */
-export const StartedAction = actionRef<{ path: string; thread: ConversationId }, null>(
-  'artifact-chat',
-  'started',
-)
+/** `{ path, thread, text }` → null: records that thread `thread` of this project, opened with `text`, is about the page. */
+export const StartedAction = actionRef<
+  { path: string; thread: ConversationId; text: string },
+  null
+>('artifact-chat', 'started')
 
 /** One side chat or sent message about the page at `path`: the conversation it is in, and the user's words, cut. */
 export type Sent = {

@@ -11,6 +11,7 @@ export type Reference = {
   updated?: number
   link?: string
   project?: string
+  from?: string
   keepOut: boolean
 }
 
@@ -24,7 +25,7 @@ const audience: Record<Reach, string> = {
 
 export function referenceText(
   page: ArtifactPage,
-  to: { machine: string; sameMachine: boolean; reach: Reach; warn: boolean },
+  to: { machine: string; sameMachine: boolean; reach: Reach; warn: boolean; from?: string },
 ) {
   const link = page.tailnet ?? (to.sameMachine ? page.desktop : undefined)
   if (!link && !to.sameMachine)
@@ -32,11 +33,12 @@ export function referenceText(
       `${page.title} has no tailnet link, so an agent on another machine cannot open it. Turn on Tailscale in Settings, or send it to an agent on this machine.`,
     )
   const fields: [string, string | undefined][] = [
+    ['Sent from', to.from],
     ['Address', `${page.path} on ${to.machine}`],
     ['Link', link],
     ['Files', to.sameMachine ? page.folder : undefined],
     ['Pages', page.pages.length > 1 ? page.pages.join(', ') : undefined],
-    ['Project', page.project && oneLine(page.project)],
+    ['Project', page.project],
     ['Updated', page.updated === undefined ? undefined : new Date(page.updated).toISOString()],
     [
       'Read it first',
@@ -51,7 +53,7 @@ export function referenceText(
   ]
   return [
     `${START}${oneLine(page.title)}`,
-    ...fields.flatMap(([name, value]) => (value ? [`> ${name}: ${value}`] : [])),
+    ...fields.flatMap(([name, value]) => (value ? [`> ${name}: ${oneLine(value)}`] : [])),
   ].join('\n')
 }
 
@@ -79,6 +81,7 @@ export function takeReference(text: string): { words: string; reference: Referen
       keepOut: fields.has('Keep it out of this repository'),
       ...(Number.isNaN(updated) ? {} : { updated }),
       ...(link && /^https?:\/\//.test(link) ? { link } : {}),
+      ...(fields.has('Sent from') ? { from: fields.get('Sent from') } : {}),
       ...(fields.has('Project') ? { project: fields.get('Project') } : {}),
     },
   }
