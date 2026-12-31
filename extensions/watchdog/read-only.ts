@@ -16,7 +16,7 @@ const readingGit = new Set(
 )
 const readingGh = /^((pr|issue|run|release) (view|list)|pr (diff|checks|status)|repo view)$/
 
-const sedAddress = String.raw`(\d+|\$|/[^/]*/)`
+const sedAddress = String.raw`(\d+|\$|/([^/\\]|\\.)*/)`
 const sedPrints = new RegExp(`^(${sedAddress}(,${sedAddress})?[pq=];?\\s*)+$`)
 
 const has = (args: readonly string[], flag: RegExp) => args.some((arg) => flag.test(arg))
@@ -59,9 +59,8 @@ type Json = null | string | number | boolean | Json[] | { [key: string]: Json }
 type Node = { [key: string]: Json }
 type Word = { type: string; text: string; value?: string }
 
-const mayExpandToAFlag = ({ text }: Word) => !/^'[^']*'$/.test(text) && /[$`{]|^[*?[]/.test(text)
-const mayExpandToWords = ({ text }: Word) => /^[$`{*?[]/.test(text)
-const evaluators = new Set(['[', 'test', 'printf'])
+const mayExpandToAFlag = ({ text }: Word) =>
+  !/^'[^']*'$/.test(text) && /[$`{]|^[*?[]|^["']?-.*[*?[]/.test(text)
 
 const isPlainVariable = (name: Json | undefined) =>
   typeof name === 'string' && /^([A-Z]|[a-z][a-z_0-9]*)$/.test(name)
@@ -82,7 +81,7 @@ function commandReads(command: Node) {
   if (readingPrograms.has(name)) return true
   return (
     Object.hasOwn(readsWhen, name) &&
-    !args.some(evaluators.has(name) ? mayExpandToWords : mayExpandToAFlag) &&
+    !args.some(mayExpandToAFlag) &&
     readsWhen[name](args.map((arg) => arg.value ?? arg.text))
   )
 }

@@ -9,7 +9,8 @@ it.each([
   'find . -name "*.ts" | wc -l || true',
   'echo "$(git rev-parse HEAD)"',
   'gh pr view 4 --json title',
-  'D=src; [ -f "$D/a.ts" ] && printf "%s\\n" "$D"',
+  '[ -f a.ts ] && printf "%s\\n" found',
+  "sed -n '/a\\.b/,/c\\/d/p' a",
   '[[ -n "$x" && $x == a* ]] && git stash list',
 ])('takes %s for reading', (command) => {
   expect(commandOnlyReads(command)).toBe(true)
@@ -48,6 +49,11 @@ it.each([
   "printf -v 'a[$(touch x)]' 1",
   "test -v 'a[$(touch x)]'",
   "[[ 'a[$(touch x)]' -eq 0 ]]",
+  'x=-v; test "$x" "$y"',
+  '[ -$x a ]',
+  'printf "$f" a',
+  "sed -n '/\\/p/e touch x #/p' a",
+  "sed -n '/\\/p/w x' a",
   'echo $((x))',
   'echo $[x]',
   '(( x ))',
