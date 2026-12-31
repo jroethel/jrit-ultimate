@@ -16,7 +16,7 @@ import { every } from '../../lib/timers.shared.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
 import { packsFor } from './brands.ts'
 import { copyInto, leaveRedirect, published, readMeta, slugOf, sourceState } from './files.ts'
-import { linkPages } from './links.ts'
+import { linkPages, linksIn } from './links.ts'
 import { allPages, pagesIn, prefixOf, register, rootsOf } from './scopes.ts'
 import { artifactServer, readStored } from './serve.ts'
 import { cleanUp, discard, dueIn, expiresAt, keptIn, restore, setKept, trashIn } from './trash.ts'
@@ -237,7 +237,8 @@ export default function artifacts(host: ExtensionHost) {
           inTheWay.length
             ? `${inTheWay.join(', ')} already exists and is not a link to a published page; move it away, and the link appears within ${STANDBY_MS / 1000} s.`
             : '',
-        (error: unknown) => `${String(error)} (tried again every ${STANDBY_MS / 1000} s)`,
+        (error: unknown) =>
+          `${String(error)} Make ${linksIn(host.projectRoot)} a folder Ultimate can write to; it tries again every ${STANDBY_MS / 1000} s.`,
       )
       if (problem && problem !== reportedLinks)
         host.notice(`Published pages are live, but not all are linked in this project: ${problem}`)

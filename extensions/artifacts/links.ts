@@ -11,7 +11,7 @@ export const linksIn = (projectRoot: string) => join(projectRoot, '.ultimate/pub
 async function linkedIn(folder: string, roots: string[]) {
   const found = await lstat(folder).catch(ignoring(isMissing))
   if (found && !found.isDirectory())
-    throw new Error(`${folder} is not a real folder; move it away, and the links appear there.`)
+    throw new Error(`${folder} is not a real folder, so move it away.`)
   const links = new Map<string, string>()
   const taken = new Set<string>()
   for (const entry of found ? await readdir(folder, { withFileTypes: true }) : []) {
@@ -29,9 +29,9 @@ export async function linkPages(projectRoot: string, roots: string[]) {
   const folder = linksIn(projectRoot)
   const { links, taken } = await linkedIn(folder, roots)
   const belongsHere = ({ root, project, slug }: Meta & { slug: string }) => {
-    if (root === projectRoot) return true
-    const ownerUnknownOrMovedAway = !root || !existsSync(root)
-    return ownerUnknownOrMovedAway && (project === basename(projectRoot) || links.has(slug))
+    if (!root) return project === basename(projectRoot) || links.has(slug)
+    const movedHereWithItsLinks = links.has(slug) && !existsSync(root)
+    return root === projectRoot || movedHereWithItsLinks
   }
   const wanted = new Map<string, string>()
   for (const root of roots)

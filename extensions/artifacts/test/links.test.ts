@@ -1,5 +1,14 @@
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readFile, readdir, readlink, symlink, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  readlink,
+  rename,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -149,11 +158,17 @@ it('links only its own pages: a namesake project keeps its new ones, a project w
   await sync()
   expect(await links()).toBeUndefined()
   await add('mine', { project: 'my-app', root: project })
-  await add('from-the-old-path', { project: 'my-app', root: join(dir, 'gone/my-app') })
   await sync()
-  expect(await links()).toEqual(['from-the-old-path', 'mine'])
+  expect(await links()).toEqual(['mine'])
   await linkPages(namesake, [root])
   expect(await readdir(linksIn(namesake))).toContain('theirs')
+  expect(await readdir(linksIn(namesake))).not.toContain('mine')
+
+  const moved = join(dir, 'moved')
+  await rename(project, moved)
+  await linkPages(moved, [root])
+  await linkPages(namesake, [root])
+  expect(await readdir(linksIn(moved))).toContain('mine')
   expect(await readdir(linksIn(namesake))).not.toContain('mine')
 })
 

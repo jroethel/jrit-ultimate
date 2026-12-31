@@ -88,8 +88,9 @@ whoever looks into the project, or moves it, finds its pages. It sits in the pro
 publishes from its worktree. `links.ts` makes the links match the pages at start, after a publish, delete, restore or
 move, and every 10 seconds, which picks up what another Ultimate expired.
 
-- **Whose page:** `.artifact.json` records the project's `root`. A page without one, or whose root no longer exists,
-  belongs to the project with its folder name, or to the one that already links it.
+- **Whose page:** `.artifact.json` records the project's `root`. A page without one belongs to the project with
+  its folder name. A page whose root no longer exists belongs to the project that already links it, since a moved
+  project takes its links along; a project elsewhere with the same folder name never gets it.
 - **Never touched:** a real file or folder, or a symlink to anywhere but this slug in the pages folders. When one is in
   a page's place, a notice names it; the page itself is live.
 - **Pages left on another machine:** a link whose page was never on this machine stays, dangling, and names what is
