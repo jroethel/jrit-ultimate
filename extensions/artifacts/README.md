@@ -81,6 +81,24 @@ says which Ultimate serves them.
 a stub at its old address that redirects (301) to the new one, so old links keep working. A project page moves only
 by publishing it again from a branch.
 
+## Links in the project
+
+`<project>/.ultimate/published/<slug>` is a symlink to the folder of each local and global page the project published, so
+whoever looks into the project, or moves it, finds its pages. It sits in the project's root, also when a branch
+publishes from its worktree. `links.ts` makes the links match the pages at start, after a publish, delete, restore or
+move, and every 10 seconds, which picks up what another Ultimate expired.
+
+- **Whose page:** `.artifact.json` records the project's `root`. A page without one belongs to the project with
+  its folder name. A page whose root no longer exists belongs to the project that already links it, since a moved
+  project takes its links along; a project elsewhere with the same folder name never gets it.
+- **Never touched:** a real file or folder, or a symlink to anywhere but this slug in the pages folders. When one is in
+  a page's place, a notice names it; the page itself is live.
+- **Pages left on another machine:** a link whose page was never on this machine stays, dangling, and names what is
+  missing.
+- **Out of git:** a `.gitignore` in the folder ignores everything in it, itself included. The folder appears with the
+  first page. Ultimate's file watcher skips it (`vite.config.ts`).
+- **Previews** make no links, since one can run on the real project.
+
 ## Actions
 
 - `list` returns `{ pages, trash, expireDays }`: every page in every scope, newest first, with its scope, address,
