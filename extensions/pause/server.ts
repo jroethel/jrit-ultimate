@@ -1,6 +1,7 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, Cursor, SubmissionId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import type { ProbeResult } from '../../server/model-gate.ts'
 import { activeTasks } from '../../lib/active-tasks.ts'
 import { onCommit } from '../../lib/commits.ts'
 import { AgentDoc, defineDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -49,6 +50,9 @@ type Host = Pick<
   | 'modelGate'
 >
 
+export const PROBE_AFTER_MS = 6 * 60_000
+export const OUT_MS = 30 * 60_000
+
 const sharedPauseFlag = (host: Pick<ExtensionHost, 'resource'>) =>
   host.resource('pause.flag', () => ({ paused: false }))
 
@@ -56,6 +60,8 @@ function applyHolds(host: Host, doc: PauseDocState) {
   sharedPauseFlag(host).paused = holdsHost(doc)
   if (holdsHost(doc)) host.hold('pause')
   for (const provider of doc.held ?? []) host.modelGate.hold(provider)
+  for (const [provider, until] of Object.entries(doc.out ?? {}))
+    host.modelGate.giveUp(provider, until)
 }
 
 const read = async (host: Host) =>
@@ -129,16 +135,23 @@ async function holdAndRecordPause(host: Host, limit?: RateLimit) {
       if (newlyHeld || userPressedPause)
         doc.runs = await recordRuns(tx, { ...doc.runs }, limit?.provider)
       if (held.size) doc.held = [...held]
+      if (newlyHeld) doc.probeAt = { ...doc.probeAt, [limit.provider]: Date.now() + PROBE_AFTER_MS }
       return
     }
     Object.assign(doc, {
       paused: true,
       since: Date.now(),
       runs: await recordRuns(tx, {}, limit?.provider),
-      ...(limit ? { limit, held: [...held] } : { manual: true }),
+      ...(limit
+        ? {
+            limit,
+            held: [...held],
+            probeAt: { [limit.provider]: Date.now() + PROBE_AFTER_MS },
+          }
+        : { manual: true }),
     })
   }, context)
-  rearmAutoPlay(host, await read(host))
+  rearm(host, await read(host))
 }
 
 async function pause(host: Host) {
@@ -172,6 +185,81 @@ function rearmAutoPlay(host: Host, doc: PauseDocState) {
     },
     { unref: true },
   )
+}
+
+const mayProbe = (doc: PauseDocState) =>
+  doc.paused && !doc.manual && autoPlayMinutes(doc) !== undefined
+
+const probeTimer = (host: Pick<ExtensionHost, 'resource'>) =>
+  host.resource('pause.probe', () => ({
+    cancel: undefined as Cancel | undefined,
+    running: new Set<string>(),
+  }))
+
+const untested = (host: Host, doc: PauseDocState) =>
+  mayProbe(doc)
+    ? Object.entries(doc.probeAt ?? {}).filter(
+        ([provider]) => !probeTimer(host).running.has(provider),
+      )
+    : []
+
+function rearm(host: Host, doc: PauseDocState) {
+  rearmAutoPlay(host, doc)
+  const slot = probeTimer(host)
+  slot.cancel?.()
+  slot.cancel = undefined
+  const due = untested(host, doc).map(([, at]) => at)
+  if (!due.length) return
+  slot.cancel = deadline(
+    Math.max(0, Math.min(...due) - Date.now()),
+    () => {
+      rebuiltOnOpen(
+        'open re-arms the test request from the persisted probeAt',
+        probeHeld(host).catch((error: unknown) => {
+          console.error('pause: testing a held provider failed:', error)
+        }),
+      )
+    },
+    { unref: true },
+  )
+}
+
+export async function probeHeld(host: Host, now = Date.now) {
+  const due = untested(host, await read(host)).filter(([, at]) => at <= now())
+  await Promise.all(due.map(([provider]) => probe(host, provider, now)))
+}
+
+async function probe(host: Host, provider: string, now: () => number) {
+  const { running } = probeTimer(host)
+  running.add(provider)
+  try {
+    let result: ProbeResult
+    do result = await host.modelGate.probe(provider)
+    while (typeof result === 'object' && result.stopReason === 'aborted')
+    if (result === undefined) return
+    const failed = typeof result === 'object' && result.stopReason === 'error'
+    await serializePause(host, () => settleProbe(host, provider, failed, now()))
+  } finally {
+    running.delete(provider)
+  }
+  rearm(host, await read(host))
+}
+
+async function settleProbe(host: Host, provider: string, failed: boolean, now: number) {
+  const { held = [], ...before } = await read(host)
+  if (!mayProbe(before) || !held.includes(provider)) return
+  if (!failed && held.length === 1) {
+    await noteRunsThenRelease(host, true)
+    return
+  }
+  await host.harness().commit(async (tx) => {
+    const doc = await tx.doc(State, ROOT_CONVERSATION_ID)
+    delete doc.probeAt?.[provider]
+    if (failed) doc.out = { ...doc.out, [provider]: now + OUT_MS }
+    else doc.held = held.filter((other) => other !== provider)
+  }, context)
+  if (failed) host.modelGate.giveUp(provider, now + OUT_MS)
+  else host.modelGate.release(provider)
 }
 
 export async function autoPlay(host: Host, now = Date.now()) {
@@ -219,7 +307,7 @@ async function setAutoPlay(host: Host, minutes: unknown) {
     const doc = await tx.doc(State, ROOT_CONVERSATION_ID)
     doc.autoPlay = minutes ?? false
   }, context)
-  rearmAutoPlay(host, await read(host))
+  rearm(host, await read(host))
   return state(host)
 }
 
@@ -344,8 +432,10 @@ async function noteRunsThenRelease(host: Host, auto = false) {
     delete current.limit
     delete current.manual
     delete current.held
+    delete current.probeAt
+    delete current.out
   }, context)
-  rearmAutoPlay(host, await read(host))
+  rearm(host, await read(host))
   sharedPauseFlag(host).paused = false
   host.release('pause')
   for (const provider of doc.held ?? []) host.modelGate.release(provider)
@@ -355,12 +445,15 @@ async function noteRunsThenRelease(host: Host, auto = false) {
 export default function pauseExtension(host: Host) {
   host.implement(PauseApi, { paused: () => sharedPauseFlag(host).paused })
   host.onOpen(async (opened) => {
-    opened.defer(() => outsideSchedulerTimer(host).cancel?.())
+    opened.defer(() => {
+      outsideSchedulerTimer(host).cancel?.()
+      probeTimer(host).cancel?.()
+    })
     await serializePause(host, async () => {
       const doc = await read(host)
       applyHolds(host, doc)
       if (!doc.paused) return
-      rearmAutoPlay(host, doc)
+      rearm(host, doc)
       await writePauseLimitOnce(host, doc)
     })
     const unsubscribe = onCommit(host.harness(), (publication) => {

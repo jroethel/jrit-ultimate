@@ -609,7 +609,7 @@
   "pause": [
     {
       "name": "Pause and play on a rate limit",
-      "does": "Holds that provider until you press Play",
+      "does": "Holds that provider and tests it after 6 minutes",
       "when": "A rate limit",
       "who": "Every agent on that provider",
       "group": "failures",

@@ -20,7 +20,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { prepareHarness } from '../../../server/harness.ts'
 import type { HostOptions, OpenHost } from '../../../server/harness.ts'
 import type { ActionContext } from '../../../server/actions.ts'
-import pauseExtension, { actions, autoPlay, docs } from '../server.ts'
+import pauseExtension, {
+  actions,
+  autoPlay,
+  docs,
+  OUT_MS,
+  PROBE_AFTER_MS,
+  probeHeld,
+} from '../server.ts'
 import { PauseApi } from '../api.ts'
 import {
   apis,
@@ -154,6 +161,7 @@ async function fixture(
     autoPlay: (now: number) => autoPlay(host, now),
     paused: () => services.want(PauseApi)!.paused(),
     held: () => prepared.modelGate.load().faux?.held === true,
+    waiting: () => prepared.modelGate.load().faux?.waiting ?? 0,
     get opened() {
       return opened!
     },
@@ -839,4 +847,113 @@ it('holds only the rate-limited provider: another provider’s run keeps going a
     (entry) => entry.kind === 'pi.assistant',
   )
   expect(answers.at(-1)?.model?.[0]).toMatchObject({ stopReason: 'stop' })
+})
+
+const MINUTES = 60_000
+const limitedAnswer = () => fauxAssistantMessage('', { stopReason: 'error', errorMessage: limit })
+const answeredWith = (text: string) => () => fauxAssistantMessage([fauxText(text)])
+
+it('tests a rate-limited provider with one request after six minutes and plays when it answers', async () => {
+  const f = await fixture()
+  f.prepared.faux!.setResponses([limitedAnswer, answeredWith('done')])
+  const { root } = await f.open()
+  const submission = await root.submit({ type: 'input', content: 'go' }, context)
+  await until(async () => (await f.action('state')).limit !== undefined)
+  await until(() => f.waiting() === 1)
+  const { since } = await f.action('state')
+  await probeHeld(f.host, () => since! + 5 * MINUTES)
+  expect(f.waiting()).toBe(1)
+  await probeHeld(f.host, () => since! + PROBE_AFTER_MS + MINUTES)
+  expect((await submission.wait(context)).status).toBe('done')
+  expect(f.held()).toBe(false)
+  expect((await f.action('state')).paused).toBe(false)
+})
+
+it('counts a provider whose test request stalled as out too', async () => {
+  const f = await fixture()
+  const stalled = 'Model stream stalled: faux/faux-1 sent nothing for 300 s'
+  f.prepared.faux!.setResponses([
+    limitedAnswer,
+    () => fauxAssistantMessage('', { stopReason: 'error', errorMessage: stalled }),
+  ])
+  const { root } = await f.open()
+  const submission = await root.submit({ type: 'input', content: 'go' }, context)
+  await until(async () => (await f.action('state')).limit !== undefined)
+  await until(() => f.waiting() === 1)
+  const { since } = await f.action('state')
+  await probeHeld(f.host, () => since! + PROBE_AFTER_MS + MINUTES)
+  expect(f.held()).toBe(true)
+  expect((await f.action('state')).held).toEqual(['faux'])
+  expect(await submission.wait(context)).toMatchObject({ status: 'unanswered', detail: stalled })
+})
+
+it('names a provider whose test request is limited too as out, keeps holding it, and tests it once', async () => {
+  const f = await fixture()
+  f.prepared.faux!.setResponses([limitedAnswer, limitedAnswer, answeredWith('done')])
+  const { root } = await f.open()
+  const stuck: unknown[] = []
+  const stop = f.prepared.modelGate.onStuck((one) => stuck.push(one))
+  const submission = await root.submit({ type: 'input', content: 'go' }, context)
+  await until(async () => (await f.action('state')).limit !== undefined)
+  await until(() => f.waiting() === 1)
+  const { since } = await f.action('state')
+  const testedAt = since! + PROBE_AFTER_MS + MINUTES
+  await probeHeld(f.host, () => testedAt)
+  await until(() => stuck.length > 0)
+  expect(stuck[0]).toEqual({
+    provider: 'faux',
+    conversation: root.id,
+    until: testedAt + OUT_MS,
+  })
+  expect(f.held()).toBe(true)
+  await until(() => f.waiting() === 1)
+  await probeHeld(f.host, () => testedAt + MINUTES)
+  expect(f.waiting()).toBe(1)
+  expect(await f.autoPlay(since! + 30 * MINUTES)).toBe(true)
+  expect((await submission.wait(context)).status).toBe('done')
+  stop()
+})
+
+it.each(['the user pressed Pause', 'playing by itself is off'])(
+  'sends no test request when %s',
+  async (why) => {
+    const f = await fixture()
+    f.prepared.faux!.setResponses([limitedAnswer, answeredWith('done')])
+    const { root } = await f.open()
+    if (why === 'playing by itself is off') await f.setAutoPlay(null)
+    const submission = await root.submit({ type: 'input', content: 'go' }, context)
+    await until(async () => (await f.action('state')).limit !== undefined)
+    await until(() => f.waiting() === 1)
+    if (why === 'the user pressed Pause') await f.action('pause')
+    const { since } = await f.action('state')
+    await probeHeld(f.host, () => since! + 24 * 60 * MINUTES)
+    expect(f.waiting()).toBe(1)
+    await f.action('play')
+    expect((await submission.wait(context)).status).toBe('done')
+  },
+)
+
+it('counts the 30 minutes from the test request, also when it had to wait for a request to send', async () => {
+  const f = await fixture()
+  f.prepared.faux!.setResponses([limitedAnswer, limitedAnswer])
+  const { root } = await f.open()
+  const until30: number[] = []
+  const stop = f.prepared.modelGate.onStuck((one) => until30.push(one.until))
+  f.host.modelGate.hold('faux')
+  await f.opened.harness.commit(async (tx) => {
+    Object.assign(await tx.doc(docs[0], ROOT_CONVERSATION_ID), {
+      paused: true,
+      since: 1,
+      held: ['faux'],
+      probeAt: { faux: 1 },
+    })
+  }, context)
+  let now = 1
+  const probing = probeHeld(f.host, () => now)
+  now += 20 * MINUTES
+  await root.submit({ type: 'input', content: 'go' }, context)
+  await probing
+  await until(() => until30.length > 0)
+  expect(until30[0]).toBe(now + OUT_MS)
+  stop()
 })

@@ -14,7 +14,7 @@ import { inProcess } from '../lib/errors.shared.ts'
 import { deadline } from '../lib/timers.shared.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
 import type { CallTrace } from './trace.ts'
-import type { ModelGate } from './model-gate.ts'
+import type { ModelGate, Slot } from './model-gate.ts'
 
 export const MAX_WHITESPACE_RUN = 1000
 
@@ -54,21 +54,29 @@ export function guardToolArguments<T extends Models>(
   trace?: ModelTrace,
   gate?: ModelGate,
 ): T {
-  const streamSimple: Models['streamSimple'] = (model, context, options) => {
-    const guarded = () => {
+  const request = (
+    conversationOf: ModelTrace['conversationOf'] | undefined,
+    ...[model, context, options]: Parameters<Models['streamSimple']>
+  ) => {
+    const guarded = (onAnswer?: () => void) => {
       const stream = guardStream(
         (signal) => models.streamSimple(model, context, { ...options, signal }),
         model,
         options?.signal,
         options?.timeoutMs,
+        onAnswer,
       )
       if (trace) record(trace, stream, model, options?.sessionId)
       return stream
     }
-    return gate ? admitted(gate, model, options?.signal, guarded) : guarded()
+    return gate
+      ? admitted(gate, model, options?.signal, conversationOf?.(options?.sessionId), guarded)
+      : guarded()
   }
-  const completeThroughGuardedStream: Models['completeSimple'] = (model, context, options) =>
-    streamSimple(model, context, options).result()
+  const streamSimple: Models['streamSimple'] = (...args) =>
+    request((sessionId) => trace?.conversationOf(sessionId), ...args)
+  const completeThroughGuardedStream: Models['completeSimple'] = (...args) =>
+    request(undefined, ...args).result()
   return new Proxy(models, {
     get(target, key) {
       if (key === 'streamSimple') return streamSimple
@@ -83,24 +91,28 @@ function admitted(
   gate: ModelGate,
   model: Model<Api>,
   signal: AbortSignal | undefined,
-  open: () => AssistantMessageEventStream,
+  conversation: ConversationId | undefined,
+  open: (onAnswer: () => void) => AssistantMessageEventStream,
 ) {
-  const run = (leave: () => void) => {
+  const run = ({ leave, report }: Slot) => {
     let stream: AssistantMessageEventStream
     try {
-      stream = open()
+      stream = open(() => report('answering'))
     } catch (error) {
       leave()
       throw error
     }
-    inProcess('a model request slot belongs to this process', stream.result().finally(leave))
+    inProcess(
+      'a model request slot belongs to this process',
+      stream.result().then(report).finally(leave),
+    )
     return stream
   }
   const slot = gate.tryEnter(model.provider)
   if (slot) return run(slot)
   return lazyStream(
     model,
-    async () => run(await gate.enterInOrder(model.provider, signal)),
+    async () => run(await gate.enterInOrder(model.provider, signal, conversation)),
     undefined,
     signal,
   )
@@ -224,6 +236,7 @@ export function guardStream(
   model: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
   signal?: AbortSignal,
   silenceMs?: number,
+  onAnswer?: () => void,
 ): AssistantMessageEventStream {
   const controller = new AbortController()
   const sourceWithFinalResult = open(
@@ -273,6 +286,7 @@ export function guardStream(
       for await (const event of sourceWithFinalResult) {
         if (stalled) return
         restartStallDeadline()
+        if ('delta' in event && event.delta) onAnswer?.()
         if (event.type === 'thinking_start')
           thinkingTimes.set(event.contentIndex, { startedAt: Date.now() })
         if (event.type === 'thinking_end') {
