@@ -1,5 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
+import { createHmac, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -27,6 +28,13 @@ const HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cross-Origin-Resource-Policy': 'same-origin',
 }
+const WALL =
+  'sandbox allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox'
+const OWN_FILES_OF_A_WALLED_PAGE = {
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+  'Access-Control-Allow-Origin': '*',
+}
+const PASSED = /^\/~([0-9a-f]{32})(\/.*)$/
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 
 function list(title: string, links: [href: string, label: string, at?: number][]) {
@@ -84,6 +92,9 @@ export function artifactServer(root: string, { locate, index }: Addresses) {
   let server: Server | undefined
   let port: number | undefined
   let tailnet: Tailnet | undefined
+  const secret = randomUUID()
+  const passFor = (folder: string) =>
+    createHmac('sha256', secret).update(folder).digest('hex').slice(0, 32)
 
   async function admitted(request: IncomingMessage) {
     const forwarded = FORWARDING.some((key) => request.headers[key] !== undefined)
@@ -109,7 +120,7 @@ export function artifactServer(root: string, { locate, index }: Addresses) {
         403,
         'Not allowed: open published pages on this machine, or from a tailnet login listed in tailscale.allow.',
       )
-    const pathname = new URL(request.url ?? '/', 'http://local').pathname
+    const { pathname, search } = new URL(request.url ?? '/', 'http://local')
     const html = { 'Content-Type': 'text/html; charset=utf-8' }
     if (pathname === '/')
       return send(
@@ -132,16 +143,30 @@ export function artifactServer(root: string, { locate, index }: Addresses) {
     if ('unavailable' in located) return send(404, `${located.title}: ${located.unavailable}`)
     const { folder, meta } = located
     if (!rest) return send(301, '', { Location: `${base}/${slug}/` })
-    const found = await resolveFile(folder, rest)
+    const { walled } = meta
+    const [, pass, file = rest] = (walled && PASSED.exec(rest)) || []
+    const passed = pass === passFor(folder)
+    const found = await resolveFile(folder, file)
     if ('file' in found) {
-      response.writeHead(200, { ...HEADERS, 'Content-Type': found.type })
+      const isHtml = found.type.startsWith('text/html')
+      if (walled && isHtml && !passed)
+        return send(302, '', {
+          Location: `${base}/${slug}/~${passFor(folder)}${file}${search}`,
+        })
+      if (pass && !passed) return send(404, 'Not published.')
+      response.writeHead(200, {
+        ...HEADERS,
+        'Content-Type': found.type,
+        ...(walled && { 'Content-Security-Policy': WALL }),
+        ...(passed && !isHtml && OWN_FILES_OF_A_WALLED_PAGE),
+      })
       if (request.method === 'HEAD') return response.end()
       createReadStream(found.file)
         .on('error', () => response.destroy())
         .pipe(response)
       return
     }
-    if (found.status === 404 && rest === '/') {
+    if (found.status === 404 && file === '/') {
       if (meta.pages.length === 1)
         return send(302, '', {
           Location: `${base}/${slug}/${encodeURIComponent(meta.pages[0])}`,

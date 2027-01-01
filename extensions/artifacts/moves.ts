@@ -36,6 +36,7 @@ export function fieldsOf(page: Page) {
     stamp: _stamp,
     renewed: _renewed,
     broken: _broken,
+    here: _here,
     gone: _gone,
     ref: _ref,
     id: _id,

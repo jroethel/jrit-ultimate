@@ -155,7 +155,7 @@ export interface Agent {
   content: string
 }
 
-const xml = (value: string) =>
+export const xml = (value: string) =>
   value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

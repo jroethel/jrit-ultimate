@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { removeTemp, temp } from '../../../test/helpers.ts'
 import { git } from '../../../lib/git.ts'
-import { copyInto, readMeta, sourceState, writeStub } from '../files.ts'
+import { copyInto, holdsCopy, readMeta, sourceState, writeStub } from '../files.ts'
 import { movePage, setAvailable } from '../moves.ts'
 import { allPages, addressesOf, pagesIn, refTo, register, SCOPES } from '../scopes.ts'
 import { artifactServer, readStored } from '../serve.ts'
@@ -468,4 +468,69 @@ it('refuses to take over the address another project holds through a reference',
   ])
     await expect(taking).rejects.toThrow('Their plan')
   expect((await readMeta(join(global, 'plan')))?.ref).toEqual(ref)
+})
+
+it('walls a global page from another machine, which still loads its own files, and leaves pages made here as they were', async () => {
+  const { dir, root, source } = await home()
+  const global = join(dir, 'global')
+  await mkdir(source, { recursive: true })
+  await writeFile(join(source, 'index.html'), '<script type="module" src="app.js"></script>')
+  await writeFile(join(source, 'app.js'), '1')
+  for (const slug of ['mine', 'theirs'])
+    await copyInto(global, source, slug, {
+      title: slug,
+      scope: 'global',
+      source,
+      machine: 'my-mac',
+    })
+  expect(await readFile(join(global, 'mine/.artifact.json'), 'utf8')).not.toContain('my-mac')
+  await rm(join(global, 'theirs/.local.json'))
+  const port = (await serving(root, global, dir)).port()!
+
+  const mine = await get(port, '/_global/mine/index.html')
+  expect([mine.status, mine.headers['content-security-policy']]).toEqual([200, undefined])
+  const redirect = await get(port, '/_global/theirs/index.html')
+  const walled = String(redirect.headers.location)
+  const page = await get(port, walled)
+  expect(page.headers['content-security-policy']).toMatch(/^sandbox (?!.*allow-same-origin)/)
+  expect(page.headers['access-control-allow-origin']).toBeUndefined()
+  const script = await get(port, walled.replace('index.html', 'app.js'))
+  expect(script.headers['access-control-allow-origin']).toBe('*')
+  const withoutPass = await get(port, '/_global/theirs/app.js')
+  expect(withoutPass.headers['access-control-allow-origin']).toBeUndefined()
+  const guessed = await get(port, `/_global/theirs/~${'0'.repeat(32)}/app.js`)
+  expect(guessed.status).toBe(404)
+
+  const at = { root, global, userHome: dir, projectRoot: join(dir, 'none') }
+  await movePage(at, '/_global/theirs/', 'local')
+  expect((await get(port, '/theirs/index.html')).status).toBe(302)
+})
+
+it('lists every other page when one record is damaged', async () => {
+  const { dir, root, source } = await publishedSet()
+  await copyInto(root, source, 'plan', { title: 'Plan' })
+  await writeFile(join(root, 'packs/.artifact.json'), '<<<<<<< ours')
+  const pages = await allPages(root, join(dir, 'global'), dir)
+  expect(pages.map((page) => [page.title, page.unavailable !== undefined])).toEqual(
+    expect.arrayContaining([
+      ['Plan', false],
+      ['packs', true],
+    ]),
+  )
+  await copyInto(root, source, 'packs', { title: 'Knowledge packs' }, undefined, holdsCopy)
+  expect((await readMeta(join(root, 'packs')))?.title).toBe('Knowledge packs')
+})
+
+it('does not wall a global page this machine published before machine details had a file of their own', async () => {
+  const { dir, source } = await publishedSet()
+  const global = join(dir, 'global')
+  await copyInto(global, source, 'old', { title: 'Old', scope: 'global' })
+  await rm(join(global, 'old/.local.json'))
+  const record = await readMeta(join(global, 'old'))
+  await writeFile(
+    join(global, 'old/.artifact.json'),
+    JSON.stringify({ ...record, machine: 'my-mac' }),
+  )
+  const listed = await allPages(join(dir, 'none'), global, dir)
+  expect(listed.map((page) => [page.slug, page.walled])).toEqual([['old', undefined]])
 })

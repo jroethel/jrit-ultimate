@@ -25,12 +25,12 @@ export const scopeWord: Record<ScopeFilter, string> = {
   project: 'Project',
 }
 export const scopeHint: Record<Scope, string> = {
-  global: 'Synced to your other machines',
+  global: 'Listed under Global on this machine. Only “Exists in: Global” sends a page',
   local: 'On this machine only',
   project: "In the project's repository",
 }
 export const existsHint: Record<Scope, string> = {
-  global: 'Stored in the global folder, synced to your other machines',
+  global: 'Stored in the global folder, sent to your other machines that sync it',
   local: 'Stored on this machine only',
   project: "Stored in the project's repository, committed with it",
 }

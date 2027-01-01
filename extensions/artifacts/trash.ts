@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { errnoCode, ignoring, isMissing } from '../../lib/errors.shared.ts'
-import { published, readMeta, slugOf } from './files.ts'
+import { LOCAL_RECORD, published, readMeta, sharedRecord, slugOf } from './files.ts'
 import type { Meta } from './files.ts'
 import type { Gone } from './refs.ts'
 
@@ -78,14 +78,22 @@ export async function restore(root: string, id: string, now = Date.now()) {
   if (!page || page.gone.until <= now)
     throw new Error(`${id} is no longer in the trash; publish the page again from its source.`)
   const folder = join(root, '.trash', id)
-  const { id: _id, slug, gone: _gone, ...meta } = page
+  if (page.broken)
+    throw new Error(
+      `The record ${join(folder, '.artifact.json')} is damaged; publish the page again from its source.`,
+    )
+  const { id: _id, slug, gone: _gone, here: _here, ...meta } = page
   const there = await readMeta(join(root, slug))
   if (there?.ref)
     throw new Error(
       `${slug} here now points at the page in ${there.ref.scope}; make that one unavailable here first, then restore this.`,
     )
   if (there?.movedTo) await rm(join(root, slug), { recursive: true })
-  await writeFile(join(folder, '.renewed.json'), JSON.stringify({ ...meta, renewed: now }))
+  const renewed = { ...meta, renewed: now }
+  await writeFile(
+    join(folder, '.renewed.json'),
+    JSON.stringify(page.here ? sharedRecord(renewed) : renewed),
+  )
   await rename(join(folder, '.renewed.json'), join(folder, '.artifact.json'))
   await putBack(root, page)
   return slug
@@ -101,7 +109,7 @@ export async function dueIn(root: string, days: number | null, now = Date.now())
     if (gone.until > now) continue
     const folder = join(root, '.trash', id)
     for (const name of await readdir(folder))
-      if (name !== '.artifact.json') purged.push(join(folder, name))
+      if (name !== '.artifact.json' && name !== LOCAL_RECORD) purged.push(join(folder, name))
   }
   return { expired, purged }
 }
