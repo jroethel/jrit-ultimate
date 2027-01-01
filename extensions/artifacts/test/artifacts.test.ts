@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { removeTemp, temp } from '../../../test/helpers.ts'
 import { git } from '../../../lib/git.ts'
-import { copyInto, readMeta, sourceState, writeStub } from '../files.ts'
+import { copyInto, holdsCopy, readMeta, sourceState, writeStub } from '../files.ts'
 import { movePage, setAvailable } from '../moves.ts'
 import { allPages, addressesOf, pagesIn, refTo, register, SCOPES } from '../scopes.ts'
 import { artifactServer, readStored } from '../serve.ts'
@@ -517,6 +517,20 @@ it('lists every other page when one record is damaged', async () => {
       ['packs', true],
     ]),
   )
-  await copyInto(root, source, 'packs', { title: 'Knowledge packs' })
+  await copyInto(root, source, 'packs', { title: 'Knowledge packs' }, undefined, holdsCopy)
   expect((await readMeta(join(root, 'packs')))?.title).toBe('Knowledge packs')
+})
+
+it('does not wall a global page this machine published before machine details had a file of their own', async () => {
+  const { dir, source } = await publishedSet()
+  const global = join(dir, 'global')
+  await copyInto(global, source, 'old', { title: 'Old', scope: 'global' })
+  await rm(join(global, 'old/.local.json'))
+  const record = await readMeta(join(global, 'old'))
+  await writeFile(
+    join(global, 'old/.artifact.json'),
+    JSON.stringify({ ...record, machine: 'my-mac' }),
+  )
+  const listed = await allPages(join(dir, 'none'), global, dir)
+  expect(listed.map((page) => [page.slug, page.walled])).toEqual([['old', undefined]])
 })

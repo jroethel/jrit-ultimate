@@ -9,9 +9,6 @@ const DAY_MS = 864e5
 const TRASH_DAYS = 30
 const TRASHED = /^([a-z0-9][a-z0-9-]{0,63})\.(\d+)\.(deleted|expired)$/
 
-const damaged = (folder: string) =>
-  `The record ${join(folder, '.artifact.json')} is damaged; publish the page again, or fix or delete ${folder}.`
-
 export type Trashed = Meta & { id: string; slug: string; gone: Gone }
 
 async function ownFolder(root: string, name: string) {
@@ -42,7 +39,6 @@ export async function discard(root: string, slug: string, why: Gone['why'], now 
   const meta = found?.isDirectory() ? await readMeta(page) : undefined
   if (!meta || meta.movedTo)
     throw new Error(`No page ${slug} in ${root}; list the pages to see where it is.`)
-  if (meta.broken) throw new Error(damaged(page))
   if (meta.ref)
     throw new Error(`${slug} exists in ${meta.ref.scope} and is only listed here; delete it there.`)
   const id = `${slug}.${now}.${why}`
@@ -82,7 +78,10 @@ export async function restore(root: string, id: string, now = Date.now()) {
   if (!page || page.gone.until <= now)
     throw new Error(`${id} is no longer in the trash; publish the page again from its source.`)
   const folder = join(root, '.trash', id)
-  if (page.broken) throw new Error(damaged(folder))
+  if (page.broken)
+    throw new Error(
+      `The record ${join(folder, '.artifact.json')} is damaged; publish the page again from its source.`,
+    )
   const { id: _id, slug, gone: _gone, here: _here, ...meta } = page
   const there = await readMeta(join(root, slug))
   if (there?.ref)

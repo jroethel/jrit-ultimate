@@ -158,6 +158,40 @@ it('never takes an emptied folder or an emptied repository for deletes', async (
   expect([await a.text('plan'), await b.text('plan')]).toEqual(['one', 'one'])
 })
 
+it('tells a page lost after a repaired conflict from one that was edited and then deleted before a sync', async () => {
+  const { a, b } = await machines()
+  await a.publish('plan', 'one')
+  await a.sync()
+  await b.sync()
+  await b.publish('plan', 'from b')
+  await b.sync()
+  await a.publish('plan', 'from a, later')
+  await expect(a.sync()).rejects.toThrow('plan changed here')
+  await keep(a.home, 'plan', 'there')
+  await a.sync()
+  await rm(join(a.root, 'plan'), { recursive: true })
+  expect(await a.sync()).toEqual(['Received plan'])
+  expect([await a.text('plan'), await b.text('plan')]).toEqual(['from b', 'from b'])
+
+  await a.publish('plan', 'edited, never sent')
+  await discard(a.root, 'plan', 'deleted')
+  expect(await a.sync()).toEqual(['Deleted for all: plan'])
+})
+
+it('repairs a conflict over a page whose record is damaged here', async () => {
+  const { a, b } = await machines()
+  await a.publish('plan', 'one')
+  await a.sync()
+  await b.sync()
+  await b.publish('plan', 'two')
+  await b.sync()
+  await writeFile(join(a.root, 'plan/.artifact.json'), '<<<<<<< ours')
+  await expect(a.sync()).rejects.toThrow('plan changed here')
+  await keep(a.home, 'plan', 'there')
+  await a.sync()
+  expect(await a.text('plan')).toBe('two')
+})
+
 it('holds back a page that names this machine and never sends a reference, without blocking the others', async () => {
   const { a, b } = await machines()
   await a.publish('named', 'made on A-Laptop')

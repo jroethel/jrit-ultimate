@@ -135,7 +135,7 @@ the user's and changes none.
 - **Held back,** with the reason in the log, while the others go on: a page that names this machine
   (`~/.ultimate/machine-names`, which has to exist), holds a file over 100 MiB, or has a damaged record. A page that
   arrives with a hidden file or a link is refused.
-- **A delete** counts only when the trash holds the page, or a reference or redirect took its place. A page that is
+- **A delete** counts only when the page went to the trash since the last sync, or a reference or redirect took its place. A page that is
   just gone is put back. A deleted page can be restored only where it was deleted; restoring it there brings it back
   everywhere. On the other machines it goes without a trash copy; the repository's history keeps it.
 - **The log** gets a line when something happened or the outcome changed; a failure that repeats is not repeated.

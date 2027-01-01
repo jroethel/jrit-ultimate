@@ -194,7 +194,7 @@ export const holdsCopy: MayReplace = (old) => old.pages.length > 0
 
 const ifRecord = (mayReplace: MayReplace) => async (retired: string) => {
   const old = await readMeta(retired)
-  return old !== undefined && mayReplace(old)
+  return old !== undefined && (old.broken === true || mayReplace(old))
 }
 
 export async function swapIn(

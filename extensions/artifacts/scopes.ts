@@ -172,7 +172,7 @@ export async function allPages(local: string, global: string, userHome: string):
   for (const entry of found) {
     if (entry.ref) continue
     const { place, key, broken, here, ...meta } = entry
-    const fromAnotherMachine = entry.scope === 'global' && !here
+    const fromAnotherMachine = entry.scope === 'global' && !here && !entry.machine
     pages.set(placeKey(entry), {
       ...meta,
       id: placeKey(entry),

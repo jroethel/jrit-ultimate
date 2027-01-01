@@ -166,12 +166,14 @@ async function pagesHere(git: Git, home: string) {
   return here
 }
 
-async function trashHoldsTheSyncedCopy(git: Git, home: string, slug: string, synced: Tree) {
-  const updated = (raw: string) => parseMeta(raw)?.updated ?? 0
-  const last = updated(git(['cat-file', 'blob', `${synced}:.artifact.json`]))
-  return (await trashIn(globalRoot(home))).some(
-    (page) => page.slug === slug && (page.updated ?? 0) >= last,
-  )
+const seenTrash = (home: string) => join(syncFolder(home), 'trash-seen')
+
+const trashIds = async (home: string) => (await trashIn(globalRoot(home))).map(({ id }) => id)
+
+async function deletedSinceLastSync(home: string) {
+  const seen = (await readFile(seenTrash(home), 'utf8').catch(ignoring(isMissing))) ?? ''
+  const fresh = (await trashIn(globalRoot(home))).filter(({ id }) => !seen.split('\n').includes(id))
+  return new Set(fresh.map(({ slug }) => slug))
 }
 
 async function bringIn(git: Git, home: string, slug: string, tree: Tree | undefined, was: Here) {
@@ -236,7 +238,9 @@ async function syncOnce(git: Git, home: string): Promise<string[]> {
 
   const there = topOf(git, REMOTE)
   const synced = topOf(git, SYNCED).pages
+  const trashBeforeReadingPages = await trashIds(home)
   const here = await pagesHere(git, home)
+  const deleted = await deletedSinceLastSync(home)
   const incoming = new Map<string, Tree | undefined>()
   const outgoing = new Map<string, Tree | undefined>()
   const conflicts: string[] = []
@@ -250,12 +254,7 @@ async function syncOnce(git: Git, home: string): Promise<string[]> {
     const at = here.get(slug) ?? {}
     const remote = there.pages.get(slug)
     const base = synced.get(slug)
-    const lost =
-      base &&
-      !at.tree &&
-      !at.damaged &&
-      !at.left &&
-      !(await trashHoldsTheSyncedCopy(git, home, slug, base))
+    const lost = base && !at.tree && !at.damaged && !at.left && !deleted.has(slug)
     if (lost || (!at.damaged && at.tree === base && remote !== base)) {
       const why = remote && unfit(git, remote)
       if (why) hold(slug, `the version from another machine is refused, because ${why}`)
@@ -321,6 +320,7 @@ async function syncOnce(git: Git, home: string): Promise<string[]> {
     settle(commit)
     for (const [slug, tree] of outgoing) done.push(`${tree ? 'Sent' : 'Deleted for all:'} ${slug}`)
   }
+  await writeFile(seenTrash(home), trashBeforeReadingPages.join('\n'))
   return [...done, ...held]
 }
 
