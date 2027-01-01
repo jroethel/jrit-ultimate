@@ -120,7 +120,9 @@ List/Board control beside the search box. A card shows the scope badge, project,
 (the tailnet link over the tailnet), the source conversation, **Move to Global/Local**, the desktop and tailnet links
 and the folder to copy, and the other pages of a folder. **Keep** and **Delete** are there and on each card, which
 shows when a local page expires (amber in its last 7 days). Under the list, Undo follows a delete and **Trash** lists
-what can be restored. A page is unread while Done's row for its slug is unread;
+what can be restored. Other extensions add
+buttons (`ArtifactActions`) and sections (`ArtifactDetails`) to it through the points in `ui.solid.tsx`, as artifact-chat
+does; `useOpenArtifact` opens a page there by any of its addresses. A page is unread while Done's row for its slug is unread;
 opening it marks that row read. Its view is durable UI state under `ext.done.artifacts.*`.
 
 ## Actions

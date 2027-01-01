@@ -2,9 +2,8 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { Tx } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
-import { locate, postAction, selfAddress } from '../../lib/remote.ts'
+import { locate, postAction, selfAddress, submitAsPerson } from '../../lib/remote.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { SOURCE_HEADER } from '../../shared/protocol.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import type { Item } from '../inbox/refs.ts'
 import { Standing } from '../subagents/api.ts'
@@ -42,28 +41,18 @@ async function openTodo(host: ExtensionHost, id: number) {
   return item
 }
 
-async function submitAsPerson(target: { url: string; label: string }, text: string) {
-  const signal = AbortSignal.timeout(30_000)
-  const ultimate = await postAction(target, 'subagents', 'standing', { name: 'ultimate' }, signal, {
-    source: 'person',
-  })
+async function promptUltimate(target: { url: string; label: string }, text: string) {
+  const ultimate = await postAction(
+    target,
+    'subagents',
+    'standing',
+    { name: 'ultimate' },
+    undefined,
+    { source: 'person' },
+  )
   if (typeof ultimate !== 'number')
     throw new Error(`${target.label} did not name its @ultimate conversation`)
-  const response = await fetch(`${target.url}/api/conversations/${ultimate}/submit`, {
-    method: 'POST',
-    headers: {
-      Origin: new URL(target.url).origin,
-      'Content-Type': 'application/json',
-      [SOURCE_HEADER]: 'person',
-    },
-    body: JSON.stringify({ text, whenBusy: 'followUp' }),
-    signal,
-  })
-  if (!response.ok)
-    throw new Error(
-      `${target.label} refused the prompt (${response.status}): ${(await response.text()).slice(0, 300)}`,
-    )
-  await response.body?.cancel()
+  await submitAsPerson(target, ultimate, text)
 }
 
 async function tickAndTell(
@@ -151,7 +140,7 @@ export const actions = {
       context,
     )
     if (!input.comment) return { ...where, started: false }
-    return submitAsPerson(
+    return promptUltimate(
       target,
       `About newly moved to-do #${added.id} (from ${self.project} #${item.id}): ${input.comment}`,
     ).then(

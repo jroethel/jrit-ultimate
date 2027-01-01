@@ -1,0 +1,13 @@
+[
+  {
+    "name": "What someone sends",
+    "does": "Delivers a message with a page",
+    "when": "You press Send on an artifact",
+    "who": "The recipient",
+    "group": "safety",
+    "reason": "Not automatic",
+    "code": {
+      "server.ts": 1
+    }
+  }
+]

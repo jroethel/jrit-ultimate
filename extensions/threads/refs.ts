@@ -6,7 +6,9 @@ import { actionRef } from '../../shared/extension-api.ts'
  * `{ source, at?, text, images? }` → `{ id }`: fork `@ultimate` or a standing agent (`label === 'agent'`) with full
  * history as a thread and post `text` (and pasted `images`) there as the user's first message; the thread answers,
  * the source does not. Without `at` it forks after the source's last finished answer; with `at`, after that entry
- * (and the tool results that close it). Rejects non-`agent` sources.
+ * (and the tool results that close it). Rejects non-`agent` sources. With `about`, the thread starts without the
+ * source's history: it keeps the source's agent and tools, and its first message is `text` followed by `about.text`,
+ * what the thread is about; `about.title` names that in the source.
  */
 export const StartAction = actionRef<
   {
@@ -14,13 +16,15 @@ export const StartAction = actionRef<
     at?: EntryId
     text: string
     images?: { data: string; mimeType: string }[]
+    about?: { title: string; text: string }
   },
   { id: ConversationId }
 >('threads', 'start')
 
 /**
  * What a `threads.note` entry in a thread's source records: one outcome of thread `thread`. A thread started from the
- * composer carries its first `message` (text and pasted images), which the source shows as the user's own message.
+ * composer carries its first `message` (text and pasted images), which the source shows as the user's own message;
+ * `about` names what a thread without the source's history is about.
  */
 export type ThreadNote =
   | {
@@ -28,6 +32,7 @@ export type ThreadNote =
       event: 'started'
       title?: string
       message?: { text: string; images?: { data: string; mimeType: string }[] }
+      about?: string
     }
   | { thread: ConversationId; event: 'branched'; branch: ConversationId; title?: string }
   | { thread: ConversationId; event: 'landed'; branch: ConversationId; sha: string }

@@ -10,10 +10,12 @@ import {
   useCompact,
   useConversationId,
   useConversations,
-  useExtensionUiState,
   usePanels,
   useTranscript,
+  useUiState,
   keepLast,
+  showSurface,
+  switchConversation,
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
 import { createShared } from '../../lib/shared-root.web.ts'
@@ -35,8 +37,8 @@ const sameShown = (a: Shown | undefined, b: Shown | undefined) =>
       ('at' in a && 'at' in b && a.at === b.at)))
 
 export function useOpenThread() {
-  const [threads, setThreads] = useExtensionUiState<Record<string, number>>('open', {})
-  const [drafts, setDrafts] = useExtensionUiState<Record<string, number>>('draft', {})
+  const [threads, setThreads] = useUiState<Record<string, number>>('ext.threads.open', {})
+  const [drafts, setDrafts] = useUiState<Record<string, number>>('ext.threads.draft', {})
   const shown = useConversationId()
   const panels = usePanels()
   const current = createMemo(
@@ -83,6 +85,15 @@ export function useOpenThread() {
       if (viewing(thread)) closePanel()
       if (threads()[source] === thread) setThreads(without(threads(), source))
     },
+  }
+}
+
+export function useShowThread() {
+  const { open } = useOpenThread()
+  return (source: ConversationId, thread: ConversationId) => {
+    showSurface('agent')
+    switchConversation(source)
+    open(source, { thread })
   }
 }
 

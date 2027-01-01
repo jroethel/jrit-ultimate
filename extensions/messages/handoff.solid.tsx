@@ -115,10 +115,12 @@ export function HandoffCard(props: { handoff: Handoff; message: DeliveredMessage
 export function ThreadStartCard(props: {
   handoff: Handoff
   source: ConversationId
+  fresh?: boolean
   summary?: string
   onOpenSource: () => void
 }) {
   const inherited = () => {
+    if (props.fresh) return 0
     const answer = props.handoff.inherited?.model?.[0]
     return answer?.role === 'assistant' ? promptTokens(answer.usage) + answer.usage.output : 0
   }
@@ -142,7 +144,9 @@ export function ThreadStartCard(props: {
           <span class="shrink-0 text-foreground/85">Thread context</span>
           <Show when={first(props.handoff.brief)?.timestamp}>
             {(time) => (
-              <span class="min-w-0 truncate @max-sm:hidden">· forked {formatTime(time())}</span>
+              <span class="min-w-0 truncate @max-sm:hidden">
+                · {props.fresh ? 'fresh start' : 'forked'} {formatTime(time())}
+              </span>
             )}
           </Show>
           <span class="ml-auto shrink-0 tabular-nums">
@@ -160,14 +164,23 @@ export function ThreadStartCard(props: {
       </div>
       <CollapsibleContent>
         <Section
-          detail={<span>· #{props.source} before the fork</span>}
+          detail={
+            <span>
+              · {props.fresh ? 'nothing from' : ''} #{props.source}{' '}
+              {props.fresh ? '' : 'before the fork'}
+            </span>
+          }
           icon={<History class="size-3 shrink-0 text-brand" />}
           label="So far"
           name="Thread"
           open
         >
           <Show
-            when={props.summary}
+            when={
+              props.fresh
+                ? `This thread starts without what you and #${props.source} discussed. It can read the project memory and look up old conversations when it needs them.`
+                : props.summary
+            }
             fallback={
               <Shimmer as="p" class="px-3 py-2.5 font-mono text-[0.7188rem]">
                 Summarising what came before…
