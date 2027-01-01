@@ -38,7 +38,8 @@ export const Published = defineEvent<{
  * `source` is the file or folder it was published from, and `onDisk`, set only on the machine that published it, says
  * whether that source still matches. `unavailable` says why a reference found here points at a copy this machine does
  * not have (its project is not checked out, it is local to another machine); such a page has no files. `kept` marks a
- * page that exists in `local` and never expires; `expires` is when any other such page moves to the trash.
+ * page that exists in `local` and never expires; `expires` is when any other such page moves to the trash. `walled` marks
+ * a page that came from another machine: it is served so that it reads no other page and keeps nothing in the browser.
  */
 export type ArtifactPage = {
   slug: string
@@ -62,6 +63,7 @@ export type ArtifactPage = {
   onDisk?: 'same' | 'changed' | 'missing'
   kept?: boolean
   expires?: number
+  walled?: boolean
 }
 
 /** When and why a page went, and until when the trash holds its files; after that only its record is left. */

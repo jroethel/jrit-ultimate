@@ -33,7 +33,7 @@ or no line is the plain look. Each file in a folder decides for itself.
   refresh with the fix, and a page that is already live stays as it was.
 - **Left out:** scripts stay blocked, so the pack's animated figures and light/dark switch do not run.
 
-**Keeping it current.** For local and global pages, `.artifact.json` records the `source` path and a `stamp` of its files' names, sizes and
+**Keeping it current.** For local and global pages, the page's record holds the `source` path and a `stamp` of its files' names, sizes and
 modification times. On the machine that published it, `list` stamps the source again and reports `onDisk`
 (`same`, `changed`, `missing`); the Artifacts tab marks a changed page and its Refresh button calls `refresh {path}`,
 which publishes it again from the source. No agent is involved. It returns the desktop link and, once mapped, the tailnet link, and emits `artifacts.published` (`slug`,
@@ -80,9 +80,8 @@ card per page, with where it exists and where else it is available; each scope c
   `local/<key>` without one) and the checkouts that published there, so their pages are served while their Ultimate
   is stopped; a project's pages are served only while it is trusted.
 - **local** stays on this machine. The home repo's `.gitignore` keeps it out of `home push`.
-- **global** is meant to be its own private repo that every machine syncs on a timer (as portmgr's lease is); the
-  plan is `~/.ultimate/artifacts-global` as a clone of a private repo, pulled, committed and pushed by the Ultimate
-  holding the pages lock. Until that is built this extension only reads and writes the folder.
+- **global** is a folder on each machine that `scripts/artifacts-sync.ts` keeps the same on every machine where it was
+  set up (see "Syncing global pages"). Only a page that **exists in** global travels; "Available in: Global" lists it here.
 
 **References** name their target portably: `{scope: 'project', repo, slug}`, `{scope: 'local', machineId, machine, slug}` or
 `{scope: 'global', slug}`. A reference whose target this machine does not have (its project is not checked out or
@@ -105,13 +104,58 @@ scope from where it is available (`available`, the tab's Available in toggles) l
 (301) to where the page exists.
 
 Each slug's `.artifact.json` records `title`, `pages`, `scope`, `published` and `updated` (epoch ms), `project` and
-`repo`. Local and global pages also record `conversation`, `machine`, the project's `root` and where their source is; a project page never does, since its file is committed and may be public. The Artifacts tab therefore shows no conversation or machine for a
+`repo`. Local pages also record `conversation`, `machine`, the project's `root` and where their source is there; a global page
+keeps those in `.local.json` beside it, which never leaves the machine; a project page never records them, since its
+file is committed and may be public. A record that is damaged lists its page as unavailable with the fix, and the others stay. The Artifacts tab therefore shows no conversation or machine for a
 project page; its row in Done still opens the conversation. A reference records `title`, `updated` and `ref`, a redirect
 `title` and `movedTo`. `<root>/.server.json` stores the port and the tailnet address, `<root>/.server.lock` says which
 Ultimate serves them.
 
 Pages published before these two locations exist where their scope says, are available only there and keep their
 addresses: no migration.
+
+## Syncing global pages
+
+`scripts/artifacts-sync.ts` sends this machine's global pages to a private Git repository and brings in the others'. A
+timer runs it every five minutes; on a machine where it was not set up it does nothing. Everything it keeps is in
+`~/.ultimate/artifacts-sync/`: its own bare repository, key, `known_hosts` and `log`. It reads no Git or ssh setting of
+the user's and changes none.
+
+| Command (`node scripts/artifacts-sync.ts …`) | What it does                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------- |
+| `setup <repository> <private address>`       | Makes the folder and a key for only this repository, and prints the key to add    |
+| (nothing)                                    | Syncs once                                                                        |
+| `timer on`, `timer off`                      | Installs or removes the launchd agent (macOS) or systemd user timer (Linux)       |
+| `keep <slug> here`, `keep <slug> there`      | Settles a conflict                                                                |
+| `forget`                                     | After the repository was emptied on purpose: compare from scratch, delete nothing |
+
+- **A page is a unit.** Each page's files are compared three ways: here, in the repository, and as last synced. Git
+  never merges, and the live folder only changes by swapping a whole page.
+- **Never sent:** references, redirects, the trash and `.local.json`. Commits have a fixed name, message and time zone.
+- **Held back,** with the reason in the log, while the others go on: a page that names this machine
+  (`~/.ultimate/machine-names`, which has to exist), holds a file over 100 MiB, or has a damaged record. A page that
+  arrives with a hidden file or a link is refused.
+- **A delete** counts only when the trash holds the page, or a reference or redirect took its place. A page that is
+  just gone is put back. A deleted page can be restored only where it was deleted; restoring it there brings it back
+  everywhere. On the other machines it goes without a trash copy; the repository's history keeps it.
+- **The log** gets a line when something happened or the outcome changed; a failure that repeats is not repeated.
+
+**Repairing a conflict.** When one page changed here and elsewhere, the sync stops on this machine, for every page,
+until you choose. Nothing in the app says so.
+
+1. Read `~/.ultimate/artifacts-sync/log`: the last entry names the pages.
+2. Open the page on both machines and pick a version.
+3. Run `keep <slug> here` or `keep <slug> there`. With `there`, the version here goes to the trash.
+4. The next run carries it out.
+
+**Removing it from a machine:** `timer off`, delete `~/.ultimate/artifacts-sync`, and remove the key on GitHub. The
+pages stay.
+
+**The wall.** A global page without `.local.json` came from another machine. It is served with a `sandbox` policy, so it has
+an origin of its own: it reads no other page, and keeps nothing in the browser (a diagram forgets its theme on
+reload). Its own files are let through to it at an address with a secret part, `/_global/<slug>/~<pass>/`, which changes with every start; the
+ordinary address redirects there, so a relative link out of the page's own folder does not work. It stays walled when it is moved to another
+scope, until it is published here.
 
 ## Links in the project
 
@@ -169,7 +213,7 @@ its own that stays the same across restarts and takeovers (registered under the 
 `Tailscale-User-Login` in `tailscale.allow`, the check that guards Ultimate. Funnel is never used. When the mapping
 fails, a notice says why, the desktop links keep working and the next check (every 10 seconds) tries again.
 
-All published pages, in every scope, share one origin, so a page's script can read the others, and every allowed login sees all of
+All pages made on this machine, in every scope, share one origin, so a page's script can read the others (a page from another machine cannot), and every allowed login sees all of
 them. While no Ultimate runs, the Serve mapping stays and points at the stored loopback port, as Ultimate's own does
 after a crash; the next Ultimate to start removes it (its owner is dead), then maps it again once it holds the
 lock.

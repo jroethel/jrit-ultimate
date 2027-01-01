@@ -31,6 +31,7 @@ import type { Places } from './moves.ts'
 import {
   allPages,
   addressesOf,
+  globalRoot,
   pageAt,
   pagesIn,
   prefixOf,
@@ -84,8 +85,6 @@ export async function expireDays(userHome: string) {
 }
 
 const isDays = (days: unknown): days is number => Number.isSafeInteger(days) && Number(days) >= 1
-
-export const globalRoot = (userHome: string) => join(userHome, '.ultimate/artifacts-global')
 
 type Current = { root: string; global: string; server: ReturnType<typeof artifactServer> }
 let open:
@@ -338,7 +337,7 @@ export default function artifacts(host: ExtensionHost) {
     host.harness().resume()
   }
   async function tick() {
-    if (!current || !existsSync(current.root)) return
+    if (!current || !(existsSync(current.root) || existsSync(current.global))) return
     if (!current.server.holding() && (await current.server.hold())) tailnetTried = false
     await mapTailnet()
     await scheduleCleanUp()
@@ -372,7 +371,7 @@ export default function artifacts(host: ExtensionHost) {
       defineTool({
         name: 'publish',
         description:
-          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?, available?, keep?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped; a `brand: elucid-flow` line at its top gives it that brand pack's look); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is where its one copy exists: project (the default: your checkout's .ultimate/artifacts/, committed on your branch, so it lands with the repo; never for private content in a public repo), local (this machine only) or global (synced to the user's other machines); available lists every scope that lists and serves it through a reference to that copy, by default all three. A project's settings may change both defaults (artifacts.defaultScope, artifacts.defaultAvailable). Publishing the same slug again replaces the content and keeps the address. A page that exists in local expires 30 days (the user's setting) after it was last published and goes to the trash, everywhere it is available; publishing it again restarts the days. keep: true exempts it: pass it only when the user asked to keep the page or a lasting record links to it. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the tailnet link, which opens on the user's phone too, then the desktop link, which works only on this machine: hand the user both in that order (the desktop link alone when there is no tailnet link), never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it, and moves it between scopes.",
+          "Publish an HTML or Markdown page, or a folder holding pages and their assets, under a stable address that outlives this conversation and restarts, and opens on the user's phone over the tailnet. {path, title, slug?, scope?, available?, keep?}: path is an .html or .md file or a folder (Markdown is rendered to a page, raw HTML in it dropped; a `brand: elucid-flow` line at its top gives it that brand pack's look); title names it; slug (lowercase, digits, dashes) defaults from the title; scope is where its one copy exists: project (the default: your checkout's .ultimate/artifacts/, committed on your branch, so it lands with the repo; never for private content in a public repo), local (this machine only) or global (sent to the user's other machines that sync it); available lists every scope that lists and serves it through a reference to that copy, by default all three (available in global only lists it on this machine: a page opens on the others only when it exists in global). A project's settings may change both defaults (artifacts.defaultScope, artifacts.defaultAvailable). Publishing the same slug again replaces the content and keeps the address. A page that exists in local expires 30 days (the user's setting) after it was last published and goes to the trash, everywhere it is available; publishing it again restarts the days. keep: true exempts it: pass it only when the user asked to keep the page or a lasting record links to it. Copies the files (never links); skips JSON, dotfiles, symlinks and types it does not serve. Returns the tailnet link, which opens on the user's phone too, then the desktop link, which works only on this machine: hand the user both in that order (the desktop link alone when there is no tailnet link), never a file path or your own http.server. A document you write for the user (a guide, report, draft, plan) is published too: publish its .md file and give the link; the Artifacts tab shows when the file changed since and refreshes it, and moves it between scopes.",
         ...safeToRerun(
           'a rerun copies the same files again into the same slug and returns the same links',
         ),

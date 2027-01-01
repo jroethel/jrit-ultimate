@@ -32,6 +32,7 @@ export type Page = Meta & {
 
 export const SCOPES: readonly Scope[] = ['project', 'local', 'global']
 
+export const globalRoot = (userHome: string) => join(userHome, '.ultimate/artifacts-global')
 export const pagesIn = (checkout: string) => join(checkout, '.ultimate/artifacts')
 export const projectsPath = (local: string) => join(local, '.projects.json')
 export const readProjects = (local: string) => readJson<Projects>(projectsPath(local), {})
@@ -120,7 +121,7 @@ function whyMissing(ref: Ref, projects: Projects, machineId: string | undefined)
       ? 'Its files are gone from this machine; publish it again.'
       : `Local to ${ref.machine ?? 'another machine'}; open it there.`
   if (ref.scope === 'global')
-    return 'Not in the global folder on this machine yet; it arrives once the global folder syncs.'
+    return 'Not in the global folder on this machine: it has not arrived yet, or it was deleted on another machine.'
   const name = ref.repo.replace(/^github\.com\//, '')
   return Object.values(projects).some((known) => known.repo === ref.repo)
     ? `Not in ${name} here; pull it, or check out the branch that published it.`
@@ -170,7 +171,8 @@ export async function allPages(local: string, global: string, userHome: string):
   const pages = new Map<string, Page>()
   for (const entry of found) {
     if (entry.ref) continue
-    const { place, key, broken, ...meta } = entry
+    const { place, key, broken, here, ...meta } = entry
+    const fromAnotherMachine = entry.scope === 'global' && !here
     pages.set(placeKey(entry), {
       ...meta,
       id: placeKey(entry),
@@ -181,8 +183,9 @@ export async function allPages(local: string, global: string, userHome: string):
       places: { [entry.scope]: place },
       served: [address(entry)],
       ...(key && { projectKey: key }),
+      ...((entry.walled || fromAnotherMachine) && { walled: true }),
       ...(broken && {
-        unavailable: `Its reference is malformed; publish it again, or fix or delete ${join(place, entry.slug, '.artifact.json')}.`,
+        unavailable: `Its record is damaged; publish it again, or fix or delete ${join(place, entry.slug, '.artifact.json')}.`,
       }),
     })
   }

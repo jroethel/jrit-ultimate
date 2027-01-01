@@ -40,7 +40,7 @@ export const TYPES: Record<string, string> = {
   '.otf': 'font/otf',
 }
 const MAX_FILES = 500
-const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
+export const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 const isPage = (name: string) => /\.html?$/i.test(name)
 
 export type Meta = {
@@ -61,12 +61,61 @@ export type Meta = {
   repo?: string
   ref?: Ref
   broken?: boolean
+  walled?: boolean
+  here?: boolean
 }
-export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo' | 'ref' | 'broken'>
+export type Fields = Omit<Meta, 'pages' | 'updated' | 'movedTo' | 'ref' | 'broken' | 'here'>
 
-export const readMeta = async (folder: string) => {
-  const raw = await readFile(join(folder, '.artifact.json'), 'utf8').catch(ignoring(isMissing))
-  return raw === undefined ? undefined : (JSON.parse(raw) as Meta)
+export const LOCAL_RECORD = '.local.json'
+export const SHARED_FIELDS = [
+  'title',
+  'pages',
+  'scope',
+  'published',
+  'updated',
+  'renewed',
+  'project',
+  'repo',
+  'walled',
+]
+
+export const sharedRecord = (meta: Meta) =>
+  Object.fromEntries(Object.entries(meta).filter(([key]) => SHARED_FIELDS.includes(key)))
+
+const maybe = (type: 'number' | 'string', ...values: unknown[]) =>
+  values.every((value) => value === undefined || typeof value === type)
+
+function parsed(raw: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(raw)
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined
+    throw error
+  }
+}
+
+export function parseMeta(raw: string): Meta | undefined {
+  const value = parsed(raw)
+  const sound =
+    value &&
+    typeof value.title === 'string' &&
+    Array.isArray(value.pages) &&
+    value.pages.every((page) => typeof page === 'string') &&
+    maybe('number', value.published, value.updated, value.renewed) &&
+    maybe('string', value.project, value.repo)
+  return sound ? (value as Meta) : undefined
+}
+
+export async function readMeta(folder: string): Promise<Meta | undefined> {
+  const read = (name: string) => readFile(join(folder, name), 'utf8').catch(ignoring(isMissing))
+  const raw = await read('.artifact.json')
+  if (raw === undefined) return undefined
+  const meta = parseMeta(raw)
+  const own = await read(LOCAL_RECORD)
+  const local = own === undefined ? {} : parsed(own)
+  if (!meta || !local) return { title: basename(folder), pages: [], broken: true }
+  return { ...meta, ...local, here: own !== undefined }
 }
 
 export async function resolveFile(
@@ -143,14 +192,23 @@ async function collect(source: string, into: string, files: Copy[], skipped: str
 export type MayReplace = (old: Meta) => boolean
 export const holdsCopy: MayReplace = (old) => old.pages.length > 0
 
-async function swapIn(root: string, slug: string, staging: string, mayReplace: MayReplace) {
+const ifRecord = (mayReplace: MayReplace) => async (retired: string) => {
+  const old = await readMeta(retired)
+  return old !== undefined && mayReplace(old)
+}
+
+export async function swapIn(
+  root: string,
+  slug: string,
+  staging: string | undefined,
+  mayReplace: (retired: string) => Promise<boolean>,
+) {
   const target = join(root, slug)
   const retired = join(root, `.retired-${slug}-${randomUUID()}`)
   const replaced = await rename(target, retired).then(() => true, ignoring(isMissing))
   let allowed = !replaced
   try {
-    const old = replaced ? await readMeta(retired) : undefined
-    allowed ||= old !== undefined && mayReplace(old)
+    allowed ||= await mayReplace(retired)
   } finally {
     if (!allowed)
       await rename(retired, target).catch((error: unknown) => {
@@ -164,13 +222,14 @@ async function swapIn(root: string, slug: string, staging: string, mayReplace: M
     throw new Error(
       `${target} changed at the same moment, and it was left as it is; list the pages, then try again or use another slug.`,
     )
-  await rename(staging, target).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error
-    throw new Error(
-      `Another publish of ${slug} finished at the same moment (another Ultimate); call publish again.`,
-      { cause: error },
-    )
-  })
+  if (staging)
+    await rename(staging, target).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error
+      throw new Error(
+        `Another publish of ${slug} finished at the same moment (another Ultimate); call publish again.`,
+        { cause: error },
+      )
+    })
   if (replaced) await rm(retired, { recursive: true, force: true })
 }
 
@@ -288,26 +347,28 @@ async function copyOnce(
       stamp: copied,
       ...shared
     } = fields
+    const own = {
+      conversation,
+      machine,
+      source: from,
+      cwd,
+      root: home,
+      stamp: from === source ? stamp : copied,
+    }
     const meta: Meta = {
       ...shared,
-      ...(fields.scope !== 'project' && {
-        conversation,
-        machine,
-        source: from,
-        cwd,
-        root: home,
-        stamp: from === source ? stamp : copied,
-      }),
+      ...(fields.scope !== 'project' && fields.scope !== 'global' && own),
       pages: pages.toSorted(),
       published: fields.published ?? (before?.movedTo ? now : (before?.published ?? now)),
       updated: now,
     }
     await writeFile(join(staging, '.artifact.json'), JSON.stringify(meta))
+    if (fields.scope === 'global') await writeFile(join(staging, LOCAL_RECORD), JSON.stringify(own))
     if (!before && (await lstat(target).catch(ignoring(isMissing))))
       throw new Error(
         `${target} exists and was not published; choose another slug, or move that folder out of the pages root.`,
       )
-    await swapIn(root, slug, staging, mayReplace)
+    await swapIn(root, slug, staging, ifRecord(mayReplace))
     return { pages: meta.pages, skipped, brands: [...brands] }
   } finally {
     await rm(staging, { recursive: true, force: true })
@@ -377,7 +438,7 @@ export async function writeStub(root: string, slug: string, meta: Meta, mayRepla
   try {
     await mkdir(stub, { recursive: true })
     await writeFile(join(stub, '.artifact.json'), JSON.stringify(meta))
-    await swapIn(root, slug, stub, mayReplace)
+    await swapIn(root, slug, stub, ifRecord(mayReplace))
   } finally {
     await rm(stub, { recursive: true, force: true })
   }

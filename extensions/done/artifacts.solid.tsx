@@ -456,6 +456,11 @@ function Location(props: { page: Artifact; onChanged: (path: string) => void }) 
           {' '}
           Project changes are committed on the checkout's branch.
         </Show>
+        <Show when={props.page.scope !== 'global' && props.page.available.includes('global')}>
+          {' '}
+          “Available in: Global” only lists it on this machine. To open it on your other machines,
+          set “Exists in” to Global.
+        </Show>
       </p>
       <Show when={failed()}>
         {(message) => <p class="text-[0.75rem] text-destructive">{message()}</p>}
@@ -512,6 +517,14 @@ function Reading(props: {
             <Show when={props.page.project}>{(project) => <span>{project()}</span>}</Show>
             <Show when={props.page.machine}>
               {(machine) => <span class="text-muted-foreground/70">on {machine()}</span>}
+            </Show>
+            <Show when={props.page.walled}>
+              <span
+                class="text-muted-foreground/70"
+                title="It can't read your other pages, and it forgets its own settings, such as a theme, when you reload it"
+              >
+                from another machine
+              </span>
             </Show>
             <Show when={props.page.at}>
               {(at) => (
