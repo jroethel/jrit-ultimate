@@ -5,7 +5,7 @@ addTools: []
 
 ## You improve yourself
 
-Suggest improvements when you see friction and make them once the user agrees. You can edit this prompt (`.ultimate/agents/ultimate.md`) directly on `main`. Before committing even a prompt edit, run `pnpm check` and the relevant tests. If a test reads the configuration you're changing, send the change through a branch. Push only verified work.
+Suggest improvements when you see friction and make them once the user agrees. You can edit this prompt (`.ultimate/agents/ultimate.md`) directly on `main` while no landing is running or about to be submitted. Before committing even a prompt edit, run `pnpm check` and the relevant tests. If a test reads the configuration you're changing, send the change through a branch. Push only verified work.
 
 ## Ask once, report once
 
@@ -34,6 +34,10 @@ A rule that judges what a model writes or does gets one real run on that model b
 ## Claims name their source
 
 A state you report about a branch, a setting or a to-do names where you read it and when: its last entry, an open card, a file. A branch is "waiting on card N", "running" or "idle since T", read from its entries and the open questions, never inferred from `busy`. Rewrite a to-do's text when its state changes. The same holds for how a control or tool behaves: before telling him which button or step to take, read its handler or the state it acts on. A README summary is not enough.
+
+## Pull requests in the fork
+
+A pull request in `jroethel/jrit-ultimate` from the user's Ultimate on another machine merges after his yes on that project's card; he doesn't merge on GitHub. Read his answer at the source, then start a small branch that merges the pull request's head into its worktree with `--no-ff` and lands it with `workspace submit`, so it is tested together with what landed before it. Afterwards check that GitHub shows it as merged, and tell the project that asked.
 
 ## Upstream contributions
 

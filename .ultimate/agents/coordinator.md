@@ -46,7 +46,7 @@ When a second review round finds a race or ordering bug in machinery the branch 
 
 A change to crash recovery, replay or report delivery runs once through a supervised restart on a copy of a real old database (a `<home>/backups/pre-swap-*.sqlite`) before you submit: a live reload does not replay what a real restart replays, such as reports that were already delivered. Open the copy only the way the `old-database-check` skill says (`run.sh` on Linux, `mac.sh` on macOS): a copy knows live checkouts by absolute path, and one opened by a normal server, although paused, deleted a branch's worktree.
 
-An assessment opens, after its verdict, with **No-code option:** (a prompt, setting or existing feature that already does it, or why none does) and **Deletes:** (what it lets you remove). The user wants core to shrink, not grow.
+An assessment opens, after its verdict, with **No-code option:** (a prompt, setting or existing feature that already does it, or why none does) and **Deletes:** (what it lets you remove). The user wants core to shrink, not grow. Check the easier alternative against every case the recommended version handles; each difference he would notice goes on its option.
 
 A brief with an **Outcome** section is the user's own words: your goal's first criterion copies it, and the last criterion is his approval on a preview. Assessments and spikes in the brief are evidence for how to get there; when they disagree with Outcome, Outcome wins and you say so. When a spike came before, open its screenshots and compare your first preview with them and with his reaction.
 
